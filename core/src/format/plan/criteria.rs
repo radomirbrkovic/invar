@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use crate::diagnostics::Diagnostics;
 use crate::format::values::without_comments;
 
-use super::cases::{self, Blocks, Case};
+use super::cases::{self, Blocks, Case, Transition};
 use super::sections::{is_placeholder, strip_checkbox, strip_list_marker};
 
 /// One acceptance criterion: its id and its text, with a wrapped criterion as one
@@ -32,6 +32,9 @@ pub struct Criterion {
     pub invariants: Vec<u64>,
     /// The rows of its case tables, in order (§6.7). Empty when it has none.
     pub cases: Vec<Case>,
+    /// The labelled transitions of its diagrams, in order (§6.7). Empty when it
+    /// has none.
+    pub transitions: Vec<Transition>,
 }
 
 /// A list item's text, read for an id.
@@ -198,8 +201,8 @@ fn read_line(visible: &str) -> (bool, &str) {
 /// An indented line belongs to the criterion above it, as for [`check_ids`], and is
 /// joined to it with one space. It is kept as written, list marker and all, and so
 /// is one that holds no words: what was approved is not this function's to shorten.
-/// A case table under it is not text: its rows are read into the criterion's cases,
-/// as far as they follow the rules (§6.7, D-28).
+/// A case table or a diagram under it is not text: they are read into the
+/// criterion's cases and transitions, as far as they follow the rules (§6.7, D-28).
 pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
     let mut criteria: Vec<Criterion> = Vec::new();
     let mut blocks = Blocks::new();
@@ -224,6 +227,7 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
                 text: rest.to_owned(),
                 invariants,
                 cases: Vec::new(),
+                transitions: Vec::new(),
             }),
             _ => {
                 let wrapped = visible.trim();
@@ -240,12 +244,14 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
     let blocks = blocks.finish();
     for (index, criterion) in criteria.iter_mut().enumerate() {
         let number = criterion.id[2..].parse().ok();
-        criterion.cases = cases::read(&owned_by(&blocks, index), number, &mut Diagnostics::new());
+        let read = cases::read(&owned_by(&blocks, index), number, &mut Diagnostics::new());
+        criterion.cases = read.cases;
+        criterion.transitions = read.transitions;
     }
     criteria
 }
 
-/// The tables of the item at `index`, in file order.
+/// The tables and diagrams of the item at `index`, in file order.
 fn owned_by(blocks: &[cases::Block], index: usize) -> Vec<&cases::Block> {
     blocks
         .iter()
@@ -259,9 +265,10 @@ fn owned_by(blocks: &[cases::Block], index: usize) -> Vec<&cases::Block> {
 ///
 /// `unnumbered_allowed` is D-16: criteria with no id at all are valid as they
 /// were approved under 1.5.0. One id anywhere means the Plan is numbered, and
-/// every rule applies. It is also D-28: the case tables of an approved Plan were
-/// prose before 1.11.0, so their rules apply only to a draft and a new approval;
-/// a table outside any criterion is refused either way, as any line outside one is.
+/// every rule applies. It is also D-28: the case tables and diagrams of an approved
+/// Plan were prose before 1.11.0, so their rules apply only to a draft and a new
+/// approval; one outside any criterion is refused either way, as any line outside
+/// one is.
 pub(super) fn check_ids(
     content: &str,
     first_line: usize,
@@ -274,7 +281,7 @@ pub(super) fn check_ids(
     // they explain is not reported on top of them.
     let mut without_valid_id: u64 = 0;
     // Every item, valid id or not, with its number when it has one: what a table
-    // indented under it belongs to.
+    // or a diagram indented under it belongs to.
     let mut items: Vec<Option<u64>> = Vec::new();
     let mut blocks = Blocks::new();
     let mut in_comment = false;

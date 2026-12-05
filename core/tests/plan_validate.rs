@@ -417,6 +417,60 @@ fn each_refusal_of_a_case_table_names_the_line_in_the_file() {
     }
 }
 
+/// A state diagram under `CRITERION`: its opening fence is on the line after the
+/// criterion's, and its type and transition lines follow.
+const DIAGRAM: &str =
+    "  ```mermaid\n  stateDiagram-v2\n      pending --> cancelled: T1 cancel\n  ```\n";
+
+#[test]
+fn each_refusal_of_a_diagram_names_the_line_in_the_file() {
+    let line = plan_text("PROJ-412")
+        .lines()
+        .position(|l| l == CRITERION.trim_end())
+        .unwrap()
+        + 1;
+    let fence = line + 1;
+    for (diagram, at, what) in [
+        (
+            DIAGRAM.replace("stateDiagram-v2", "sequenceDiagram"),
+            fence + 1,
+            "and this one is `sequenceDiagram`",
+        ),
+        (
+            DIAGRAM.replace("T1 cancel", "cancel"),
+            fence + 2,
+            "this transition's label has no id",
+        ),
+        (
+            DIAGRAM.replace("T1 cancel", "T01 cancel"),
+            fence + 2,
+            "`T01` is not a transition id",
+        ),
+        (
+            DIAGRAM.replace(": T1 cancel", ""),
+            fence,
+            "this diagram has no labelled transition",
+        ),
+        (
+            DIAGRAM.replace("T1 cancel", "T2 cancel"),
+            fence + 2,
+            "`AC1.T2` is the first id, so `AC1.T1` is missing",
+        ),
+        (
+            DIAGRAM.replace("  ```", "```"),
+            fence,
+            "a diagram belongs to a criterion",
+        ),
+    ] {
+        let stdout = the_problem_with(CRITERION, &format!("{CRITERION}{diagram}"));
+        assert!(
+            stdout.starts_with(&format!("{SPEC}:{at}: ")),
+            "{diagram:?}: {stdout}"
+        );
+        assert!(stdout.contains(what), "{what:?}: {stdout}");
+    }
+}
+
 #[test]
 fn each_refusal_of_the_tests_to_change_names_the_line_in_the_file() {
     let heading = plan_text("PROJ-412")

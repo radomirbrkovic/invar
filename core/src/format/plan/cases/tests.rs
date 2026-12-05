@@ -426,3 +426,308 @@ fn a_table_outside_a_criterion_is_refused_even_when_approved() {
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("a case table belongs to a criterion"));
 }
+
+// --- diagrams ---------------------------------------------------------------
+
+use super::Transition;
+
+fn transition(id: &str, from: &str, to: &str, text: &str) -> Transition {
+    Transition {
+        id: id.to_owned(),
+        from: from.to_owned(),
+        to: to.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+/// `lines` as a mermaid block under a criterion.
+fn diagram(lines: &str) -> String {
+    let indented: String = lines.lines().map(|line| format!("  {line}\n")).collect();
+    format!("{ITEM}  ```mermaid\n{indented}  ```")
+}
+
+#[test]
+fn the_contracts_example_with_a_diagram_is_valid_and_its_transitions_are_read() {
+    let criteria = parse(&valid()).criteria();
+    assert_eq!(
+        criteria[1].transitions,
+        [
+            transition("T1", "pending", "cancelled", "cancel, unpaid"),
+            transition("T2", "pending", "pending", "cancel refused, paid"),
+            transition("T3", "shipped", "shipped", "cancel refused"),
+        ]
+    );
+    assert_eq!(
+        criteria[1].text,
+        "Given an order of mine, when I cancel it, then its status changes only as drawn:"
+    );
+    assert!(criteria[0].transitions.is_empty());
+}
+
+#[test]
+fn the_contracts_invalid_example_is_refused_at_each_line() {
+    let section = contract_example("9.16");
+    let text = with_criteria(
+        section
+            .strip_prefix("## Acceptance criteria\n")
+            .unwrap()
+            .trim_end(),
+    );
+    let found = messages(&text);
+    assert_eq!(found.len(), 3, "{found:#?}");
+    assert!(found[0].starts_with(&format!("line {}: ", line_of(&text, "| case |"))));
+    assert!(found[0].contains("no result column"), "{found:#?}");
+    assert!(found[1].starts_with(&format!("line {}: ", line_of(&text, "| R3 "))));
+    assert!(found[1].contains("`AC1.R2` is missing"), "{found:#?}");
+    assert!(found[2].starts_with(&format!("line {}: ", line_of(&text, ": cancel"))));
+    assert!(found[2].contains("has no id"), "{found:#?}");
+}
+
+#[test]
+fn a_flowchart_in_any_direction_and_a_graph_are_read() {
+    for kind in [
+        "flowchart",
+        "flowchart LR",
+        "flowchart TD",
+        "graph",
+        "graph RL",
+    ] {
+        let text = with_criteria(&diagram(&format!(
+            "{kind}\n    pending -->|T1 cancel, unpaid| cancelled\n    pending-->|T2 refused|pending"
+        )));
+        assert_eq!(
+            parse(&text).criteria()[0].transitions,
+            [
+                transition("T1", "pending", "cancelled", "cancel, unpaid"),
+                transition("T2", "pending", "pending", "refused"),
+            ],
+            "{kind}"
+        );
+    }
+}
+
+#[test]
+fn only_the_transition_lines_are_read_and_the_rest_is_ignored() {
+    let text = with_criteria(&diagram(
+        "%% the statuses of an order\n\nstateDiagram-v2\n    direction LR\n    [*] --> pending\n    \
+         state \"Awaiting payment\" as pending\n    pending --> cancelled : T1 cancel\n    \
+         note right of pending: T9 is not a transition\n    cancelled --> [*]\n    \
+         shipped-->shipped:T2 refused",
+    ));
+    assert_eq!(
+        parse(&text).criteria()[0].transitions,
+        [
+            transition("T1", "pending", "cancelled", "cancel"),
+            transition("T2", "shipped", "shipped", "refused"),
+        ]
+    );
+}
+
+#[test]
+fn a_labelled_start_or_end_state_is_a_transition() {
+    let text = with_criteria(&diagram(
+        "stateDiagram-v2\n    [*] --> pending: T1 order placed\n    cancelled --> [*]: T2 archived",
+    ));
+    let transitions = &parse(&text).criteria()[0].transitions;
+    assert_eq!(transitions[0].from, "[*]");
+    assert_eq!(transitions[1].to, "[*]");
+}
+
+#[test]
+fn a_flowchart_edge_in_another_form_is_ignored() {
+    // `A[Pending]` is a node with a shape, `-.->` another arrow: not the one form
+    // read, so they identify nothing (D-26).
+    let text = with_criteria(&diagram(
+        "flowchart LR\n    A[Pending] -->|T1 cancel| B\n    A -.->|T1 cancel| B\n    \
+         A -- T1 cancel --> B\n    A -->|T1 cancel| B;\n    A --> B\n    A -->|T1 cancel| B",
+    ));
+    assert_eq!(
+        parse(&text).criteria()[0].transitions,
+        [transition("T1", "A", "B", "cancel")]
+    );
+}
+
+#[test]
+fn a_criterion_may_carry_a_table_and_several_diagrams() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | → response |\n  |---|---|---|\n  | R1 | pending | 200 |\n\n  \
+         ```mermaid\n  stateDiagram-v2\n      pending --> cancelled: T1 cancel\n  ```\n\n  \
+         ~~~~mermaid\n  flowchart\n      shipped -->|T2 refused| shipped\n  ~~~~"
+    ));
+    let criterion = &parse(&text).criteria()[0];
+    assert_eq!(criterion.cases.len(), 1);
+    let ids: Vec<&str> = criterion
+        .transitions
+        .iter()
+        .map(|t| t.id.as_str())
+        .collect();
+    assert_eq!(ids, ["T1", "T2"]);
+}
+
+#[test]
+fn a_mermaid_block_of_another_type_is_refused_at_its_type_line() {
+    for kind in [
+        "sequenceDiagram",
+        "stateDiagram",
+        "flowchart XY",
+        "graph LR TD",
+        "stateDiagram-v2 LR",
+    ] {
+        assert_one_problem(
+            &diagram(&format!("{kind}\n    a --> b: T1 x")),
+            kind,
+            &format!(
+                "a diagram in acceptance criteria is `stateDiagram-v2`, or `flowchart` or `graph` with an optional direction (`TB`, `TD`, `BT`, `RL`, `LR`), and this one is `{kind}`"
+            ),
+        );
+    }
+}
+
+#[test]
+fn an_empty_mermaid_block_has_no_type() {
+    assert_one_problem(
+        &diagram("%% nothing yet\n"),
+        "```mermaid",
+        "has no diagram type",
+    );
+}
+
+#[test]
+fn a_diagram_without_a_labelled_transition_is_refused() {
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    [*] --> pending\n    pending --> cancelled"),
+        "```mermaid",
+        "this diagram has no labelled transition",
+    );
+    assert_one_problem(
+        &diagram("flowchart LR\n    pending --> cancelled"),
+        "```mermaid",
+        "as in `pending -->|T1 cancel, unpaid| cancelled`",
+    );
+}
+
+#[test]
+fn a_label_without_an_id_is_refused_at_its_line() {
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    pending --> cancelled: cancel"),
+        ": cancel",
+        "this transition's label has no id; start it with `T<n>`",
+    );
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    pending --> cancelled:"),
+        "cancelled:",
+        "this transition's label has no id",
+    );
+    assert_one_problem(
+        &diagram("flowchart\n    pending -->|cancel| cancelled"),
+        "|cancel|",
+        "this transition's label has no id",
+    );
+}
+
+#[test]
+fn a_malformed_transition_id_is_refused_naming_it() {
+    for id in ["T01", "t1", "T1x", "T0", "T1:"] {
+        assert_one_problem(
+            &diagram(&format!(
+                "stateDiagram-v2\n    pending --> cancelled: {id} cancel"
+            )),
+            "pending --> cancelled",
+            &format!("`{id}` is not a transition id"),
+        );
+    }
+}
+
+#[test]
+fn an_id_with_nothing_after_it_is_refused() {
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    pending --> cancelled: T1"),
+        "pending --> cancelled",
+        "`T1` says nothing after its id",
+    );
+    assert_one_problem(
+        &diagram("flowchart\n    pending -->|T1 …| cancelled"),
+        "pending -->",
+        "`T1` says nothing after its id",
+    );
+}
+
+#[test]
+fn transition_ids_are_unique_contiguous_and_in_order_across_diagrams() {
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    a --> b: T1 x\n    b --> c: T3 y"),
+        "T3 y",
+        "`AC1.T3` follows `AC1.T1`, so `AC1.T2` is missing; ids are contiguous from `T1` — \
+         add the transition or renumber (plan-header.md §6.7)",
+    );
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    a --> b: T2 x\n    b --> c: T1 y"),
+        "T1 y",
+        "`AC1.T1` is out of order: it comes after `AC1.T2`",
+    );
+    let twice = "  ```mermaid\n  stateDiagram-v2\n      a --> b: T1 x\n  ```\n";
+    assert_one_problem(
+        &format!("{ITEM}{twice}\n{}", twice.replace("x", "again")),
+        "T1 again",
+        "`AC1.T1` appears again",
+    );
+}
+
+#[test]
+fn case_and_transition_ids_are_numbered_separately() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | → response |\n  |---|---|---|\n  | R1 | pending | 200 |\n\n  \
+         ```mermaid\n  stateDiagram-v2\n      pending --> cancelled: T1 cancel\n  ```"
+    ));
+    assert!(messages(&text).is_empty(), "{:#?}", messages(&text));
+}
+
+#[test]
+fn a_mermaid_block_that_is_never_closed_is_refused() {
+    let text = with_criteria(&format!(
+        "{ITEM}  ```mermaid\n  stateDiagram-v2\n      pending --> cancelled: T1 cancel"
+    ));
+    let found = messages(&text);
+    assert!(
+        found.iter().any(|message| message.starts_with(&format!(
+            "line {}: this mermaid block is never closed",
+            line_of(&text, "```mermaid")
+        ))),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_diagram_that_is_not_under_a_criterion_is_refused_once() {
+    assert_one_problem(
+        &format!("{ITEM}```mermaid\nstateDiagram-v2\n    pending --> cancelled: cancel\n```"),
+        "```mermaid",
+        "a diagram belongs to a criterion",
+    );
+}
+
+#[test]
+fn another_fenced_block_is_read_as_before() {
+    let text = with_criteria(&format!(
+        "{ITEM}  ```text\n  pending --> cancelled: cancel\n  ```\n- AC2: Given a, then b."
+    ));
+    let criteria = parse(&text).criteria();
+    assert!(criteria[0].transitions.is_empty());
+}
+
+#[test]
+fn an_approved_plan_is_not_refused_for_its_diagrams() {
+    let broken = with_criteria(&diagram(
+        "stateDiagram-v2\n    a --> b: T1 x\n    b --> c: cancel\n    c --> d: T3 z",
+    ));
+    // The label without an id may be what fills the gap, so only it is reported.
+    assert_eq!(messages(&broken).len(), 1, "{:#?}", messages(&broken));
+    let approved = approved(&broken);
+    let ids: Vec<String> = parse(&approved).criteria()[0]
+        .transitions
+        .iter()
+        .map(|t| t.id.clone())
+        .collect();
+    assert_eq!(ids, ["T1", "T3"]);
+    assert!(!Plan::problems_as_draft(&approved, Mode::Light).is_empty());
+}

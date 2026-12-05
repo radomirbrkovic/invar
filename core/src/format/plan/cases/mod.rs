@@ -1,15 +1,16 @@
-//! A criterion's case tables (contract §6.7).
+//! A criterion's case tables and diagrams (contract §6.7).
 //!
-//! Which lines belong to a table is decided by [`Blocks::take`], which reading
-//! the criteria and checking them both call first, so the two cannot disagree
-//! about it. What a table holds is read by [`read`], which reports each rule a
-//! line breaks and keeps what follows the rules: the check of a draft and the
-//! lenient read of an approved Plan (D-28) are one pass, whose problems the
-//! second ignores.
+//! Which lines belong to a table or a diagram is decided by [`Blocks::take`],
+//! which reading the criteria and checking them both call first, so the two
+//! cannot disagree about it. What they hold is read by [`read`], which reports
+//! each rule a line breaks and keeps what follows the rules: the check of a draft
+//! and the lenient read of an approved Plan (D-28) are one pass, whose problems
+//! the second ignores.
 //!
 //! Structure only, never meaning (D-24): whether the rows hold every
-//! combination, or say what the developer means, is the developer's judgement
-//! at the gate.
+//! combination, or the arrows every status, is the developer's judgement at the
+//! gate. Of a mermaid block, only the type line and the transition lines are
+//! read; mermaid itself is neither interpreted nor validated (D-26).
 
 use crate::diagnostics::Diagnostics;
 
@@ -37,35 +38,58 @@ pub struct Cell {
     pub value: String,
 }
 
+/// A labelled transition of a diagram: `pending --> cancelled: T1 cancel` (§6.7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transition {
+    /// `T<n>`, without the criterion: `AC3.T1` is `AC3`'s transition `T1`.
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    /// The label after the id.
+    pub text: String,
+}
+
 /// What a run of lines under a criterion is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Table,
+    Diagram,
 }
 
-/// A case table, as its lines were taken from the section.
+/// A case table or a mermaid block, as its lines were taken from the section.
 #[derive(Debug)]
 pub(super) struct Block {
     pub(super) kind: Kind,
-    /// The line of its first row.
+    /// The line of a table's first row, or of a diagram's opening fence.
     pub(super) line: usize,
     /// The item it belongs to, by its place among the items of the section;
     /// `None` when it is not indented under one.
     pub(super) owner: Option<usize>,
-    /// Its rows, each with its line.
+    /// A table's rows, or the lines between a diagram's fences, each with its line.
     rows: Vec<(usize, String)>,
+    /// Whether a diagram's closing fence was found. A table is always closed.
+    closed: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
 enum State {
     Prose,
     Table,
-    /// A fenced block: its lines are read as they were before 1.11.0, and a `|`
-    /// in it does not start a table.
+    /// Inside a mermaid block opened by `count` of `marker`.
+    Diagram(char, usize),
+    /// Another fenced block: its lines are read as they were before 1.11.0, and a
+    /// `|` in it does not start a table.
     Fence(char, usize),
 }
 
-/// The tables of a section, collected line by line.
+/// The fence that closes one opened by `count` of `marker`: as many or more of
+/// the same character, and nothing after them (CommonMark).
+fn closes(trimmed: &str, marker: char, count: usize) -> bool {
+    fence_marker(trimmed)
+        .is_some_and(|(found, length, bare)| found == marker && length >= count && bare)
+}
+
+/// The tables and diagrams of a section, collected line by line.
 #[derive(Debug)]
 pub(super) struct Blocks {
     state: State,
@@ -80,17 +104,26 @@ impl Blocks {
         }
     }
 
-    /// Whether `visible`, at `line`, belongs to a table. Such a line is kept here
-    /// and is not the caller's to read. `owner` is the item a table starting at
-    /// this line would belong to: the item above it, when the line is indented
-    /// under one.
+    /// Whether `visible`, at `line`, belongs to a table or a diagram, its fences
+    /// included. Such a line is kept here and is not the caller's to read. `owner`
+    /// is the item a block starting at this line would belong to: the item above
+    /// it, when the line is indented under one.
     pub(super) fn take(&mut self, visible: &str, line: usize, owner: Option<usize>) -> bool {
         let trimmed = visible.trim();
         match self.state {
+            State::Diagram(marker, count) => {
+                if let Some(block) = self.blocks.last_mut() {
+                    if closes(trimmed, marker, count) {
+                        block.closed = true;
+                        self.state = State::Prose;
+                    } else {
+                        block.rows.push((line, trimmed.to_owned()));
+                    }
+                }
+                return true;
+            }
             State::Fence(marker, count) => {
-                if fence_marker(trimmed)
-                    .is_some_and(|(found, length, bare)| found == marker && length >= count && bare)
-                {
+                if closes(trimmed, marker, count) {
                     self.state = State::Prose;
                 }
                 return false;
@@ -104,6 +137,18 @@ impl Blocks {
             State::Table | State::Prose => self.state = State::Prose,
         }
         if let Some((marker, count, _)) = fence_marker(trimmed) {
+            // The markers are ASCII, so `count` is a byte offset.
+            if trimmed[count..].trim() == "mermaid" {
+                self.state = State::Diagram(marker, count);
+                self.blocks.push(Block {
+                    kind: Kind::Diagram,
+                    line,
+                    owner,
+                    rows: Vec::new(),
+                    closed: false,
+                });
+                return true;
+            }
             self.state = State::Fence(marker, count);
             return false;
         }
@@ -116,39 +161,57 @@ impl Blocks {
             line,
             owner,
             rows: vec![(line, trimmed.to_owned())],
+            closed: true,
         });
         true
     }
 
-    /// Every table, in file order.
+    /// Every table and diagram, in file order.
     pub(super) fn finish(self) -> Vec<Block> {
         self.blocks
     }
 }
 
-/// The problem of a table that belongs to no criterion.
+/// The problem of a table or a diagram that belongs to no criterion.
 pub(super) fn orphan(block: &Block) -> &'static str {
     match block.kind {
         Kind::Table => {
             "a case table belongs to a criterion: indent every row by two spaces under the \
              criterion's item, after its line (plan-header.md §6.7)"
         }
+        Kind::Diagram => {
+            "a diagram belongs to a criterion: indent its fences by two spaces under the \
+             criterion's item, after its line (plan-header.md §6.7)"
+        }
     }
 }
 
-/// The cases of one criterion, from its tables in file order. `number` is the
-/// criterion's, when its id is valid; references in messages then name it. Every
-/// rule a table breaks goes to `found`, and a row that breaks one is left out.
-pub(super) fn read(blocks: &[&Block], number: Option<u64>, found: &mut Diagnostics) -> Vec<Case> {
+/// What the tables and diagrams of one criterion hold, in file order.
+#[derive(Debug, Default)]
+pub(super) struct Examples {
+    pub(super) cases: Vec<Case>,
+    pub(super) transitions: Vec<Transition>,
+}
+
+/// The cases and transitions of one criterion, from its blocks in file order.
+/// `number` is the criterion's, when its id is valid; references in messages then
+/// name it. Every rule a block breaks goes to `found`, and a row or a transition
+/// that breaks one is left out.
+pub(super) fn read(blocks: &[&Block], number: Option<u64>, found: &mut Diagnostics) -> Examples {
     let scope = number.map_or_else(String::new, |number| format!("AC{number}."));
-    let mut cases = Ids::default();
-    let mut read = Vec::new();
+    let mut case_ids = Ids::default();
+    let mut transition_ids = Ids::default();
+    let mut read = Examples::default();
     for block in blocks {
         match block.kind {
-            Kind::Table => read_table(block, &mut read, &mut cases, found),
+            Kind::Table => read_table(block, &mut read.cases, &mut case_ids, found),
+            Kind::Diagram => {
+                read_diagram(block, &mut read.transitions, &mut transition_ids, found);
+            }
         }
     }
-    cases.check(&scope, "R", "case", found);
+    case_ids.check(&scope, "R", "case", found);
+    transition_ids.check(&scope, "T", "transition", found);
     read
 }
 
@@ -369,6 +432,194 @@ fn cells(row: &str) -> Vec<String> {
         cells.push(cell);
     }
     cells.iter().map(|cell| cell.trim().to_owned()).collect()
+}
+
+/// The two forms of transition line the core reads (D-26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Form {
+    /// `stateDiagram-v2`: `<state> --> <state>: <label>`.
+    State,
+    /// `flowchart` or `graph`: `<node> -->|<label>| <node>`.
+    Flow,
+}
+
+impl Form {
+    fn example(self) -> &'static str {
+        match self {
+            Self::State => "`pending --> cancelled: T1 cancel, unpaid`",
+            Self::Flow => "`pending -->|T1 cancel, unpaid| cancelled`",
+        }
+    }
+}
+
+/// The form of a diagram whose type line is `line`, or `None` for another type.
+fn diagram_type(line: &str) -> Option<Form> {
+    let mut words = line.split_whitespace();
+    let form = match words.next()? {
+        "stateDiagram-v2" => return words.next().is_none().then_some(Form::State),
+        "flowchart" | "graph" => Form::Flow,
+        _ => return None,
+    };
+    match (words.next(), words.next()) {
+        (None, _) => Some(form),
+        (Some("TB" | "TD" | "BT" | "RL" | "LR"), None) => Some(form),
+        _ => None,
+    }
+}
+
+/// A state or a node: letters, digits and `_`; in a state diagram, also `[*]`.
+fn is_state(token: &str, form: Form) -> bool {
+    (form == Form::State && token == "[*]")
+        || (!token.is_empty() && token.chars().all(|c| c.is_alphanumeric() || c == '_'))
+}
+
+/// `(from, to, label)` when `line` is a transition line of `form`, labelled; `None`
+/// for any other line, an arrow without a label included (§6.7).
+fn transition_line(line: &str, form: Form) -> Option<(&str, &str, &str)> {
+    let (from, rest) = line.split_once("-->")?;
+    let from = from.trim();
+    let (to, label) = match form {
+        Form::State => {
+            let (to, label) = rest.split_once(':')?;
+            (to.trim(), label.trim())
+        }
+        Form::Flow => {
+            let (label, to) = rest.trim_start().strip_prefix('|')?.split_once('|')?;
+            (to.trim(), label.trim())
+        }
+    };
+    (is_state(from, form) && is_state(to, form)).then_some((from, to, label))
+}
+
+/// What a transition's label says of its id.
+enum Label<'a> {
+    /// `T<n> <text>`.
+    Valid { number: u64, text: &'a str },
+    /// An id and nothing after it.
+    NoText(u64),
+    /// Meant as an id, and not one: `T01`, `t1`, `T1x`.
+    Malformed(&'a str),
+    /// No id at all.
+    None,
+}
+
+fn label(label: &str) -> Label<'_> {
+    let token = label.split_whitespace().next().unwrap_or("");
+    let Some(number) = id_number(token, 'T') else {
+        let meant = token
+            .strip_prefix(['T', 't'])
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        return if meant {
+            Label::Malformed(token)
+        } else {
+            Label::None
+        };
+    };
+    let text = label[token.len()..].trim();
+    if text.chars().any(char::is_alphanumeric) {
+        Label::Valid { number, text }
+    } else {
+        Label::NoText(number)
+    }
+}
+
+fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found: &mut Diagnostics) {
+    if !block.closed {
+        found.at(
+            block.line,
+            "this mermaid block is never closed; end it with a fence like the one that opens \
+             it (plan-header.md §6.7)",
+        );
+    }
+    let mut lines = block
+        .rows
+        .iter()
+        .filter(|(_, text)| !text.is_empty() && !text.starts_with("%%"));
+    const TYPES: &str = "`stateDiagram-v2`, or `flowchart` or `graph` with an optional \
+                         direction (`TB`, `TD`, `BT`, `RL`, `LR`)";
+    let Some((type_line, first)) = lines.next() else {
+        found.at(
+            block.line,
+            format!(
+                "this mermaid block has no diagram type; its first line is {TYPES} \
+                 (plan-header.md §6.7)"
+            ),
+        );
+        return;
+    };
+    let Some(form) = diagram_type(first) else {
+        found.at(
+            *type_line,
+            format!(
+                "a diagram in acceptance criteria is {TYPES}, and this one is `{first}` \
+                 (plan-header.md §6.7)"
+            ),
+        );
+        return;
+    };
+
+    let mut transitions = 0;
+    for (line, text) in lines {
+        let Some((from, to, written)) = transition_line(text, form) else {
+            continue;
+        };
+        transitions += 1;
+        match label(written) {
+            Label::Valid { number, text } => {
+                ids.seen.push((number, *line));
+                read.push(Transition {
+                    id: format!("T{number}"),
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                    text: text.to_owned(),
+                });
+            }
+            Label::NoText(number) => {
+                ids.seen.push((number, *line));
+                found.at(
+                    *line,
+                    format!(
+                        "`T{number}` says nothing after its id; say what happens, as in {} \
+                         (plan-header.md §6.7)",
+                        form.example()
+                    ),
+                );
+            }
+            Label::Malformed(token) => {
+                ids.without_valid_id += 1;
+                found.at(
+                    *line,
+                    format!(
+                        "`{token}` is not a transition id; it is `T` and a positive integer \
+                         with no leading zero, then a space and what happens, as in {} \
+                         (plan-header.md §6.7)",
+                        form.example()
+                    ),
+                );
+            }
+            Label::None => {
+                ids.without_valid_id += 1;
+                found.at(
+                    *line,
+                    format!(
+                        "this transition's label has no id; start it with `T<n>`, numbered \
+                         from `T1` within the criterion, as in {} (plan-header.md §6.7)",
+                        form.example()
+                    ),
+                );
+            }
+        }
+    }
+    if transitions == 0 {
+        found.at(
+            block.line,
+            format!(
+                "this diagram has no labelled transition; label each transition the criterion \
+                 covers, refused ones included, as in {} (plan-header.md §6.7)",
+                form.example()
+            ),
+        );
+    }
 }
 
 /// `---`, `:--`, `--:` or `:-:`: one or more `-`, a `:` allowed at either end.

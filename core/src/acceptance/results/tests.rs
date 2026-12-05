@@ -53,6 +53,7 @@ fn criteria(ids: &[&str]) -> Vec<Criterion> {
             text: format!("the text of {id}"),
             invariants: Vec::new(),
             cases: Vec::new(),
+            transitions: Vec::new(),
         })
         .collect()
 }
