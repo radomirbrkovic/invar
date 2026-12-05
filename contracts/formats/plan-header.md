@@ -789,7 +789,11 @@ criterion, is an error, as any other line outside a criterion is.
 4. The second row is the **delimiter row**: one cell per column, each one or more
    `-`, with an optional `:` at either end.
 5. At least one **case row** follows. Each has one cell per column. Its first cell
-   is the case id and nothing else; the others may be empty.
+   is the case id and nothing else; the others may be empty. **An empty cell means
+   the value does not matter to that case** (*new in 1.12.0*): a refusal that
+   happens whatever the provider leaves `→ provider` empty. What that means against
+   the facts tables is `business-context.md` §6.3: an empty cell is not compared.
+   An empty cell in the `inv` column cites nothing (below).
 
 **The invariant column** (*new in 1.12.0*, D-29). A case table may carry a column
 headed exactly `inv`. Its cell names the invariants of `BUSINESS_CONTEXT.md` that the
@@ -1979,7 +1983,9 @@ prints the same warning at the gate.
 - §6.7: a case table may carry one column headed exactly `inv`, whose cell is empty
   or a list of invariant ids in the citation form, `INV-1, INV-3`. It is neither an
   input nor a result. More than one `inv` column, a header that is `inv` only when
-  case-folded (`INV`, `Inv`), and a cell that is not that form, are errors.
+  case-folded (`INV`, `Inv`), and a cell that is not that form, are errors. An
+  empty cell of a case row means the value does not matter to that case, and is not
+  compared with the facts tables (`business-context.md` §6.3).
 - §6.6: a case row's citation counts as the Plan citing the invariant, and is held to
   the same rules as a criterion's: defined by the file, named in `## Implementation
   context`. A named invariant needs a criterion or a row citing it.
