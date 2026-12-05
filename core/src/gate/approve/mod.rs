@@ -315,8 +315,8 @@ pub fn prepare(
                 }));
             }
             // A new approval holds the Plan to BUSINESS_CONTEXT.md as it is now, as
-            // `plan validate` holds a draft (#158).
-            let problems = validate::invariant_problems(root, &plan.invariant_refs());
+            // `plan validate` holds a draft (#158, #179).
+            let problems = validate::business_context_problems(root, &plan.invariant_refs());
             if !problems.is_empty() {
                 return Err(ApproveError::Invalid(Report {
                     spec: spec.to_owned(),

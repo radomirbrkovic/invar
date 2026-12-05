@@ -16,6 +16,7 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+use crate::context::facts::{self, Facts};
 use crate::diagnostics::Diagnostics;
 use crate::format::plan::{InvariantRefs, Mode, Plan, Status};
 use crate::fs::ProjectRoot;
@@ -70,7 +71,7 @@ pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
             if status != Some(Status::Approved)
                 && let Some(refs) = &checked.invariant_refs
             {
-                problems.extend(invariant_problems(root, refs));
+                problems.extend(business_context_problems(root, refs));
             }
             if let (Some(name), Some(dir_ticket), Some((ticket, line))) =
                 (&dir_name, &dir_ticket, &checked.ticket)
@@ -89,16 +90,22 @@ pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
 }
 
 /// What [`invariants::check`] refuses of `refs`, against `BUSINESS_CONTEXT.md` as it
-/// is now. A file that cannot be read is a problem: "cannot tell" is not "no ids".
-pub fn invariant_problems(root: &ProjectRoot, refs: &InvariantRefs) -> Diagnostics {
-    match invariants::load(root) {
-        Ok(found) => invariants::check(&found, refs),
-        Err(err) => {
-            let mut problems = Diagnostics::new();
-            problems.general(err.to_string());
-            problems
+/// is now, and the problems of its facts tables (business-context.md §6.4), which no
+/// case row can be held to honestly. A file that cannot be read is a problem: "cannot
+/// tell" is not "no ids".
+pub fn business_context_problems(root: &ProjectRoot, refs: &InvariantRefs) -> Diagnostics {
+    let read = invariants::load(root).and_then(|found| Ok((found, facts::load(root)?)));
+    let mut problems = Diagnostics::new();
+    match read {
+        Ok((found, facts)) => {
+            problems.extend(invariants::check(&found, refs));
+            if let Facts::Invalid(found) = &facts {
+                problems.extend(invariants::in_file(found));
+            }
         }
+        Err(err) => problems.general(err.to_string()),
     }
+    problems
 }
 
 /// The `spec.md` that `query` names, for validating it.

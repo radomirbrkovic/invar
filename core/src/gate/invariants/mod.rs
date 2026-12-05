@@ -38,12 +38,7 @@ pub fn check(invariants: &Invariants, refs: &InvariantRefs) -> Diagnostics {
 
     let defined: Option<&[Invariant]> = match invariants {
         Invariants::Invalid(problems) => {
-            for problem in problems.iter() {
-                found.general(match problem.line {
-                    Some(line) => format!("{FILE}:{line}: {}", problem.message),
-                    None => format!("{FILE}: {}", problem.message),
-                });
-            }
+            found.extend(in_file(problems));
             None
         }
         Invariants::Ids(list) => Some(list),
@@ -118,6 +113,19 @@ pub fn check(invariants: &Invariants, refs: &InvariantRefs) -> Diagnostics {
                 );
             }
         }
+    }
+    found
+}
+
+/// Problems of `BUSINESS_CONTEXT.md` itself, each named with its line of that file, for
+/// a list of problems of the Plan.
+pub fn in_file(problems: &Diagnostics) -> Diagnostics {
+    let mut found = Diagnostics::new();
+    for problem in problems.iter() {
+        found.general(match problem.line {
+            Some(line) => format!("{FILE}:{line}: {}", problem.message),
+            None => format!("{FILE}: {}", problem.message),
+        });
     }
     found
 }

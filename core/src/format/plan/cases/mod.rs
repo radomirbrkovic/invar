@@ -465,8 +465,9 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
 
 /// A row's cells, each without the whitespace around it: what lies between its
 /// `|`s, the leading one required and a trailing one optional, with `\|` read as
-/// a `|` in a cell (§6.7).
-fn cells(row: &str) -> Vec<String> {
+/// a `|` in a cell (§6.7). The facts tables of `BUSINESS_CONTEXT.md` are read the
+/// same way (business-context.md §6.1).
+pub fn cells(row: &str) -> Vec<String> {
     let inner = row.strip_prefix('|').unwrap_or(row);
     let mut cells = Vec::new();
     let mut cell = String::new();
@@ -818,7 +819,7 @@ fn read_diagram(block: &Block, read: &mut Examples, ids: &mut Ids, found: &mut D
 }
 
 /// `---`, `:--`, `--:` or `:-:`: one or more `-`, a `:` allowed at either end.
-fn is_delimiter(cell: &str) -> bool {
+pub fn is_delimiter(cell: &str) -> bool {
     let inner = cell.strip_prefix(':').unwrap_or(cell);
     let inner = inner.strip_suffix(':').unwrap_or(inner);
     !inner.is_empty() && inner.bytes().all(|b| b == b'-')

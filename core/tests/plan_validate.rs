@@ -730,3 +730,63 @@ fn a_plan_mixing_an_id_and_the_old_form_is_refused_for_the_old_form_only() {
         "{out}"
     );
 }
+
+// --- facts tables (business-context.md §6, plan-header.md §6.8, #179) ---------------
+
+impl Project {
+    /// `BUSINESS_CONTEXT.md` with `invariants`, then `facts` under the facts heading,
+    /// whose first line is line 7 when `invariants` is one line.
+    fn business_with_facts(&self, invariants: &str, facts: &str) {
+        fs::write(
+            self.root().join("BUSINESS_CONTEXT.md"),
+            format!(
+                "{MARKER}\n# BUSINESS_CONTEXT.md\n\n## Invariants\n\n{invariants}\
+                 ## Regional / parameterized facts\n{facts}"
+            ),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_malformed_facts_table_is_refused_at_its_lines_for_any_draft() {
+    let project = Project::new("");
+    project.business_with_facts(
+        "- INV-1: paid orders stay.\n",
+        "| country | Country |\n| DE | Stripe |\n| RS |\n",
+    );
+    project.plan(NAME, &plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n"));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    for expected in [
+        "BUSINESS_CONTEXT.md:8: columns 1 and 2 of this facts table are both named `country`",
+        "BUSINESS_CONTEXT.md:9: the second row of a facts table is its delimiter row",
+        "BUSINESS_CONTEXT.md:10: this row has 1 cells and the facts table's header 2",
+    ] {
+        assert!(out.contains(expected), "{expected}:\n{out}");
+    }
+    assert_eq!(out.lines().count(), 3, "{out}");
+}
+
+#[test]
+fn a_well_formed_facts_table_or_prose_changes_nothing() {
+    for facts in [
+        "| country | provider |\n|---|---|\n| DE | Stripe |\n",
+        "- VAT: 19% in DE.\n",
+        "| country | provider |\n|---|---|\n",
+    ] {
+        let project = Project::new("");
+        project.business_with_facts("- INV-1: paid orders stay.\n", facts);
+        project.plan(NAME, &plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n"));
+        project.validate(&["SHOP-214"]).success();
+    }
+}
+
+#[test]
+fn an_approved_plan_is_not_held_to_a_malformed_facts_table() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", "| country |\n| DE |\n");
+    let approved =
+        plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n").replace("Status: draft", "Status: approved");
+    project.plan(NAME, &approved);
+    project.validate(&["SHOP-214"]).success();
+}
