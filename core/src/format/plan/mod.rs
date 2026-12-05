@@ -1,6 +1,6 @@
 //! The Plan: `.invar/plans/<TICKET>-<slug>/spec.md` (§4a).
 //!
-//! Implements `contracts/formats/plan-header.md` v1.10.0; section numbers and
+//! Implements `contracts/formats/plan-header.md` v1.11.0; section numbers and
 //! decision ids below (`§4.1`, `D-2`) point into it.
 //!
 //! **Reading** splits the file into four parts — opening delimiter, header,
@@ -34,6 +34,7 @@
     )
 )]
 
+mod cases;
 mod criteria;
 mod header;
 mod sections;
@@ -46,7 +47,8 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-pub use criteria::{Criterion, InvariantRefs, TestAction, TestToChange};
+pub use cases::Cell;
+pub use criteria::{Criterion, InvariantRefs, Shown, TestAction, TestToChange};
 pub use header::{APPROVAL_KEYS, Acceptance, Header, Status};
 pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
 
@@ -284,6 +286,14 @@ impl Plan {
     /// (M1-9).
     pub fn acceptance_criteria(&self) -> Option<&str> {
         self.section(sections::ACCEPTANCE_CRITERIA)
+    }
+
+    /// `## Acceptance criteria` as `plan approve` shows it: its case tables and
+    /// diagrams by their cases and transitions, every other line as written
+    /// (§5.3 step 4). Empty when the Plan has no such section.
+    pub fn acceptance_criteria_shown(&self) -> Vec<Shown> {
+        self.acceptance_criteria()
+            .map_or_else(Vec::new, criteria::shown)
     }
 
     /// The criteria with their ids, in order, read by the rules `plan validate`

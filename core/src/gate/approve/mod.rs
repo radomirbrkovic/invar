@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use crate::diagnostics::Diagnostics;
 use crate::format::config::ACCEPTANCE_SECTION_EXAMPLE;
-use crate::format::plan::{Acceptance, Approval, Mode, Plan, Status};
+use crate::format::plan::{Acceptance, Approval, Cell, Mode, Plan, Shown, Status};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::SIGNATURE_FILE;
 
@@ -147,6 +147,72 @@ pub fn choose_acceptance(
             source: Source::Default(in_header),
         },
     }
+}
+
+/// The criteria as the gate prints them (§5.3 step 4): one line per case, its id
+/// then `<column>: <value>` inputs, `→` and the results the same way, and one line
+/// per transition, its id then `<from> → <to>: <what happens>` with a flowchart
+/// node's shape as written, each where its table or diagram stands, with its
+/// indentation, and after a diagram's transitions its other lines as written;
+/// every other line of the section as written. A person reads every case without
+/// counting pipes, and nothing under the checksum is hidden from the gate.
+fn criteria_text(shown: &[Shown]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for part in shown {
+        match part {
+            Shown::Line(line) => lines.push(line.clone()),
+            Shown::Cases { indent, cases } => {
+                let width = cases.iter().map(|case| case.id.len()).max().unwrap_or(0);
+                for case in cases {
+                    lines.push(format!(
+                        "{indent}{:width$}  {}  →  {}",
+                        case.id,
+                        cells(&case.inputs),
+                        cells(&case.results)
+                    ));
+                }
+            }
+            Shown::Transitions {
+                indent,
+                transitions,
+                other,
+            } => {
+                let width = transitions.iter().map(|t| t.id.len()).max().unwrap_or(0);
+                for transition in transitions {
+                    lines.push(format!(
+                        "{indent}{:width$}  {} → {}: {}",
+                        transition.id,
+                        transition.from_as_written,
+                        transition.to_as_written,
+                        transition.text
+                    ));
+                }
+                lines.extend(other.iter().map(|line| format!("{indent}{line}")));
+            }
+        }
+    }
+    let first = lines.iter().position(|line| !line.trim().is_empty());
+    let last = lines.iter().rposition(|line| !line.trim().is_empty());
+    match (first, last) {
+        (Some(first), Some(last)) => lines[first..=last].join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// `status: pending, paid: no`, with `(empty)` for an empty cell.
+fn cells(cells: &[Cell]) -> String {
+    cells
+        .iter()
+        .map(|cell| {
+            let value = if cell.value.is_empty() {
+                "(empty)"
+            } else {
+                &cell.value
+            };
+            format!("{}: {value}", cell.column)
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// What `plan approve` will do.
@@ -340,12 +406,10 @@ impl Pending {
     }
 
     /// `## Acceptance criteria` without the blank lines around it — what the
-    /// person approving must see before the approval is written.
-    pub fn acceptance_criteria(&self) -> &str {
-        self.plan
-            .acceptance_criteria()
-            .unwrap_or("")
-            .trim_matches(['\n', '\r'])
+    /// person approving must see before the approval is written — with each case
+    /// table and diagram shown by its cases and transitions (§5.3 step 4).
+    pub fn acceptance_criteria(&self) -> String {
+        criteria_text(&self.plan.acceptance_criteria_shown())
     }
 
     /// Check that `by` and `at` can be written into the header, before the

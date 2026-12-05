@@ -1,11 +1,11 @@
 # Contract: Plan header and required sections
 
-**Version:** 1.10.0 — `Approval-id`, new on every signed approval; see §10 for what changed and why
+**Version:** 1.11.0 — case tables and state diagrams in acceptance criteria; see §10 for what changed and why
 **Status:** stable
 **Implements:** §4a (Plan document structure), §4d (Checksums), §5c (Context
 delivery), §12 (Plan lifecycle); light mode L-1, L-2, L-5
 (`docs/TASKS-M1.md`); A-3, A-5, A-6 (`docs/TASKS-AT.md`); #158 (invariant ids, with
-`business-context.md`)
+`business-context.md`); #178 (case tables and state diagrams)
 **Read by:** the core (`format/`), the planner and coder agents (as prose),
 `/invar:review` (M1-20), any later reimplementation
 
@@ -260,6 +260,43 @@ In order:
    not cover, the line says so:
    ``Acceptance: skipped (default; the `required` in the header was not part of the approval)``,
    and the same after `from invar.yaml`.
+
+   **A criterion's cases and transitions are printed, not its markdown** (§6.7,
+   *new in 1.11.0*). Where a case table stands, one line per case: its id, then
+   the inputs as `<column>: <value>` separated by `, `, then `→` and the results in
+   the same form, with `(empty)` for an empty cell. Where a diagram stands, one line
+   per transition: its id, then `<from> → <to>: <what happens>`, each state as the
+   diagram writes it, so a flowchart node shows its shape text
+   (`T1  P[Pending] → C(Cancelled): cancel`). After the transitions, **every other
+   line of the diagram** that is not empty, verbatim and in order: its type line,
+   notes, comments, unlabelled edges, state declarations. Ids are padded to the
+   longest in the table or diagram, and each line keeps the indentation of the table
+   or diagram it stands for. The rest of the section is printed as written.
+
+   ```
+     - AC2: Given an order, when its owner or another team's user cancels it, then the
+       response and the stock depend on the order's state:
+
+       R1  status: pending, paid: no, actor: owner  →  response: 200, stock: released
+       R2  status: pending, paid: yes, actor: owner  →  response: 403, stock: unchanged
+       R3  status: pending, paid: no, actor: other team  →  response: 404, stock: unchanged
+       R4  status: shipped, paid: no, actor: owner  →  response: 409, stock: unchanged
+
+     - AC3: Given an order, when its owner cancels it, then its status changes only as
+       drawn, and every other cancel is refused with the status unchanged:
+
+       T1  pending → cancelled: cancel, unpaid
+       T2  pending → pending: cancel refused, paid
+       T3  shipped → shipped: cancel refused
+       stateDiagram-v2
+       [*] --> pending
+   ```
+
+   Only a table's delimiter row, which says nothing, and the fences of a diagram are
+   left out. Nothing else under the checksum is hidden at the gate: a note or an
+   unlabelled edge may change what a person reads the diagram to mean, even though
+   no test refers to it. The file, as written, is what is approved, and the PR shows
+   it rendered.
 
    **Between the criteria and that line, the invariants** (§6.6, D-22), when
    `BUSINESS_CONTEXT.md` gives them ids: one line per invariant, in file order, with
@@ -523,7 +560,8 @@ The number is the criterion's **id**, and these rules are checked (D-18):
   gap; `AC2`, `AC1` is out of order.
 - A list item may wrap. A line indented by two spaces or a tab, under an item,
   belongs to that item, which keeps its one id. An indented line that has a list
-  marker and an id is a criterion of its own.
+  marker and an id is a criterion of its own. Case tables and diagrams indented
+  under an item belong to it in the same way (§6.7, *new in 1.11.0*).
 - What counts as a criterion is what counted before: comments, bare list markers
   and placeholders are not criteria. A placeholder after an id (`AC1: TBD`) is
   still a placeholder.
@@ -540,7 +578,9 @@ a response, a stored state, what a user sees — so that it can be checked witho
 reading the implementation.
 
 **The core parses the section as far as the ids, and no further.** It never
-interprets the Given/When/Then prose (D-18). `plan validate` checks that the
+interprets the Given/When/Then prose (D-18). Since 1.11.0 it also reads the
+structure of a criterion's case tables and diagrams, and their ids, never what they
+say (§6.7). `plan validate` checks that the
 heading is present, in order, that the section is non-empty, and the rules above
 (M1-8). The form of the prose is fixed anyway, for the readers that depend on it:
 
@@ -638,6 +678,176 @@ defines. The body is frozen, and the file may move on after approval. `review-in
 marks each invariant of the file `(named in the Plan)` or `(not named in the Plan)`,
 and `pr-body` lists the ids the Plan names and how many it does not, both read from
 the file as it is.
+
+### 6.7 Cases and transitions
+
+*New in 1.11.0.* A criterion may carry **case tables** and **diagrams**, indented
+under its item. A table lists the combinations of inputs the criterion covers and
+the result of each; a diagram draws the states the ticket changes, with the
+transitions that are refused as well as those that succeed. They follow
+specification by example (decision tables) and explicit state machines: a
+combination in prose is easy to skim past, and a missing one is invisible, while a
+missing row or arrow is a visible gap at the gate (D-24).
+
+````markdown
+- AC2: Given an order, when its owner or another team's user cancels it, then the
+  response and the stock depend on the order's state:
+
+  | case | status  | paid | actor      | → response | → stock   |
+  |------|---------|------|------------|------------|-----------|
+  | R1   | pending | no   | owner      | 200        | released  |
+  | R2   | pending | yes  | owner      | 403        | unchanged |
+  | R3   | pending | no   | other team | 404        | unchanged |
+  | R4   | shipped | no   | owner      | 409        | unchanged |
+
+- AC3: Given an order, when its owner cancels it, then its status changes only as
+  drawn, and every other cancel is refused with the status unchanged:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pending
+      pending --> cancelled: T1 cancel, unpaid
+      pending --> pending: T2 cancel refused, paid
+      shipped --> shipped: T3 cancel refused
+  ```
+````
+
+A criterion with neither is what it was before 1.11.0 (§6.4).
+
+**The ids.** Each case and each transition has an id, the join key for everything
+after the gate exactly as `AC<n>` is (D-18): a test, the gate and the review refer
+to a case as `AC2.R3` and to a transition as `AC3.T1`.
+
+```
+case-ref       = criterion-id "." case-id
+transition-ref = criterion-id "." transition-id
+criterion-id   = "AC" number
+case-id        = "R" number
+transition-id  = "T" number
+number         = %x31-39 *DIGIT        ; a positive integer, no leading zero
+```
+
+- Within a criterion, cases are numbered from `R1` and transitions from `T1`,
+  separately: a criterion may have `R1` and `T1`.
+- Ids are unique, contiguous and in order, as criterion ids are (D-27). A
+  criterion may carry several tables and several diagrams; the numbering runs on
+  across them in file order, so a second table after `R1` to `R4` starts at `R5`.
+- `R` and `T` are upper case. `R01`, `r1`, `R 1` and `T1x` are not ids.
+
+**Where they stand.** A table, or the opening fence of a diagram, belongs to the
+criterion whose item it is indented under, by two spaces or a tab, as a wrapped
+line belongs to it (§6.4). Prose may continue after it, indented the same way, and
+any number of tables and diagrams may follow one another under the same criterion.
+A table or a diagram that is not indented, or that comes before the first
+criterion, is an error, as any other line outside a criterion is.
+
+**A case table** is a GitHub-flavoured markdown table:
+
+1. It is a run of consecutive lines whose text, after the indentation, starts with
+   `|`. The first line that does not start with `|` ends it; a later run is another
+   table.
+2. A row's cells are what lies between its `|`s. The leading `|` is required and a
+   trailing `|` is optional. `\|` is a `|` inside a cell, not a cell boundary, as in
+   GFM. A cell is read without the whitespace around it.
+3. The first row is the **header**. Its first cell is exactly `case`. No header cell
+   is empty. A header that starts with `→` (U+2192) and a space is a **result
+   column**, named by what follows, which must not be empty. A header that starts
+   with `→` not followed by a space, such as `→response`, is an error: it is meant
+   as a result and not marked as one. Every other column after `case` is an
+   **input** (D-25). The table has at least one input column and at least one
+   result column, in any order after `case`.
+4. The second row is the **delimiter row**: one cell per column, each one or more
+   `-`, with an optional `:` at either end.
+5. At least one **case row** follows. Each has one cell per column. Its first cell
+   is the case id and nothing else; the others may be empty.
+
+**A diagram** is a fenced code block, indented under its criterion, whose info
+string is exactly `mermaid`. It opens and closes as any fence does in CommonMark
+(three or more backticks or tildes; the closing fence uses the same character, at
+least as many, and nothing else). The core reads the type line and the transition
+lines, refuses a line that looks meant as a transition and is not one (below), and
+ignores every other: it neither interprets nor validates mermaid (D-26).
+
+1. **The diagram type** is the first line that is not blank and does not start with
+   `%%`: `stateDiagram-v2`, or `flowchart` or `graph`, alone or followed by one of
+   `TB`, `TD`, `BT`, `RL` and `LR`. Any other type is an error, and so is a block
+   with no type line.
+2. **A transition line**, in the form of the diagram's type. A state, or a node's
+   id, is one or more letters, digits or `_`; in a state diagram, a state may also
+   be `[*]`. In a flowchart, a node may carry a shape right after its id: `A[text]`,
+   `A(text)`, `A{text}`, `A([text])` or `A((text))`, whose text is not empty and
+   holds no bracket. The transition is between the ids, so
+   `A[Pending] -->|T1 cancel| B(Cancelled)` goes from `A` to `B`. Spaces around
+   `-->`, `:` and `|` are optional.
+
+   | Type | Transition line | Example |
+   |---|---|---|
+   | `stateDiagram-v2` | `<state> --> <state>: <label>` | `pending --> cancelled: T1 cancel, unpaid` |
+   | `flowchart`, `graph` | `<node> -->\|<label>\| <node>` | `pending -->\|T1 cancel, unpaid\| cancelled` |
+
+   The line holds nothing else, apart from its indentation.
+
+   **Every transition is testable.** In a state diagram, an arrow between two
+   states with no label, `pending --> cancelled`, is an error at its line: a test
+   could not name it. Only an arrow from or to `[*]`, which marks where the diagram
+   starts or ends, may go unlabelled (`[*] --> pending`); it is not a transition
+   and has no id.
+
+   **The two types differ here, on purpose.** A flowchart's arrow with no label,
+   `A --> B`, is ignored, not refused: a flowchart may draw a process, not only
+   behaviour, and the core cannot tell which of its arrows are meant as
+   transitions. A state diagram draws only states and the changes between them, so
+   each of its arrows is one a test must be able to name.
+
+   **A `T<n>` label is never ignored**, in either type. A line that is not a
+   transition line, and whose label starts with `T` and a digit, is an error at its
+   line: it is meant as a transition, and an id written there would identify
+   nothing. In a state diagram, a label is what follows `:` after a `-->`, so
+   `[*] --> "Pending order": T1 order placed`, `pending order --> cancelled: T1
+   cancel` and `pending --> cancelled, shipped: T1 cancel` are errors; a `note …:`
+   line has no arrow and no label, and is ignored. In a flowchart, a label is
+   between `|`s or after `--`, `==` or `-.`, so `A -.->|T1 cancel| B`,
+   `A -- T1 cancel --> B`, `A -->|T1 cancel| B;`, two edges on one line, and a node
+   shape not listed above, such as `A[(Orders)]`, are errors. A line whose label
+   does not start with `T` and a digit (`A -.->|cancel| B`) is ignored, unless it is
+   an unlabelled arrow of a state diagram, above.
+3. **The label** is a transition id, a space and what happens, with at least one
+   letter or digit: `T1 cancel, unpaid`. A label that does not start with an id, an
+   id that is not one (`T01`, `t1`), and an id with nothing after it are errors.
+4. A diagram has **at least one** transition line, and is **closed**.
+
+**The core checks the structure, never the meaning** (D-24). It never checks that
+a table holds every combination of its inputs, that the results are right, or that
+the states of a diagram are those of the code. Whether a row says what the
+developer means is the developer's judgement at the gate. `plan validate` refuses,
+each at its line:
+
+- a case or transition id that appears again, is out of order, or leaves a gap;
+- a table whose first column is not `case`, with an empty header cell, with a
+  header that starts with `→` and no space after it, without an input column or
+  without a result column; a missing or malformed delimiter row; a
+  table with no case row; a row with another number of cells than the header; a
+  first cell that is not a case id;
+- a mermaid block whose type is neither, one that is never closed, one with no
+  transition line; a transition label without an id, with a malformed id, or with
+  nothing after its id; a state-diagram arrow with no label that neither starts nor
+  ends at `[*]`; a line, in either type, labelled with a transition id that is not a
+  transition line;
+- a table or diagram that does not belong to a criterion.
+
+**An approved Plan is not refused for its tables and diagrams** (D-28). Before
+1.11.0 they were prose, and the body is frozen, so `plan check`, `done`,
+`review-input` and `pr-body` never refuse an approved Plan for one that breaks a
+rule. They read it **all or nothing per criterion**: a criterion whose tables and
+diagrams break no rule has its cases and transitions, and one whose tables or
+diagrams break any rule has none at all, never the rows or arrows that happen to
+parse. A draft is held to every rule, and so is every new approval,
+`--reapprove` included, as for criterion ids (D-16).
+
+**What reads them.** `plan approve` prints each criterion with its cases and
+transitions (§5.3 step 4). The PR description keeps the tables and diagrams
+exactly as written, and GitHub renders both. `Approved-checksum` covers them, as it
+covers the rest of the body.
 
 ## 7. Decisions and their reasons
 
@@ -884,6 +1094,69 @@ must not change with the act of approving it. It is command-only like the other
 approval values, so `plan guard` denies an agent that writes it, and a `failed`
 entry clears it.
 
+**D-24 — Cases and transitions in the criterion, with ids, checked for structure
+only** (1.11.0, #178). Cancelling that depends on status, payment and who asks is
+four or five cases, and a ticket that changes statuses is a state machine; in prose,
+one sentence at a time, a missing case is invisible at the gate, and coverage can
+only say "AC2 has a test". A table and a diagram show the whole set, and an id per
+row and per arrow is what lets a test, the gate and the review name one case, as
+`AC<n>` lets them name a criterion (D-18). They stay in the Plan, under its checksum:
+no other specification file. The core checks the structure, because that is
+mechanical, and never the meaning, because that is the judgement the gate exists
+for. Numbering cases and transitions separately keeps each list readable on its
+own; letting a criterion carry several tables and diagrams, numbered on across them,
+lets one criterion hold a table per actor without renumbering. A table or diagram
+belongs to its criterion by indentation, the rule that already makes a wrapped line
+belong to one.
+
+**D-25 — A result column is marked by `→` in its header** (1.11.0, #178). A
+reader that lists missing input combinations, or a test that asserts results, must
+know which columns are which without reading prose. A fixed name (`result`) allows
+one result where a criterion often has two (a response and a stored state), and
+"every column after the last input" makes the meaning of a column depend on where
+an author put it. A header that starts with `→` and a space says it in the column
+itself, and reads as "leads to" in a rendered table. Only `→`: `->` is a common
+prefix of ordinary text, and one marker is one rule. A header that starts with `→`
+but has no space after it is refused rather than read as an input: the arrow says
+the author meant a result, and reading it as an input would put the expected
+outcome among the conditions without anyone noticing.
+
+**D-26 — Diagrams are mermaid, and the core reads only their transition lines**
+(1.11.0, #178). GitHub and most editors render mermaid, so the diagram the developer
+approves is the one the reviewer sees in the PR. `stateDiagram-v2` is the natural form
+for statuses; `flowchart` (and `graph`, its older keyword) is what many teams already
+draw. The core reads the type line and one fixed form of transition line per type,
+and nothing else: mermaid is a large language, and interpreting it would make the
+core a mermaid parser with mermaid's bugs. But a transition the core does not read is
+a transition no test is held to, so none may be lost silently: in either type, a
+line labelled with what looks like a transition id is refused unless it is a
+transition line. A `T<n>` label is never ignored. The node shapes most diagrams use are read, by the id before the
+shape, so that drawing a node as a box is not a reason to lose its edges. For the
+same reason, a state diagram labels every transition with its id; only the arrows
+from and to `[*]`, which mark the start and the end rather than a change a test can
+make, may go unlabelled. A flowchart's unlabelled edges are still ignored: a
+flowchart draws more than transitions, and the core cannot tell which of its arrows
+are meant as one. A diagram with no labelled transition holds nothing the core can
+refer to, and is refused.
+
+**D-27 — Case and transition ids are contiguous from 1, in order** (1.11.0, #178).
+The same rule as criterion ids (D-18), for the same reason: a gap or a repeat is
+what an edit leaves behind, and a reader that joins on ids must not have to guess
+whether `R3` was dropped on purpose. One rule for every id is also one rule for a
+planner to learn.
+
+**D-28 — An approved Plan is not refused for its tables and diagrams** (1.11.0,
+#178). Under 1.10.0 an indented table or mermaid block under a criterion was prose,
+and an approved body is frozen: holding it to rules written after its approval would
+invalidate it with nothing to fix but a new approval. So an approved Plan is read
+leniently, as one without criterion ids is (D-16), and every new approval is held to
+the rules. Leniently means all or nothing per criterion: a criterion whose tables or
+diagrams break any rule has no cases and no transitions. A partial read would hand
+a reader ids that a draft would have been refused for, such as `R1` twice from a
+table with a repeated row, and a coverage check joining on them would report on cases
+the developer never approved as such. None is the honest answer: the criterion is
+judged by its prose, as before 1.11.0.
+
 ## 8. Open questions
 
 **OQ-1 — Re-approving an already approved Plan.** *Resolved in 1.3.0 by
@@ -898,7 +1171,7 @@ Decide in the milestone that introduces `.feature` files; until then the
 
 ## 9. Examples
 
-Examples 9.1, 9.2, 9.3 and 9.5 to 9.12 are light mode. Example 9.4 applies when
+Examples 9.1 to 9.3 and 9.5 to 9.20 are light mode. Example 9.4 applies when
 `scenarios: true`.
 
 ### 9.1 Valid — a light-mode draft, as the agent creates it
@@ -1310,7 +1583,231 @@ Let customers cancel their own unpaid orders.
 **Why invalid:** `(inv-3)` is not `(INV-3)` (§6.4). With the citation fixed, the Plan
 is example 9.13 in miniature.
 
+### 9.15 Valid — example 9.1 with a case table and a state diagram
+
+The cases of cancelling are one table, and the statuses one diagram. The refused
+transitions are drawn too: they are what a test must show does not happen.
+
+````markdown
+---
+Ticket: SHOP-214
+Module: orders
+Status: draft
+Approved-by:
+Approved-at:
+Approved-checksum:
+---
+
+## Ticket
+SHOP-214 — As a customer I want to cancel an order that has not been paid
+yet, so I don't have to contact support. Paid orders go through the refund
+flow, not through this button.
+
+## Intent
+Let customers cancel their own unpaid orders from the order page. Cancelling
+releases the reserved stock and keeps the order in the history as
+`cancelled`.
+
+## Scope
+Backend: `App\Actions\Orders\CancelOrder`, `OrderPolicy::cancel`, the route
+`POST /orders/{order}/cancel` and its controller method. Frontend: a Cancel
+button on `resources/js/Pages/Orders/Show.vue`, shown only for cancellable
+orders. Out of scope: refunds, cancellation by staff, e-mail notifications.
+
+## Open questions / answers
+- Q: Can an order be cancelled once it has been paid? A: No. Only `pending`,
+  unpaid orders; paid orders go through the refund flow.
+- Q: And a shipped order? A: Refused with 409; it is past cancelling.
+
+## Rejected alternatives
+- Soft-deleting the order: removes it from the customer's history and from
+  reporting.
+
+## Acceptance criteria
+- AC1: Given an order, when someone cancels it, then the response and the
+  stock depend on the order's state and on who asks:
+
+  | case | status  | paid | actor      | → response | → stock   |
+  |------|---------|------|------------|------------|-----------|
+  | R1   | pending | no   | owner      | 200        | released  |
+  | R2   | pending | yes  | owner      | 403        | unchanged |
+  | R3   | pending | no   | other team | 404        | unchanged |
+  | R4   | shipped | no   | owner      | 409        | unchanged |
+
+- AC2: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pending
+      pending --> cancelled: T1 cancel, unpaid
+      pending --> pending: T2 cancel refused, paid
+      shipped --> shipped: T3 cancel refused
+  ```
+
+- AC3: Given an order I cancelled, when I open my order history, then it is
+  listed with status `cancelled`.
+
+## Implementation context
+- AI_CONTEXT: controllers stay thin — the change lives in
+  `App\Actions\Orders\CancelOrder`, and authorization goes through
+  `OrderPolicy`, never through inline checks
+- BUSINESS_CONTEXT invariant: every query on team data is scoped to the
+  current team by the `BelongsToTeam` global scope; request handling never
+  calls `withoutGlobalScopes()`
+````
+
+A test refers to the case of another team's order as `AC1.R3`, and to the refused
+cancel of a paid order as `AC2.T2`. `[*] --> pending` has no label: it is not a
+transition, and has no id.
+
+### 9.16 Invalid — a table without a result column, a gap, a label without an id
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then the response depends on
+  its state:
+
+  | case | status  | paid | response |
+  |------|---------|------|----------|
+  | R1   | pending | no   | 200      |
+  | R3   | pending | yes  | 403      |
+
+- AC2: Given a pending, unpaid order of mine, when I cancel it, then its status
+  changes as drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      pending --> cancelled: cancel
+  ```
+````
+
+**Why invalid**, each at its line (§6.7): the header has no result column, since
+`response` does not start with `→ `; `R3` follows `R1`, so `R2` is missing; and the
+label `cancel` has no transition id.
+
+### 9.17 Invalid — flowchart edges whose transition would be lost
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  ```mermaid
+  flowchart LR
+      P[Pending] -->|T1 cancel, unpaid| C(Cancelled)
+      P -.->|T2 cancel refused, paid| P
+      S -->|T3 cancel refused| S;
+      P --> S
+  ```
+````
+
+**Why invalid**, each at its line (§6.7): `T2` is on a dotted edge and `T3` has a
+`;` after its target node, so neither is a transition line, and each id would
+identify nothing. `T1` is read, from `P` to `C`. `P --> S` has no label and is
+ignored.
+
+### 9.18 Invalid — a state transition without an id
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pending
+      pending --> cancelled: T1 cancel, unpaid
+      pending --> pending
+      cancelled --> [*]
+  ```
+````
+
+**Why invalid**, at its line (§6.7): `pending --> pending` has no label, so no test
+could name the refused cancel it draws. Write it `pending --> pending: T2 cancel
+refused, paid`. `[*] --> pending` and `cancelled --> [*]` mark the start and the end,
+and may go unlabelled.
+
+### 9.19 Invalid — a state-diagram label whose transition would be lost
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pending
+      pending --> cancelled: T1 cancel, unpaid
+      pending --> "awaiting refund": T2 cancel, paid
+      note right of pending: T9 is a note, not a transition
+  ```
+````
+
+**Why invalid**, at its line (§6.7): `"awaiting refund"` is not a state id, so the
+line is not a transition line, and `T2` would identify nothing. Write the state as an
+id, `pending --> awaiting_refund: T2 cancel, paid`. The `note` line has no arrow, so
+its text is not a label, and it is ignored.
+
+### 9.20 Invalid — a result header without its space
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then the response depends on
+  its state:
+
+  | case | status  | paid | →response |
+  |------|---------|------|-----------|
+  | R1   | pending | no   | 200       |
+  | R2   | pending | yes  | 403       |
+````
+
+**Why invalid**, at the header's line (§6.7): `→response` starts with `→` and has
+no space after it, so it is neither a result column nor an input. Write it
+`→ response`.
+
 ## 10. Version history
+
+**1.11.0 — case tables and state diagrams (#178).**
+
+- New §6.7: a criterion may carry case tables and mermaid diagrams
+  (`stateDiagram-v2`, `flowchart`, `graph`), indented under its item, any number of
+  each. Case ids `R<n>` and transition ids `T<n>`, numbered separately within the
+  criterion, contiguous from 1, in order across its tables and its diagrams;
+  referred to as `AC<n>.R<m>` and `AC<n>.T<m>`. A result column's header starts
+  with `→ `. The core reads a diagram's type line and its transition lines, one
+  fixed form per type, the node shapes of a flowchart included. A state-diagram
+  arrow with no label is an error unless it starts or ends at `[*]`, and a
+  flowchart's is ignored; a line of either type labelled with a transition id in any
+  other form is an error; every other line is ignored. A header that starts with
+  `→` and no space is an error. New D-24 to D-28, examples 9.15 to 9.20.
+- §6.4: tables and diagrams belong to the criterion they are indented under; the
+  core reads their structure, never the prose.
+- §5.3 step 4: `plan approve` prints a criterion's cases and transitions one per
+  line, in place of the table and the diagram.
+
+**Why:** combinations and status changes are what prose at the gate loses: a
+missing case is invisible in a paragraph, and coverage could only be per criterion
+(#178). The ids are the join key for coverage per case, the gate and the review
+that build on them.
+
+**Compatibility:** a Plan with no table and no diagram is unchanged, and so is its
+digest. Under 1.10.0, an indented line starting with `|`, or an indented mermaid
+block, under a criterion was prose; in a draft it is now read as a case table or a
+diagram, and a draft whose such lines break §6.7 is refused until they are fixed. An
+approved Plan is never refused for them (D-28), so every approval stays valid. A
+fenced block in another language is read as before. `plan approve` prints a table
+and a diagram differently; the rest of its output is unchanged.
 
 **1.10.0 — `Approval-id` (#168).**
 

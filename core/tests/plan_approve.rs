@@ -250,6 +250,36 @@ fn an_invalid_plan_is_refused_naming_the_problems() {
 }
 
 #[test]
+fn the_gate_prints_each_criterion_with_its_cases_and_transitions() {
+    let project = Project::new(Some("rade"));
+    let draft = plan_text("PROJ-412").replace(
+        "- AC2: Given 1 in stock, when I order 2, then the order is refused.\n",
+        "- AC2: Given a stock level, when I order 2, then:\n\n  \
+         | case | in stock | → response | → left |\n  |------|---|---|---|\n  \
+         | R1   | 3 | 201 | 1 |\n  | R2   | 1 | 409 | 1 |\n\n  \
+         ```mermaid\n  stateDiagram-v2\n      [*] --> reserved\n      \
+         reserved --> released: T1 order cancelled\n  ```\n",
+    );
+    project.write_spec(&draft);
+    let assert = project.approve(&["PROJ-412", "--no-commit"]).success();
+    let stdout = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
+    assert!(
+        stdout.contains(
+            "  - AC2: Given a stock level, when I order 2, then:\n\n    \
+             R1  in stock: 3  →  response: 201, left: 1\n    \
+             R2  in stock: 1  →  response: 409, left: 1\n\n    \
+             T1  reserved → released: order cancelled\n    \
+             stateDiagram-v2\n    [*] --> reserved\n"
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("| case |"), "{stdout}");
+    assert!(!stdout.contains("mermaid"), "{stdout}");
+    // What is approved is the file as written.
+    assert!(project.read_spec().contains("| R2   | 1 | 409 | 1 |"));
+}
+
+#[test]
 fn a_missing_user_name_is_a_clear_error_and_nothing_is_written() {
     for name in [None, Some("   ")] {
         let project = Project::new(name);

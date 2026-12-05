@@ -254,8 +254,9 @@ fn example_plan() -> String {
         .split_once("### Example of a complete Plan")
         .expect("the planner prompt has an example Plan")
         .1;
-    let fenced = after.split_once("```markdown\n").unwrap().1;
-    fenced.split_once("\n```\n").unwrap().0.to_owned() + "\n"
+    // Fenced with four backticks, since it holds a fenced diagram.
+    let fenced = after.split_once("````markdown\n").unwrap().1;
+    fenced.split_once("\n````\n").unwrap().0.to_owned() + "\n"
 }
 
 #[test]
@@ -408,6 +409,11 @@ fn the_example_plan_shows_what_it_asks_of_the_planner() {
     assert!(plan.contains("- BUSINESS_CONTEXT INV-3:"));
     assert!(plan.contains("- AC4 (INV-3): Given a customer who belongs to another account"));
     assert!(plan.contains("the response is 404"));
+    // A case table and a state diagram, with a refused transition (#178); that they
+    // are well formed is `plan validate`'s, above.
+    assert!(plan.contains("\n  | case | status | issued at (UTC)  | → in the file"));
+    assert!(plan.contains("\n  ```mermaid\n  stateDiagram-v2\n"));
+    assert!(plan.contains("not_exported --> not_exported: T3 not in the file"));
     // Only the two sources the contract allows.
     let context = plan.split_once("## Implementation context\n").unwrap().1;
     for line in context.lines().filter(|l| l.starts_with("- ")) {
@@ -416,6 +422,25 @@ fn the_example_plan_shows_what_it_asks_of_the_planner() {
             "{line}"
         );
     }
+}
+
+#[test]
+fn the_planner_knows_when_to_write_a_table_and_when_a_diagram() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    assert!(flat.contains(
+        "**A table when a criterion has several combinations of inputs; a diagram when the \
+         ticket changes a status.**"
+    ));
+    assert!(flat.contains("Draw the refused transitions too"));
+    assert!(flat.contains("each result header starting with `→` and a space"));
+    assert!(flat.contains("`pending --> cancelled: T1 cancel, unpaid`"));
+    assert!(flat.contains("`pending -->|T1 cancel| cancelled`"));
+    // A flowchart edge in another form is refused, not lost (#178).
+    assert!(flat.contains("`P[Pending] -->|T1 cancel| C(Cancelled)`"));
+    assert!(flat.contains("is refused by `plan validate`: write it in the one form"));
+    assert!(flat.contains("only an arrow from or to `[*]` may go without"));
 }
 
 #[test]

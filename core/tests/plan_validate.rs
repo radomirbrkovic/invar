@@ -354,6 +354,128 @@ fn each_refusal_of_the_ids_names_the_line_in_the_file() {
     }
 }
 
+/// A table under `CRITERION`: its header, delimiter and case rows start on the line
+/// after the criterion's.
+const TABLE: &str = "  | case | paid | → response |\n  |---|---|---|\n  | R1 | no | 200 |\n";
+
+#[test]
+fn each_refusal_of_a_case_table_names_the_line_in_the_file() {
+    let line = plan_text("PROJ-412")
+        .lines()
+        .position(|l| l == CRITERION.trim_end())
+        .unwrap()
+        + 1;
+    let header = line + 1;
+    for (table, at, what) in [
+        (
+            TABLE.replace("| case |", "| id |"),
+            header,
+            "starts with the column `case`",
+        ),
+        (
+            TABLE.replace("→ response", "response"),
+            header,
+            "no result column",
+        ),
+        (
+            TABLE.replace("|---|---|---|", "|---|---|"),
+            header + 1,
+            "this delimiter row has 2 cells and the header 3",
+        ),
+        (
+            format!("{TABLE}  | R3 | yes | 403 |\n"),
+            header + 3,
+            "`AC1.R3` follows `AC1.R1`, so `AC1.R2` is missing",
+        ),
+        (
+            format!("{TABLE}  | R1 | yes | 403 |\n"),
+            header + 3,
+            "`AC1.R1` appears again",
+        ),
+        (
+            format!("{TABLE}  | R2 | yes |\n"),
+            header + 3,
+            "this row has 2 cells and the table's header 3",
+        ),
+        (
+            TABLE.replace("| R1 |", "| R01 |"),
+            header + 2,
+            "`R01` is not a case id",
+        ),
+        (
+            TABLE.replace("  |", "|"),
+            header,
+            "a case table belongs to a criterion",
+        ),
+    ] {
+        let stdout = the_problem_with(CRITERION, &format!("{CRITERION}{table}"));
+        assert!(
+            stdout.starts_with(&format!("{SPEC}:{at}: ")),
+            "{table:?}: {stdout}"
+        );
+        assert!(stdout.contains(what), "{what:?}: {stdout}");
+    }
+}
+
+/// A state diagram under `CRITERION`: its opening fence is on the line after the
+/// criterion's, and its type and transition lines follow.
+const DIAGRAM: &str =
+    "  ```mermaid\n  stateDiagram-v2\n      pending --> cancelled: T1 cancel\n  ```\n";
+
+#[test]
+fn each_refusal_of_a_diagram_names_the_line_in_the_file() {
+    let line = plan_text("PROJ-412")
+        .lines()
+        .position(|l| l == CRITERION.trim_end())
+        .unwrap()
+        + 1;
+    let fence = line + 1;
+    for (diagram, at, what) in [
+        (
+            DIAGRAM.replace("stateDiagram-v2", "sequenceDiagram"),
+            fence + 1,
+            "and this one is `sequenceDiagram`",
+        ),
+        (
+            DIAGRAM.replace("T1 cancel", "cancel"),
+            fence + 2,
+            "this transition's label has no id",
+        ),
+        (
+            DIAGRAM.replace("T1 cancel", "T01 cancel"),
+            fence + 2,
+            "`T01` is not a transition id",
+        ),
+        (
+            DIAGRAM.replace(": T1 cancel", ""),
+            fence + 2,
+            "`pending --> cancelled` has no label",
+        ),
+        (
+            DIAGRAM.replace("pending --> cancelled: T1 cancel", "[*] --> pending"),
+            fence,
+            "this diagram has no labelled transition",
+        ),
+        (
+            DIAGRAM.replace("T1 cancel", "T2 cancel"),
+            fence + 2,
+            "`AC1.T2` is the first id, so `AC1.T1` is missing",
+        ),
+        (
+            DIAGRAM.replace("  ```", "```"),
+            fence,
+            "a diagram belongs to a criterion",
+        ),
+    ] {
+        let stdout = the_problem_with(CRITERION, &format!("{CRITERION}{diagram}"));
+        assert!(
+            stdout.starts_with(&format!("{SPEC}:{at}: ")),
+            "{diagram:?}: {stdout}"
+        );
+        assert!(stdout.contains(what), "{what:?}: {stdout}");
+    }
+}
+
 #[test]
 fn each_refusal_of_the_tests_to_change_names_the_line_in_the_file() {
     let heading = plan_text("PROJ-412")

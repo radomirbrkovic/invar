@@ -14,8 +14,14 @@ fn contract_example(number: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/plan-header.md");
     let text = fs::read_to_string(path).unwrap();
     let after = text.split_once(&format!("### {number} ")).unwrap().1;
-    let body = after.split_once("```markdown\n").unwrap().1;
-    body.split_once("\n```\n").unwrap().0.to_owned() + "\n"
+    // An example that holds a fenced diagram is fenced with four backticks.
+    let (before, body) = after.split_once("markdown\n").unwrap();
+    let fence = "`".repeat(before.chars().rev().take_while(|c| *c == '`').count());
+    body.split_once(&format!("\n{fence}\n"))
+        .unwrap()
+        .0
+        .to_owned()
+        + "\n"
 }
 
 fn draft_plan() -> String {
@@ -360,6 +366,12 @@ fn approved_with_tests_to_change(content: &str) -> String {
         &format!("## Acceptance tests to change\n{content}\n{context}"),
         1,
     );
+    approved_as_drafted(&draft)
+}
+
+/// `draft`'s body under example 9.12's header with the checksum of that body:
+/// approved, and current.
+fn approved_as_drafted(draft: &str) -> String {
     let body = draft.split_once("\n---\n").unwrap().1;
 
     let scratch = tempfile::tempdir().unwrap();
@@ -391,6 +403,22 @@ fn a_plan_with_tests_to_change_renders_exactly_the_stored_description() {
     let project = Project::new(&approved_with_tests_to_change(TESTS_TO_CHANGE));
     let stdout = stdout_of(&project.pr_body(&["SHOP-214"]).success().stderr(""));
     assert_snapshot("pr-body-shop-214-tests-to-change.md", &stdout);
+}
+
+// --- case tables and diagrams (plan-header.md §6.7) -------------------------------
+
+#[test]
+fn tables_and_diagrams_are_kept_exactly_as_written() {
+    // Example 9.15: a case table and a state diagram, which GitHub renders.
+    let draft = contract_example("9.15");
+    let project = Project::new(&approved_as_drafted(&draft));
+    let stdout = stdout_of(&project.pr_body(&["SHOP-214"]).success().stderr(""));
+
+    let start = draft.find("- AC1:").unwrap();
+    let end = draft.find("## Implementation context").unwrap();
+    let criteria = draft[start..end].trim_end();
+    assert!(stdout.contains(criteria), "{stdout}");
+    assert_snapshot("pr-body-shop-214-cases.md", &stdout);
 }
 
 #[test]

@@ -386,6 +386,47 @@ For every criterion:
 - Never a placeholder. `TBD`, `n/a`, `none` and an empty list item do not count
   as a criterion, with or without an id, and `plan validate` refuses them.
 
+**A table when a criterion has several combinations of inputs; a diagram when the
+ticket changes a status.** In prose, a missing combination is invisible and a
+state machine is read one sentence at a time. A table and a diagram show the
+developer the whole set at the gate, and every row and every arrow gets an id that
+the tests and the review refer to: `AC2.R3`, `AC3.T1`. A criterion with one
+behavior needs neither.
+
+- **A case table**, indented two spaces under its criterion, after the
+  criterion's line: the first column is `case`, then one column per input, then
+  the results, each result header starting with `→` and a space. One row per
+  combination, ids `R1`, `R2`, … A `|` inside a cell is written `\|`.
+
+  ```
+  - AC2: Given an order, when someone cancels it, then the response and the stock
+    depend on its state and on who asks:
+
+    | case | status  | paid | actor      | → response | → stock   |
+    |------|---------|------|------------|------------|-----------|
+    | R1   | pending | no   | owner      | 200        | released  |
+    | R2   | pending | yes  | owner      | 403        | unchanged |
+    | R3   | pending | no   | other team | 404        | unchanged |
+  ```
+
+- **A state diagram**, a ```` ```mermaid ```` block indented the same way:
+  `stateDiagram-v2`, each transition labelled with its id and what happens, as
+  `pending --> cancelled: T1 cancel, unpaid`. Draw the refused transitions too,
+  as `shipped --> shipped: T2 cancel refused`: they are what a test must show does
+  not happen. Every arrow carries its id: `plan validate` refuses an unlabelled
+  `pending --> cancelled`, and only an arrow from or to `[*]` may go without. In a `flowchart`, the one form is `pending -->|T1 cancel| cancelled`,
+  one edge per line, nothing after the target node; a node may carry a shape
+  (`P[Pending] -->|T1 cancel| C(Cancelled)`), and the transition is between the ids
+  before the shapes. Any other edge labelled `T<n>` (a dotted `-.->`, `-- T1 … -->`,
+  a trailing `;`, two edges on a line) is refused by `plan validate`: write it in
+  the one form.
+- Within each criterion, cases run `R1`, `R2`, … and transitions `T1`, `T2`, …,
+  separately, across all its tables and diagrams, with no gap, no repeat and in
+  order.
+- The criterion's own line still says, in Given/When/Then, what the table or the
+  diagram is about. Cover the refusals and the edge rows the answers gave you as
+  rows, not as extra prose.
+
 Cover, in this order: the happy path; each refusal and error the ticket or the
 answers describe; one criterion per invariant, as above; each regional variant
 that behaves differently. Typically three to eight criteria. Do **not** write
@@ -403,7 +444,7 @@ signature whose callers are not all in Scope?
 An illustration of the shape and the level of detail, not of the subject: your
 Plan is about _your_ ticket.
 
-```markdown
+````markdown
 ---
 Ticket: ACME-87
 Module: Invoicing
@@ -417,17 +458,20 @@ Approved-checksum:
 
 ACME-87 — As an accountant I want to download all invoices of one customer for
 a given month as a CSV file, so I can import them into our bookkeeping tool.
+Mark each invoice that was in a file as exported, with the date of its first
+export, so we can see what has been imported.
 
 ## Intent
 
 Add a CSV export of one customer's invoices for one calendar month, available
-from the customer's invoice list.
+from the customer's invoice list, and record which invoices have been exported.
 
 ## Scope
 
 Backend: `App\Actions\Invoicing\ExportInvoicesCsv`, the route
 `GET /customers/{customer}/invoices/export` with a `month=YYYY-MM` parameter,
-and `CustomerPolicy::exportInvoices`. Frontend: an Export button on
+`CustomerPolicy::exportInvoices`, and a new `invoice_exports` table with its
+migration. Frontend: an Export button on
 `resources/js/Pages/Customers/Invoices.vue`. Out of scope: other file formats,
 scheduled exports, sending the file by e-mail.
 
@@ -437,6 +481,8 @@ scheduled exports, sending the file by e-mail.
   are not invoices yet.
 - Q: Which time zone bounds a month? A: Europe/Berlin for every customer; an
   invoice issued at 00:30 local time on the 1st belongs to the new month.
+- Q: Is an invoice in a later export of the same month again? A: Yes, in every
+  file of its month, and it keeps the date of its first export.
 
 ## Rejected alternatives
 
@@ -444,16 +490,37 @@ scheduled exports, sending the file by e-mail.
   the accountant is waiting for the file.
 - Bounding the month in UTC: puts an invoice issued just after local midnight
   into the previous month's file.
+- An `exported_at` column on `invoices`: it writes to issued invoices, which are
+  never edited.
 
 ## Acceptance criteria
 
-- AC1: Given a customer with issued and paid invoices in October 2026, when I
-  export 2026-10, then the CSV has one row per invoice with number, issue date,
-  net, tax, gross, currency and status, and no invoice from another month.
-- AC2: Given an invoice issued at 23:30 UTC on 2026-09-30, when I export 2026-10,
-  then it is in the file, because that is 01:30 on 1 October in Europe/Berlin.
-- AC3: Given a customer with a draft invoice in the month, when I export it, then
-  the draft is not in the file.
+- AC1: Given a customer with issued invoices in October 2026, when I export
+  2026-10, then the CSV has one row per invoice with number, issue date, net,
+  tax, gross, currency and status.
+- AC2: Given a customer's invoices around October 2026, when I export 2026-10,
+  then each is in the file or not, the month bounded in Europe/Berlin:
+
+  | case | status | issued at (UTC)  | → in the file                         |
+  |------|--------|------------------|---------------------------------------|
+  | R1   | issued | 2026-10-15 10:00 | yes                                   |
+  | R2   | paid   | 2026-10-15 10:00 | yes                                   |
+  | R3   | draft  | 2026-10-15 10:00 | no                                    |
+  | R4   | issued | 2026-09-30 23:30 | yes: 01:30 on 1 October in Berlin     |
+  | R5   | issued | 2026-10-31 23:30 | no: 00:30 on 1 November in Berlin     |
+
+- AC3 (INV-1): Given invoices of October 2026, when I export 2026-10, then each
+  invoice's export mark changes only as drawn, and the invoice itself is
+  unchanged:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> not_exported
+      not_exported --> exported: T1 in the file, marked with today's date
+      exported --> exported: T2 in a later file, keeps the date of its first export
+      not_exported --> not_exported: T3 not in the file, stays unmarked
+  ```
+
 - AC4 (INV-3): Given a customer who belongs to another account, when I request its
   export, then the response is 404 and no file is produced.
 - AC5: Given a user without the accountant role, when they request an export, then
@@ -463,14 +530,19 @@ scheduled exports, sending the file by e-mail.
 
 - AI_CONTEXT: the logic lives in `App\Actions\Invoicing\ExportInvoicesCsv`; the
   controller only authorizes, calls the action and streams the result.
+- BUSINESS_CONTEXT INV-1: the export never writes to `invoices`; the mark is a
+  row in `invoice_exports`, inserted only for an invoice that has none.
 - BUSINESS_CONTEXT INV-3: every query on account data is filtered by
   `account_id`, enforced by the `AccountScope` global scope; the export loads the
   customer through the scoped model and never with `withoutGlobalScopes()`.
-```
+````
 
 `AC4` is the criterion of `INV-3`, and cites it: it fails if the route loads the
-customer without the account scope. The file's other invariants are not named,
-because an export changes nothing they protect. `AC2` comes from a question's answer.
+customer without the account scope. `AC3` cites `INV-1`, because marking an
+invoice is exactly how this ticket could edit one. `AC2` is a table: whether an
+invoice is in the file depends on two inputs, and rows `R4` and `R5` come from a
+question's answer. `AC3` is a diagram because the ticket adds a status, and it
+draws the transitions that leave the mark unchanged too.
 
 ## A Plan that came back
 

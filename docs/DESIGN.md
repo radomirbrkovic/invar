@@ -330,9 +330,27 @@ A header the CLI owns, then fixed sections:
 | **Scope** | What is touched and what is explicitly out of scope |
 | **Open questions / answers** | What was asked and answered. Not inferable from the diff |
 | **Rejected alternatives** | What was considered and dropped, and why. Not inferable either |
-| **Acceptance criteria** | `AC1`, `AC2`, … in Given / When / Then. What the code is judged against |
+| **Acceptance criteria** | `AC1`, `AC2`, … in Given / When / Then, with case tables and state diagrams where they help. What the code is judged against |
 | **Implementation context** | The few conventions, invariants and API notes *this* ticket needs, each labelled with its source |
 | Acceptance tests to change | Optional: another ticket's locked test this one deletes, with a reason |
+
+**Cases and transitions.** A criterion that depends on several inputs, or a
+ticket that changes a status, is where prose loses things: a combination nobody
+wrote down is invisible, and a state machine is read one sentence at a time. So a
+criterion may carry a **case table** (specification by example: one row per
+combination of inputs, a `→` on each result column's header) and a **state
+diagram** in mermaid, refused transitions included. Each row and each labelled
+arrow has an id, `AC2.R3` and `AC3.T1`, the same kind of join key as `AC2` for the
+tests, the gate and the review. They stay in the Plan, under its checksum, rather
+than in a separate specification file. The CLI checks their structure on disk
+(ids in order without gaps, one cell per column, a result column, a `T<n>` on each
+labelled transition) and never their meaning: whether a row says what the
+developer means is the judgement the gate is for. Of a diagram it reads only the
+type line and one fixed transition form per type, so Invar never becomes a mermaid
+parser; an edge labelled with a transition id that it cannot read is refused, and
+so is a state-diagram arrow without an id other than the start and the end, so
+that no transition escapes the tests silently. `plan approve` prints them one case and one transition per line; GitHub
+renders them in the PR as written.
 
 `Implementation context` is a **distillate, not a copy**. A Plan that pastes
 the context files in becomes too long to be genuinely read at the gate, and a
