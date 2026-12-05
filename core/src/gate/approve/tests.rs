@@ -277,9 +277,34 @@ fn cases_and_transitions_are_shown_one_per_line_in_place_of_the_markdown() {
   T1  pending → cancelled: cancel, unpaid
   T2  pending → pending: cancel refused, paid
   T3  shipped → shipped: cancel refused
+  stateDiagram-v2
+  [*] --> pending
 
 - AC3: Given an order I cancelled, when I open my order history, then it is
   listed with status `cancelled`."
+    );
+}
+
+#[test]
+fn a_diagram_shows_its_node_shapes_and_every_other_line_after_its_transitions() {
+    let criteria = "- AC1: Given x, then:\n\n  ```mermaid\n  flowchart LR\n      \
+                    %% the cancel flow\n      P[Pending] -->|T1 cancel| C(Cancelled)\n\n      \
+                    P --> S\n      S{Shipped?} -->|T2 refused| S\n      \
+                    classDef done fill:#eee\n  ```\n";
+    let draft = contract_example("9.1");
+    let start = draft.find("- AC1:").unwrap();
+    let end = draft.find("## Implementation context").unwrap();
+    let draft = format!("{}{criteria}\n{}", &draft[..start], &draft[end..]);
+    let (_dir, root, spec) = project(&draft);
+    assert_eq!(
+        pending(&root, &spec, false).acceptance_criteria(),
+        "- AC1: Given x, then:\n\n  \
+         T1  P[Pending] → C(Cancelled): cancel\n  \
+         T2  S{Shipped?} → S: refused\n  \
+         flowchart LR\n  \
+         %% the cancel flow\n  \
+         P --> S\n  \
+         classDef done fill:#eee"
     );
 }
 

@@ -265,9 +265,13 @@ In order:
    *new in 1.11.0*). Where a case table stands, one line per case: its id, then
    the inputs as `<column>: <value>` separated by `, `, then `→` and the results in
    the same form, with `(empty)` for an empty cell. Where a diagram stands, one line
-   per transition: its id, then `<from> → <to>: <what happens>`. Ids are padded to
-   the longest in the table or diagram, and each line keeps the indentation of the
-   table or diagram it stands for. The rest of the section is printed as written.
+   per transition: its id, then `<from> → <to>: <what happens>`, each state as the
+   diagram writes it, so a flowchart node shows its shape text
+   (`T1  P[Pending] → C(Cancelled): cancel`). After the transitions, **every other
+   line of the diagram** that is not empty, verbatim and in order: its type line,
+   notes, comments, unlabelled edges, state declarations. Ids are padded to the
+   longest in the table or diagram, and each line keeps the indentation of the table
+   or diagram it stands for. The rest of the section is printed as written.
 
    ```
      - AC2: Given an order, when its owner or another team's user cancels it, then the
@@ -284,11 +288,15 @@ In order:
        T1  pending → cancelled: cancel, unpaid
        T2  pending → pending: cancel refused, paid
        T3  shipped → shipped: cancel refused
+       stateDiagram-v2
+       [*] --> pending
    ```
 
-   A table's delimiter row and a diagram's lines that are not transitions are not
-   printed: what is printed is what a test, the gate and the review will refer to.
-   The file, as written, is what is approved, and the PR shows it rendered.
+   Only a table's delimiter row, which says nothing, and the fences of a diagram are
+   left out. Nothing else under the checksum is hidden at the gate: a note or an
+   unlabelled edge may change what a person reads the diagram to mean, even though
+   no test refers to it. The file, as written, is what is approved, and the PR shows
+   it rendered.
 
    **Between the criteria and that line, the invariants** (§6.6, D-22), when
    `BUSINESS_CONTEXT.md` gives them ids: one line per invariant, in file order, with

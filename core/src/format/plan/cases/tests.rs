@@ -446,6 +446,8 @@ fn transition(id: &str, from: &str, to: &str, text: &str) -> Transition {
         from: from.to_owned(),
         to: to.to_owned(),
         text: text.to_owned(),
+        from_as_written: from.to_owned(),
+        to_as_written: to.to_owned(),
     }
 }
 
@@ -606,12 +608,24 @@ fn a_flowchart_node_may_carry_a_shape_and_is_read_by_its_id() {
         "flowchart LR\n    A[Pending] -->|T1 cancel| B(Cancelled)\n    \
          A{Paid?} -->|T2 refused| A([Pending])\n    S((Shipped)) -->|T3 refused| S[Shipped order]",
     ));
+    let shaped = |id, from, to, text, from_as_written: &str, to_as_written: &str| Transition {
+        from_as_written: from_as_written.to_owned(),
+        to_as_written: to_as_written.to_owned(),
+        ..transition(id, from, to, text)
+    };
     assert_eq!(
         parse(&text).criteria()[0].transitions,
         [
-            transition("T1", "A", "B", "cancel"),
-            transition("T2", "A", "A", "refused"),
-            transition("T3", "S", "S", "refused"),
+            shaped("T1", "A", "B", "cancel", "A[Pending]", "B(Cancelled)"),
+            shaped("T2", "A", "A", "refused", "A{Paid?}", "A([Pending])"),
+            shaped(
+                "T3",
+                "S",
+                "S",
+                "refused",
+                "S((Shipped))",
+                "S[Shipped order]"
+            ),
         ]
     );
 }

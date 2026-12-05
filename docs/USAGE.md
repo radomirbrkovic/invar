@@ -262,9 +262,12 @@ terminal:
     T1  pending → cancelled: cancel, unpaid
     T2  pending → pending: cancel refused, paid
     T3  shipped → shipped: cancel refused
+    stateDiagram-v2
 ```
 
-The Plan keeps them as written, and the PR description shows them rendered.
+After a diagram's transitions come its other lines as written (the type line,
+notes, unlabelled edges), so nothing you approve is hidden. The Plan keeps tables
+and diagrams as written, and the PR description shows them rendered.
 
 When your invariants have ids, it lists every one of them after the criteria:
 

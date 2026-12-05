@@ -47,6 +47,11 @@ pub struct Transition {
     pub to: String,
     /// The label after the id.
     pub text: String,
+    /// The states as the diagram writes them: in a flowchart, a node with its
+    /// shape (`P[Pending]`); otherwise the same as `from` and `to`. What the gate
+    /// shows (§5.3 step 4).
+    pub from_as_written: String,
+    pub to_as_written: String,
 }
 
 /// What a run of lines under a criterion is.
@@ -204,6 +209,21 @@ pub(super) fn orphan(block: &Block) -> &'static str {
 pub(super) struct Examples {
     pub(super) cases: Vec<Case>,
     pub(super) transitions: Vec<Transition>,
+    /// The lines of the diagrams that are transitions, by the line they were
+    /// taken at.
+    transition_lines: Vec<usize>,
+}
+
+/// A diagram's lines that are not transitions and not empty, as written, in
+/// order: its type, notes, unlabelled edges, declarations. The gate shows them, so
+/// that nothing under the checksum is hidden from it (§5.3 step 4).
+pub(super) fn other_lines(block: &Block, read: &Examples) -> Vec<String> {
+    block
+        .rows
+        .iter()
+        .filter(|(line, text)| !text.is_empty() && !read.transition_lines.contains(line))
+        .map(|(_, text)| text.clone())
+        .collect()
 }
 
 /// The cases and transitions of one criterion, from its blocks in file order.
@@ -219,7 +239,7 @@ pub(super) fn read(blocks: &[&Block], number: Option<u64>, found: &mut Diagnosti
         match block.kind {
             Kind::Table => read_table(block, &mut read.cases, &mut case_ids, found),
             Kind::Diagram => {
-                read_diagram(block, &mut read.transitions, &mut transition_ids, found);
+                read_diagram(block, &mut read, &mut transition_ids, found);
             }
         }
     }
@@ -533,10 +553,13 @@ fn state(token: &str, form: Form) -> Option<&str> {
 
 /// What a line of a diagram is (§6.7).
 enum Line<'a> {
-    /// A transition line of the diagram's form, with its label.
+    /// A transition line of the diagram's form, with its label: the ids, and the
+    /// states as written.
     Transition {
         from: &'a str,
         to: &'a str,
+        from_as_written: &'a str,
+        to_as_written: &'a str,
         label: &'a str,
     },
     /// `<state> --> <state>` in a state diagram, with no label.
@@ -563,10 +586,13 @@ fn diagram_line(line: &str, form: Form) -> Line<'_> {
             _ => Line::Other,
         };
     };
-    match (state(from.trim(), form), state(to.trim(), form)) {
+    let (from_as_written, to_as_written) = (from.trim(), to.trim());
+    match (state(from_as_written, form), state(to_as_written, form)) {
         (Some(from), Some(to)) => Line::Transition {
             from,
             to,
+            from_as_written,
+            to_as_written,
             label: label.trim(),
         },
         _ => Line::Other,
@@ -629,7 +655,7 @@ fn label(label: &str) -> Label<'_> {
     }
 }
 
-fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found: &mut Diagnostics) {
+fn read_diagram(block: &Block, read: &mut Examples, ids: &mut Ids, found: &mut Diagnostics) {
     if !block.closed {
         found.at(
             block.line,
@@ -666,8 +692,14 @@ fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found:
 
     let mut transitions = 0;
     for (line, text) in lines {
-        let (from, to, written) = match diagram_line(text, form) {
-            Line::Transition { from, to, label } => (from, to, label),
+        let (from, to, as_written, written) = match diagram_line(text, form) {
+            Line::Transition {
+                from,
+                to,
+                from_as_written,
+                to_as_written,
+                label,
+            } => (from, to, (from_as_written, to_as_written), label),
             // No transition is lost silently: a label meant as one, on an edge the
             // core does not read, would identify nothing (D-26).
             Line::Other if labelled_with_an_id(text, form) => {
@@ -707,11 +739,14 @@ fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found:
         match label(written) {
             Label::Valid { number, text } => {
                 ids.seen.push((number, *line));
-                read.push(Transition {
+                read.transition_lines.push(*line);
+                read.transitions.push(Transition {
                     id: format!("T{number}"),
                     from: from.to_owned(),
                     to: to.to_owned(),
                     text: text.to_owned(),
+                    from_as_written: as_written.0.to_owned(),
+                    to_as_written: as_written.1.to_owned(),
                 });
             }
             Label::NoText(number) => {

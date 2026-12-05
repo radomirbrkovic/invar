@@ -19,9 +19,12 @@
   line (a state that is not an id, such as `"Pending order"`; in a flowchart
   `-.->`, `-- T1 … -->`, a trailing `;`, two edges on a line), and a table or
   diagram not under a criterion. A `T<n>` label is never ignored; a flowchart's
-  unlabelled edges are, since a flowchart may draw a process. A flowchart node may carry a shape (`A[Pending]`, `A(…)`,
-  `A{…}`, `A([…])`, `A((…))`), read by its id. Other mermaid lines are ignored. `plan approve` prints one line per case and per transition in their
-  place; `pr-body` keeps them as written. The planner writes a table when a
+  unlabelled edges are, since a flowchart may draw a process. A flowchart node
+  may carry a shape (`A[Pending]`, `A(…)`, `A{…}`, `A([…])`, `A((…))`), read by
+  its id. Other mermaid lines are ignored. `plan approve` prints one line per case
+  and per transition in their place, a flowchart node with its shape text, and
+  after a diagram's transitions its other lines verbatim, so nothing approved is
+  hidden; `pr-body` keeps them as written. The planner writes a table when a
   criterion has several combinations of inputs and a diagram when the ticket
   changes a status. Plan contract 1.11.0.
 

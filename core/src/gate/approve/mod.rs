@@ -151,10 +151,11 @@ pub fn choose_acceptance(
 
 /// The criteria as the gate prints them (§5.3 step 4): one line per case, its id
 /// then `<column>: <value>` inputs, `→` and the results the same way, and one line
-/// per transition, its id then `<from> → <to>: <what happens>`, each where its table
-/// or diagram stands, with its indentation; every other line as written. A person
-/// reads every case without counting pipes, and sees only the transitions that have
-/// an id: those are what a test, the gate and the review refer to.
+/// per transition, its id then `<from> → <to>: <what happens>` with a flowchart
+/// node's shape as written, each where its table or diagram stands, with its
+/// indentation, and after a diagram's transitions its other lines as written;
+/// every other line of the section as written. A person reads every case without
+/// counting pipes, and nothing under the checksum is hidden from the gate.
 fn criteria_text(shown: &[Shown]) -> String {
     let mut lines: Vec<String> = Vec::new();
     for part in shown {
@@ -174,14 +175,19 @@ fn criteria_text(shown: &[Shown]) -> String {
             Shown::Transitions {
                 indent,
                 transitions,
+                other,
             } => {
                 let width = transitions.iter().map(|t| t.id.len()).max().unwrap_or(0);
                 for transition in transitions {
                     lines.push(format!(
                         "{indent}{:width$}  {} → {}: {}",
-                        transition.id, transition.from, transition.to, transition.text
+                        transition.id,
+                        transition.from_as_written,
+                        transition.to_as_written,
+                        transition.text
                     ));
                 }
+                lines.extend(other.iter().map(|line| format!("{indent}{line}")));
             }
         }
     }

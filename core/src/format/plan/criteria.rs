@@ -412,10 +412,12 @@ pub enum Shown {
     Line(String),
     /// A case table, by its rows, with the indentation of its first row.
     Cases { indent: String, cases: Vec<Case> },
-    /// A diagram, by its labelled transitions, with the indentation of its fence.
+    /// A diagram, by its labelled transitions, with the indentation of its fence,
+    /// then its other lines as written: nothing under the checksum is hidden.
     Transitions {
         indent: String,
         transitions: Vec<Transition>,
+        other: Vec<String>,
     },
 }
 
@@ -425,10 +427,10 @@ pub(super) fn shown(content: &str) -> Vec<Shown> {
     let mut parts: Vec<Result<String, usize>> = Vec::new();
     let mut blocks = Blocks::new();
     let mut in_comment = false;
-    for (raw, _) in super::split_lines(content) {
+    for (index, (raw, _)) in super::split_lines(content).into_iter().enumerate() {
         let visible = without_comments(raw, &mut in_comment);
         let started = blocks.len();
-        if blocks.take(&visible, 0, None) {
+        if blocks.take(&visible, index + 1, None) {
             if blocks.len() > started {
                 parts.push(Err(started));
             }
@@ -452,6 +454,7 @@ pub(super) fn shown(content: &str) -> Vec<Shown> {
                     },
                     cases::Kind::Diagram => Shown::Transitions {
                         indent,
+                        other: cases::other_lines(block, &read),
                         transitions: read.transitions,
                     },
                 }

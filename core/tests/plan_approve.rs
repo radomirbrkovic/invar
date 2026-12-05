@@ -268,7 +268,8 @@ fn the_gate_prints_each_criterion_with_its_cases_and_transitions() {
             "  - AC2: Given a stock level, when I order 2, then:\n\n    \
              R1  in stock: 3  →  response: 201, left: 1\n    \
              R2  in stock: 1  →  response: 409, left: 1\n\n    \
-             T1  reserved → released: order cancelled\n"
+             T1  reserved → released: order cancelled\n    \
+             stateDiagram-v2\n    [*] --> reserved\n"
         ),
         "{stdout}"
     );
