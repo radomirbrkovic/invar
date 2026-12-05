@@ -38,12 +38,7 @@ pub fn check(invariants: &Invariants, refs: &InvariantRefs) -> Diagnostics {
 
     let defined: Option<&[Invariant]> = match invariants {
         Invariants::Invalid(problems) => {
-            for problem in problems.iter() {
-                found.general(match problem.line {
-                    Some(line) => format!("{FILE}:{line}: {}", problem.message),
-                    None => format!("{FILE}: {}", problem.message),
-                });
-            }
+            found.extend(in_file(problems));
             None
         }
         Invariants::Ids(list) => Some(list),
@@ -95,11 +90,11 @@ pub fn check(invariants: &Invariants, refs: &InvariantRefs) -> Diagnostics {
             found.at(
                 line,
                 format!(
-                    "`{}` is named here and no criterion cites it; give it a criterion that \
-                     fails if the invariant is broken, and cite it after the criterion's id: \
-                     `- AC<n> ({}): Given …` (plan-header.md §6.4)",
-                    invariants::id(number),
-                    invariants::id(number)
+                    "`{id}` is named here and no criterion or case row cites it; give it a \
+                     criterion that fails if the invariant is broken, and cite it after the \
+                     criterion's id, `- AC<n> ({id}): Given …`, or in the `inv` column of the \
+                     case row that protects it (plan-header.md §6.4, §6.7)",
+                    id = invariants::id(number)
                 ),
             );
         }
@@ -122,6 +117,19 @@ pub fn check(invariants: &Invariants, refs: &InvariantRefs) -> Diagnostics {
     found
 }
 
+/// Problems of `BUSINESS_CONTEXT.md` itself, each named with its line of that file, for
+/// a list of problems of the Plan.
+pub fn in_file(problems: &Diagnostics) -> Diagnostics {
+    let mut found = Diagnostics::new();
+    for problem in problems.iter() {
+        found.general(match problem.line {
+            Some(line) => format!("{FILE}:{line}: {}", problem.message),
+            None => format!("{FILE}: {}", problem.message),
+        });
+    }
+    found
+}
+
 fn undefined(number: u64, why: &str) -> String {
     format!(
         "`{}` is not an invariant of {FILE} ({why}); use the id the file gives the \
@@ -136,7 +144,7 @@ pub struct Covered<'a> {
     pub invariant: &'a Invariant,
     /// Named in `## Implementation context`.
     pub named: bool,
-    /// The criteria that cite it, in order.
+    /// The criteria and case rows that cite it, in file order.
     pub by: Vec<&'a str>,
 }
 

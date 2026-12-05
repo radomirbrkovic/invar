@@ -85,9 +85,15 @@ pub fn load(root: &ProjectRoot) -> Result<Invariants, ContextError> {
 }
 
 fn read(path: &Path) -> Result<Invariants, ContextError> {
+    Ok(read_text(path)?.map_or(Invariants::None, |text| parse(&text)))
+}
+
+/// The text of `BUSINESS_CONTEXT.md` at `path`: `None` when it is not there, an error
+/// when it cannot be read or is not UTF-8.
+pub(super) fn read_text(path: &Path) -> Result<Option<String>, ContextError> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Invariants::None),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
             return Err(ContextError::Read {
                 path: path.to_owned(),
@@ -95,11 +101,25 @@ fn read(path: &Path) -> Result<Invariants, ContextError> {
             });
         }
     };
-    let text = std::str::from_utf8(&bytes).map_err(|err| ContextError::NotUtf8 {
-        path: path.to_owned(),
-        valid_up_to: err.valid_up_to(),
-    })?;
-    Ok(parse(text))
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|err| ContextError::NotUtf8 {
+            path: path.to_owned(),
+            valid_up_to: err.utf8_error().valid_up_to(),
+        })
+}
+
+/// The lines of a marked file, without their endings, and the index of the first
+/// line after the marker. `None` when the first non-blank line is not the marker:
+/// such a file is not read (business-context.md §2).
+pub(super) fn after_marker(text: &str) -> Option<(Vec<&str>, usize)> {
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+    let first = lines.iter().position(|line| !line.trim().is_empty())?;
+    (lines[first].trim() == MARKER).then_some((lines, first + 1))
 }
 
 /// One item under the heading, as read.
@@ -116,23 +136,15 @@ enum Id {
 
 /// The invariants in a file's text.
 pub fn parse(text: &str) -> Invariants {
-    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
-    let lines: Vec<&str> = text
-        .split('\n')
-        .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .collect();
-    let Some(first) = lines.iter().position(|line| !line.trim().is_empty()) else {
+    let Some((lines, start)) = after_marker(text) else {
         return Invariants::None;
     };
-    if lines[first].trim() != MARKER {
-        return Invariants::None;
-    }
 
     let mut items: Vec<Item> = Vec::new();
     let mut in_section = false;
     let mut in_comment = false;
     let mut fence = false;
-    for (index, raw) in lines.iter().enumerate().skip(first + 1) {
+    for (index, raw) in lines.iter().enumerate().skip(start) {
         let line = index + 1;
         let visible = without_comments(raw, &mut in_comment);
         let trimmed = visible.trim();
@@ -233,7 +245,7 @@ pub fn parse(text: &str) -> Invariants {
 }
 
 /// The level of an ATX heading: one to six `#`, then a space or the end.
-fn heading_level(line: &str) -> Option<usize> {
+pub(super) fn heading_level(line: &str) -> Option<usize> {
     let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
     ((1..=6).contains(&hashes)
         && line[hashes..]
@@ -246,10 +258,15 @@ fn heading_level(line: &str) -> Option<usize> {
 /// `Invariants`, or `Invariants` followed by more words, as `invar init` writes it:
 /// `## Invariants (always true, no exceptions)`.
 fn is_invariants_heading(text: &str) -> bool {
+    is_heading(text, "Invariants")
+}
+
+/// Whether a heading's `text` is `name`, alone or followed by whitespace and more words.
+pub(super) fn is_heading(text: &str, name: &str) -> bool {
     let text = text.trim();
-    text == "Invariants"
+    text == name
         || text
-            .strip_prefix("Invariants")
+            .strip_prefix(name)
             .is_some_and(|rest| rest.starts_with(char::is_whitespace))
 }
 

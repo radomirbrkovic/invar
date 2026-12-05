@@ -70,13 +70,8 @@ pub fn draft(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Target, Audi
         return Err(AuditError::Invalid(report));
     }
     let text = read(spec)?;
-    let plan = Plan::parse(&text, mode).map_err(|problems| {
-        AuditError::Invalid(Validation {
-            spec: spec.to_owned(),
-            status: None,
-            problems,
-        })
-    })?;
+    let plan = Plan::parse(&text, mode)
+        .map_err(|problems| AuditError::Invalid(Validation::refused(spec, None, problems)))?;
     if plan.header().status != Status::Draft {
         return Err(AuditError::NotDraft {
             spec: spec.to_owned(),

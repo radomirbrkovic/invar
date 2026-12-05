@@ -165,7 +165,7 @@ fn parse_id(text: &str) -> Id<'_> {
 
 /// `INV-2` or `INV-1, INV-4`: invariant ids separated by `, `, each a positive
 /// integer with no leading zero (§6.4). `None` for anything else.
-fn citation(inside: &str) -> Option<Vec<u64>> {
+pub(super) fn citation(inside: &str) -> Option<Vec<u64>> {
     let mut numbers: Vec<u64> = Vec::new();
     for part in inside.split(", ") {
         let number = crate::context::invariants::number_of(part)?;
@@ -195,8 +195,9 @@ fn read_line(visible: &str) -> (bool, &str) {
     )
 }
 
-/// The criteria in `## Acceptance criteria`, in order. Empty when they have no ids
-/// (D-16). Meant for a section that passed [`check_ids`].
+/// The criteria in `## Acceptance criteria`, whose `content` starts at line
+/// `first_line` of the file, in order. Empty when they have no ids (D-16). Meant for
+/// a section that passed [`check_ids`].
 ///
 /// An indented line belongs to the criterion above it, as for [`check_ids`], and is
 /// joined to it with one space. It is kept as written, list marker and all, and so
@@ -204,7 +205,7 @@ fn read_line(visible: &str) -> (bool, &str) {
 /// A case table or a diagram under it is not text: they are read into the
 /// criterion's cases and transitions, or, when any of them breaks a rule, none of
 /// them is (§6.7, D-28).
-pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
+pub(super) fn parse_criteria(content: &str, first_line: usize) -> Vec<Criterion> {
     let mut criteria: Vec<Criterion> = Vec::new();
     let mut blocks = Blocks::new();
     let mut in_comment = false;
@@ -214,7 +215,7 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
             .len()
             .checked_sub(1)
             .filter(|_| is_indented(&visible));
-        if blocks.take(&visible, index + 1, owner) {
+        if blocks.take(&visible, first_line + index, owner) {
             continue;
         }
         let (is_item, text) = read_line(&visible);
@@ -587,7 +588,8 @@ pub struct InvariantRefs {
     /// `- BUSINESS_CONTEXT INV-<n>: …` in `## Implementation context`: the number
     /// and the line, in file order.
     pub named: Vec<(u64, usize)>,
-    /// A criterion that cites invariants: its id, the numbers and the line.
+    /// A criterion or a case row that cites invariants: its id (`AC3`) or reference
+    /// (`AC2.R3`), the numbers and the line, in file order (D-29).
     pub cited: Vec<(String, Vec<u64>, usize)>,
     /// The lines of `- BUSINESS_CONTEXT invariant: …` and other `BUSINESS_CONTEXT`
     /// items with no id: the form for a file without ids, refused when it has them.
@@ -600,7 +602,7 @@ impl InvariantRefs {
         self.named.iter().any(|(named, _)| *named == number)
     }
 
-    /// The criteria that cite `number`, in order.
+    /// The criteria and case rows that cite `number`, in file order.
     pub fn citing(&self, number: u64) -> Vec<&str> {
         self.cited
             .iter()
@@ -610,8 +612,10 @@ impl InvariantRefs {
     }
 }
 
-/// The criteria of `## Acceptance criteria` that cite invariants, with their lines;
-/// `content` starts at line `first_line`.
+/// What cites invariants in `## Acceptance criteria`, whose `content` starts at line
+/// `first_line`: each criterion by its id and each case row by its reference,
+/// `AC2.R3`, with the numbers and the line, in file order (§6.6, D-29). A row is read
+/// as [`parse_criteria`] reads it: a criterion whose tables break a rule has none.
 pub(super) fn citations(content: &str, first_line: usize) -> Vec<(String, Vec<u64>, usize)> {
     let mut cited = Vec::new();
     let mut in_comment = false;
@@ -627,6 +631,18 @@ pub(super) fn citations(content: &str, first_line: usize) -> Vec<(String, Vec<u6
             cited.push((format!("AC{number}"), invariants, first_line + index));
         }
     }
+    for criterion in parse_criteria(content, first_line) {
+        for case in criterion.cases {
+            if !case.invariants.is_empty() {
+                cited.push((
+                    format!("{}.{}", criterion.id, case.id),
+                    case.invariants,
+                    case.line,
+                ));
+            }
+        }
+    }
+    cited.sort_by_key(|(_, _, line)| *line);
     cited
 }
 

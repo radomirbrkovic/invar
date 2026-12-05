@@ -200,6 +200,8 @@ This is **light mode**: acceptance criteria live in the Plan. Write no
 
 Run `invar plan validate <TICKET>`. It lists every problem with a line number
 and what to change. Fix all of them and run it again, until it reports nothing.
+A line with `warning:` is not a problem and the Plan is valid with it, but read
+each one and act on it: see "Questions you must ask".
 A Plan that passes is _well-formed_, not _good_ — passing says nothing about your
 criteria. Read the criteria again yourself before you return.
 
@@ -294,6 +296,15 @@ customers only"). Then it is answered; record it in Open questions / answers as
 When the answer is "all", the criteria must cover each value that behaves
 differently.
 
+**A case row must not contradict the table.** When a case table has a column
+named as a column of the facts table (`country`, or a result `→ provider`), each
+row's values in those columns must be a combination the facts table has; `*` there
+stands for any value. `plan validate` prints a `warning:` for a row that is not,
+naming the row and the facts table's line. Correct the row. If the ticket itself
+brings what the table lacks (a new country, a new provider), keep the row and ask
+the developer whether the table is out of date, or record the answer in Open
+questions / answers. Never edit `BUSINESS_CONTEXT.md`.
+
 If `BUSINESS_CONTEXT.md` has no such table, this obligation does not arise. Do
 not invent one.
 
@@ -365,6 +376,13 @@ context says. At the gate the developer sees every invariant of the file, each
 marked as named by your Plan or **not named**; one you leave out is one they must
 agree does not apply, so leave out only those that truly do not.
 
+**In a case table, cite the invariant on the row that protects it.** When only one
+row of a criterion is the negative case for an invariant, give the table an `inv`
+column and write the id in that row's cell, `INV-3`, or `INV-1, INV-3` for two;
+leave the cell empty in the other rows. A row's citation counts as citing the
+invariant and is held to the same rules, and the gate shows it as `covered by
+AC4.R2`, so the developer sees which case would fail.
+
 To write it, ask: _how could this change violate this invariant?_ A new endpoint
 that loads a record by id without the tenant scope. A new query that forgets the
 account filter. A state change by an operator that sends no notification. Then
@@ -396,7 +414,9 @@ behavior needs neither.
 - **A case table**, indented two spaces under its criterion, after the
   criterion's line: the first column is `case`, then one column per input, then
   the results, each result header starting with `→` and a space. One row per
-  combination, ids `R1`, `R2`, … A `|` inside a cell is written `\|`.
+  combination, ids `R1`, `R2`, … A `|` inside a cell is written `\|`. An `inv`
+  column, headed exactly `inv`, cites the invariants a row protects; it is neither
+  an input nor a result, and a table has at most one.
 
   ```
   - AC2: Given an order, when someone cancels it, then the response and the stock
@@ -521,10 +541,14 @@ scheduled exports, sending the file by e-mail.
       not_exported --> not_exported: T3 not in the file, stays unmarked
   ```
 
-- AC4 (INV-3): Given a customer who belongs to another account, when I request its
-  export, then the response is 404 and no file is produced.
-- AC5: Given a user without the accountant role, when they request an export, then
-  the response is 403.
+- AC4: Given a request for a customer's export, when it is sent, then the
+  response depends on whose customer it is and who asks:
+
+  | case | customer           | role       | inv   | → response | → file   |
+  |------|--------------------|------------|-------|------------|----------|
+  | R1   | of my account      | accountant |       | 200        | produced |
+  | R2   | of another account | accountant | INV-3 | 404        | none     |
+  | R3   | of my account      | support    |       | 403        | none     |
 
 ## Implementation context
 
@@ -537,8 +561,8 @@ scheduled exports, sending the file by e-mail.
   customer through the scoped model and never with `withoutGlobalScopes()`.
 ````
 
-`AC4` is the criterion of `INV-3`, and cites it: it fails if the route loads the
-customer without the account scope. `AC3` cites `INV-1`, because marking an
+`AC4.R2` is the case of `INV-3`, and cites it in the `inv` column: it fails if the
+route loads the customer without the account scope. `AC3` cites `INV-1`, because marking an
 invoice is exactly how this ticket could edit one. `AC2` is a table: whether an
 invoice is in the file depends on two inputs, and rows `R4` and `R5` come from a
 question's answer. `AC3` is a diagram because the ticket adds a status, and it

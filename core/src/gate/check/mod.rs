@@ -54,13 +54,8 @@ pub fn check(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Approved, Ch
         source,
     })?;
     // Validation just passed; this fails only if the file changed since.
-    let plan = Plan::parse(&text, mode).map_err(|problems| {
-        CheckError::Invalid(Report {
-            spec: spec.to_owned(),
-            status: None,
-            problems,
-        })
-    })?;
+    let plan = Plan::parse(&text, mode)
+        .map_err(|problems| CheckError::Invalid(Report::refused(spec, None, problems)))?;
 
     let current = approval::current_digest(&plan);
     let spec = spec.to_owned();

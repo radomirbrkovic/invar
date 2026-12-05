@@ -2016,7 +2016,8 @@ fn criteria_with_no_ids_give_an_empty_list() {
         super::criteria::parse_criteria(
             "- Given a, then b.
 - Given c.
-"
+",
+            1
         )
         .is_empty()
     );

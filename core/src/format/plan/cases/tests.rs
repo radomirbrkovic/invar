@@ -106,7 +106,8 @@ const ITEM: &str = "- AC1: Given an order, when its owner cancels it, then:\n\n"
 
 #[test]
 fn the_contracts_example_with_a_table_is_valid_and_its_cases_are_read() {
-    let criteria = parse(&valid()).criteria();
+    let text = valid();
+    let criteria = parse(&text).criteria();
     assert_eq!(criteria.len(), 3);
     let first = &criteria[0];
     assert_eq!(
@@ -126,6 +127,8 @@ fn the_contracts_example_with_a_table_is_valid_and_its_cases_are_read() {
                 cell("actor", "other team"),
             ],
             results: vec![cell("response", "404"), cell("stock", "unchanged")],
+            invariants: Vec::new(),
+            line: line_of(&text, "| R3 "),
         }
     );
     assert!(criteria[1].cases.is_empty());
@@ -975,4 +978,248 @@ fn an_approved_plan_is_not_refused_for_its_diagrams() {
     let approved = approved(&broken);
     assert!(parse(&approved).criteria()[0].transitions.is_empty());
     assert!(!Plan::problems_as_draft(&approved, Mode::Light).is_empty());
+}
+
+// --- the invariant column (§6.7, D-29) --------------------------------------------
+
+#[test]
+fn an_inv_column_cites_invariants_and_is_neither_an_input_nor_a_result() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | inv | → response |\n  |---|---|---|---|\n  \
+         | R1 | pending | | 200 |\n  | R2 | paid | INV-1 | 403 |\n  \
+         | R3 | paid | INV-1, INV-3 | 404 |"
+    ));
+    let cases = &parse(&text).criteria()[0].cases;
+    assert_eq!(cases[0].invariants, Vec::<u64>::new());
+    assert_eq!(cases[1].invariants, [1]);
+    assert_eq!(cases[2].invariants, [1, 3]);
+    assert_eq!(cases[2].inputs, [cell("status", "paid")]);
+    assert_eq!(cases[2].results, [cell("response", "404")]);
+    assert_eq!(cases[2].line, line_of(&text, "| R3 "));
+}
+
+#[test]
+fn the_inv_column_may_stand_anywhere_after_case() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | inv | → response | status |\n  |---|---|---|---|\n  | R1 | INV-2 | 200 | a |"
+    ));
+    let case = &parse(&text).criteria()[0].cases[0];
+    assert_eq!(case.invariants, [2]);
+    assert_eq!(case.inputs, [cell("status", "a")]);
+}
+
+#[test]
+fn inv_in_another_case_is_refused_at_the_header_and_never_an_input() {
+    for header in ["INV", "Inv", "iNv"] {
+        let criteria = format!(
+            "{ITEM}  | case | status | {header} | → response |\n  |---|---|---|---|\n  \
+             | R1 | a | INV-1 | 200 |"
+        );
+        assert_one_problem(
+            &criteria,
+            "| case |",
+            &format!(
+                "`{header}` is not a column header: the column that cites invariants is headed `inv`"
+            ),
+        );
+        let approved = approved(&with_criteria(&criteria));
+        assert!(parse(&approved).criteria()[0].cases.is_empty(), "{header}");
+    }
+}
+
+#[test]
+fn a_header_that_only_starts_like_inv_is_an_ordinary_column() {
+    for (header, input) in [("invariants", true), ("→ inv", false)] {
+        let text = with_criteria(&format!(
+            "{ITEM}  | case | status | {header} | → response |\n  |---|---|---|---|\n  \
+             | R1 | a | INV-1 | 200 |"
+        ));
+        let case = &parse(&text).criteria()[0].cases[0];
+        assert!(case.invariants.is_empty(), "{header}");
+        assert_eq!(case.inputs.len(), if input { 2 } else { 1 }, "{header}");
+    }
+}
+
+#[test]
+fn a_duplicate_id_in_one_cell_is_merged() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | inv | → response |\n  |---|---|---|---|\n  \
+         | R1 | a | INV-2, INV-1, INV-2 | 200 |"
+    ));
+    assert_eq!(parse(&text).criteria()[0].cases[0].invariants, [2, 1]);
+}
+
+#[test]
+fn a_table_with_inv_still_needs_an_input_and_a_result() {
+    assert_one_problem(
+        &format!("{ITEM}  | case | inv | → response |\n  |---|---|---|\n  | R1 | INV-1 | 200 |"),
+        "| case |",
+        "this case table has no input column",
+    );
+    assert_one_problem(
+        &format!("{ITEM}  | case | status | inv |\n  |---|---|---|\n  | R1 | a | INV-1 |"),
+        "| case |",
+        "this case table has no result column",
+    );
+}
+
+#[test]
+fn more_than_one_inv_column_is_refused_and_no_case_is_read() {
+    let criteria = format!(
+        "{ITEM}  | case | status | inv | inv | → response |\n  |---|---|---|---|---|\n  \
+         | R1 | a | INV-1 | | 200 |"
+    );
+    assert_one_problem(&criteria, "| case |", "this case table has 2 `inv` columns");
+    let approved = approved(&with_criteria(&criteria));
+    assert!(parse(&approved).criteria()[0].cases.is_empty());
+}
+
+#[test]
+fn an_inv_cell_that_is_not_a_list_of_ids_is_refused_at_its_row() {
+    for cell in [
+        "INV-01",
+        "inv-3",
+        "INV-1,INV-3",
+        "INV-1; INV-3",
+        "INV-1 , INV-3",
+        "INV-x",
+        "3",
+        "AC1",
+    ] {
+        assert_one_problem(
+            &format!(
+                "{ITEM}  | case | status | inv | → response |\n  |---|---|---|---|\n  \
+                 | R1 | a | {cell} | 200 |"
+            ),
+            "| R1 ",
+            &format!("`{cell}` in the `inv` column is not a list of invariant ids"),
+        );
+    }
+}
+
+#[test]
+fn an_approved_plan_with_a_malformed_inv_cell_has_no_cases_for_that_criterion() {
+    let text = approved(&with_criteria(&format!(
+        "{ITEM}  | case | status | inv | → response |\n  |---|---|---|---|\n  \
+         | R1 | a | INV-1 | 200 |\n  | R2 | b | inv-2 | 403 |"
+    )));
+    assert!(parse(&text).criteria()[0].cases.is_empty());
+}
+
+#[test]
+fn rows_cite_invariants_by_reference_in_file_order_with_criteria() {
+    let text = with_criteria(&format!(
+        "- AC1 (INV-1): Given a, then b.\n{}  | case | status | inv | → response |\n  \
+         |---|---|---|---|\n  | R1 | a | | 200 |\n  | R2 | b | INV-3, INV-1 | 404 |\n\
+         - AC3 (INV-3): Given c, then d.",
+        ITEM.replace("AC1", "AC2")
+    ));
+    let refs = parse(&text).invariant_refs();
+    let cited: Vec<(&str, &[u64])> = refs
+        .cited
+        .iter()
+        .map(|(id, numbers, _)| (id.as_str(), numbers.as_slice()))
+        .collect();
+    assert_eq!(
+        cited,
+        [
+            ("AC1", &[1][..]),
+            ("AC2.R2", &[3, 1][..]),
+            ("AC3", &[3][..])
+        ]
+    );
+    assert_eq!(refs.cited[1].2, line_of(&text, "| R2 "));
+    assert_eq!(refs.citing(1), ["AC1", "AC2.R2"]);
+    assert_eq!(refs.citing(3), ["AC2.R2", "AC3"]);
+}
+
+#[test]
+fn the_contracts_example_with_an_inv_column_cites_from_a_row() {
+    let text = contract_example("9.21");
+    let plan = Plan::parse(&with_criteria_of(&valid(), &text), Mode::Light)
+        .unwrap_or_else(|problems| panic!("{problems}"));
+    let refs = plan.invariant_refs();
+    assert_eq!(refs.citing(1), ["AC1"]);
+    assert_eq!(refs.citing(3), ["AC2.R3"]);
+}
+
+#[test]
+fn the_contracts_invalid_inv_example_names_its_problems() {
+    let text = with_criteria_of(&valid(), &contract_example("9.22"));
+    let found = messages(&text);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(found[0].contains("2 `inv` columns"), "{found:#?}");
+    assert!(
+        found[1].contains("`INV-01` in the `inv` column"),
+        "{found:#?}"
+    );
+}
+
+/// `plan` with the `## Acceptance criteria` and `## Implementation context` of
+/// `sections`, a fragment of a Plan holding both.
+fn with_criteria_of(plan: &str, sections: &str) -> String {
+    let start = plan.find("## Acceptance criteria\n").unwrap();
+    format!("{}{sections}", &plan[..start])
+}
+
+// --- one name per column (§6.7, D-25) ----------------------------------------------
+
+#[test]
+fn two_columns_of_one_name_are_refused_at_the_header_and_no_case_is_read() {
+    for (header, first, second, name) in [
+        ("| case | provider | → provider |", 2, 3, "provider"),
+        ("| case | Status | status  |", 2, 3, "status"),
+        ("| case | → response | →  Response |", 2, 3, "response"),
+        ("| case | Case | → response |", 1, 2, "case"),
+    ] {
+        let columns = header.matches('|').count() - 1;
+        let criteria = format!(
+            "{ITEM}  {header}\n  |{}\n  | R1 |{}",
+            "---|".repeat(columns),
+            " a |".repeat(columns - 1)
+        );
+        let found = messages(&with_criteria(&criteria));
+        assert!(
+            found.iter().any(|message| message.contains(&format!(
+                "columns {first} and {second} of this case table are both named `{name}`"
+            ))),
+            "{header}: {found:#?}"
+        );
+        let approved = approved(&with_criteria(&criteria));
+        assert!(parse(&approved).criteria()[0].cases.is_empty(), "{header}");
+    }
+}
+
+#[test]
+fn the_places_named_are_those_of_the_header_even_after_a_column_without_a_name() {
+    let found = messages(&with_criteria(&format!(
+        "{ITEM}  | case | | status | → Status |\n  |---|---|---|---|\n  | R1 | a | b | c |"
+    )));
+    assert!(
+        found.iter().any(|message| message
+            .contains("columns 3 and 4 of this case table are both named `status`")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn an_inv_column_and_a_result_named_inv_are_two_names() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | inv | → inv |\n  |---|---|---|---|\n  | R1 | a | INV-1 | x |"
+    ));
+    let case = &parse(&text).criteria()[0].cases[0];
+    assert_eq!(case.invariants, [1]);
+    assert_eq!(case.results, [cell("inv", "x")]);
+}
+
+#[test]
+fn two_inv_columns_are_one_problem_not_two() {
+    assert_one_problem(
+        &format!(
+            "{ITEM}  | case | status | inv | inv | → response |\n  |---|---|---|---|---|\n  \
+             | R1 | a | INV-1 | | 200 |"
+        ),
+        "| case |",
+        "this case table has 2 `inv` columns",
+    );
 }

@@ -596,7 +596,7 @@ fn a_named_invariant_that_no_criterion_cites_is_refused() {
     );
     let out = out_of(&project.validate(&["SHOP-214"]).failure());
     assert!(
-        out.contains("spec.md:30: `INV-2` is named here and no criterion cites it"),
+        out.contains("spec.md:30: `INV-2` is named here and no criterion or case row cites it"),
         "{out}"
     );
 }
@@ -729,4 +729,274 @@ fn a_plan_mixing_an_id_and_the_old_form_is_refused_for_the_old_form_only() {
         out.contains("spec.md:30: name the invariant by its id"),
         "{out}"
     );
+}
+
+// --- facts tables (business-context.md §6, plan-header.md §6.8, #179) ---------------
+
+impl Project {
+    /// `BUSINESS_CONTEXT.md` with `invariants`, then `facts` under the facts heading,
+    /// whose first line is line 7 when `invariants` is one line.
+    fn business_with_facts(&self, invariants: &str, facts: &str) {
+        fs::write(
+            self.root().join("BUSINESS_CONTEXT.md"),
+            format!(
+                "{MARKER}\n# BUSINESS_CONTEXT.md\n\n## Invariants\n\n{invariants}\
+                 ## Regional / parameterized facts\n{facts}"
+            ),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_malformed_facts_table_is_refused_at_its_lines_for_any_draft() {
+    let project = Project::new("");
+    project.business_with_facts(
+        "- INV-1: paid orders stay.\n",
+        "| country | Country |\n| DE | Stripe |\n| RS |\n",
+    );
+    project.plan(NAME, &plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n"));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    for expected in [
+        "BUSINESS_CONTEXT.md:8: columns 1 and 2 of this facts table are both named `country`",
+        "BUSINESS_CONTEXT.md:9: the second row of a facts table is its delimiter row",
+        "BUSINESS_CONTEXT.md:10: this row has 1 cells and the facts table's header 2",
+    ] {
+        assert!(out.contains(expected), "{expected}:\n{out}");
+    }
+    assert_eq!(out.lines().count(), 3, "{out}");
+}
+
+#[test]
+fn a_well_formed_facts_table_or_prose_changes_nothing() {
+    for facts in [
+        "| country | provider |\n|---|---|\n| DE | Stripe |\n",
+        "- VAT: 19% in DE.\n",
+        "| country | provider |\n|---|---|\n",
+    ] {
+        let project = Project::new("");
+        project.business_with_facts("- INV-1: paid orders stay.\n", facts);
+        project.plan(NAME, &plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n"));
+        project.validate(&["SHOP-214"]).success();
+    }
+}
+
+#[test]
+fn an_approved_plan_is_not_held_to_a_malformed_facts_table() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", "| country |\n| DE |\n");
+    let approved =
+        plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n").replace("Status: draft", "Status: approved");
+    project.plan(NAME, &approved);
+    project.validate(&["SHOP-214"]).success();
+}
+
+// --- invariants cited by case rows (plan-header.md §6.6, §6.7, #179) ---------------
+
+/// A criterion with a case table whose `R2` cites `inv`: `R1` and `R2` are on lines
+/// 30 and 31 of `plan_with`.
+fn row_citing(inv: &str) -> String {
+    format!(
+        "- AC1: Given an order, when someone cancels it, then:\n\n  \
+         | case | actor | inv | → response |\n  |---|---|---|---|\n  \
+         | R1 | owner | | 200 |\n  | R2 | other team | {inv} | 404 |\n"
+    )
+}
+
+#[test]
+fn an_invariant_cited_only_by_a_case_row_is_covered() {
+    let project = Project::new("");
+    project.business("- INV-1: paid orders stay.\n- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-2"), NAMED));
+    project
+        .validate(&["SHOP-214"])
+        .success()
+        .stdout(contains("ok: "));
+}
+
+#[test]
+fn a_row_citing_an_invariant_the_context_does_not_name_is_refused_at_the_row() {
+    let project = Project::new("");
+    project.business("- INV-1: paid orders stay.\n- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-1, INV-2"), NAMED));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    assert!(
+        out.contains(
+            "spec.md:31: `AC1.R2` cites `INV-1`, which `## Implementation context` does not name"
+        ),
+        "{out}"
+    );
+    assert_eq!(out.lines().count(), 1, "{out}");
+}
+
+#[test]
+fn a_row_citing_an_id_the_file_does_not_define_is_refused_at_the_row() {
+    let project = Project::new("");
+    project.business("- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-2, INV-7"), NAMED));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    assert!(
+        out.contains("spec.md:31: `INV-7` is not an invariant of BUSINESS_CONTEXT.md"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_malformed_inv_cell_is_refused_at_the_row_and_cites_nothing() {
+    let project = Project::new("");
+    project.business("- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-02"), NAMED));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    assert!(
+        out.contains("spec.md:31: `INV-02` in the `inv` column is not a list of invariant ids"),
+        "{out}"
+    );
+    assert!(
+        out.contains("`INV-2` is named here and no criterion or case row cites it"),
+        "{out}"
+    );
+}
+
+// --- case rows against the facts tables (plan-header.md §6.8, #179) ----------------
+
+const PROVIDERS: &str =
+    "\n| country | provider |\n|---|---|\n| DE | Stripe |\n| RS | Paypal |\n| * | Manual |\n";
+
+/// A criterion with a case table; its rows `R1` and `R2` are on lines 30 and 31 of
+/// `plan_with`.
+fn checkout(r1: &str, r2: &str) -> String {
+    format!(
+        "- AC1: Given an order, when it is paid, then:\n\n  \
+         | case | country | → provider | → response |\n  |---|---|---|---|\n  \
+         | R1 | {r1} | 200 |\n  | R2 | {r2} | 200 |\n"
+    )
+}
+
+#[test]
+fn a_row_the_facts_table_lacks_is_a_warning_and_the_plan_stays_valid() {
+    let project = Project::new("");
+    // The table's header is on line 9.
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("DE | stripe", " rs | Stripe"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["SHOP-214"]).success());
+    assert_eq!(
+        out,
+        format!(
+            "{SPEC_214}:31: warning: `AC1.R2` has `country: rs`, `provider: Stripe`, a \
+             combination the facts table at BUSINESS_CONTEXT.md:9 does not have; correct the \
+             row, or ask the developer whether the table is out of date \
+             (business-context.md §6)\nok: {SPEC_214}\n"
+        )
+    );
+}
+
+const SPEC_214: &str = ".invar/plans/SHOP-214-cancel-unpaid-order/spec.md";
+
+#[test]
+fn a_warning_is_printed_with_the_problems_of_an_invalid_plan() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-2: team scope.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("RS | Stripe", "FR | Manual"),
+            "- AI_CONTEXT: thin\n- BUSINESS_CONTEXT INV-2: scoped.\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    assert!(
+        lines[0].contains("no criterion or case row cites it"),
+        "{out}"
+    );
+    assert!(lines[1].contains("spec.md:30: warning: `AC1.R1`"), "{out}");
+}
+
+#[test]
+fn rows_that_hold_or_share_no_column_print_nothing_but_ok() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("DE | Stripe", "FR | Manual"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["SHOP-214"]).success());
+    assert_eq!(out, format!("ok: {SPEC_214}\n"));
+
+    let unrelated = Project::new("");
+    unrelated.business_with_facts(
+        "- INV-1: paid orders stay.\n",
+        "\n| region | vat |\n|---|---|\n| EU | 20% |\n",
+    );
+    unrelated.plan(
+        NAME,
+        &plan_with(
+            &checkout("RS | Stripe", "FR | Stripe"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&unrelated.validate(&["SHOP-214"]).success());
+    assert_eq!(out, format!("ok: {SPEC_214}\n"));
+}
+
+#[test]
+fn without_a_facts_table_nothing_is_warned() {
+    let plan = plan_with(
+        &checkout("RS | Stripe", "FR | Stripe"),
+        "- AI_CONTEXT: thin\n",
+    );
+    let prose = Project::new("");
+    prose.business_with_facts("- INV-1: paid orders stay.\n", "- VAT: 19% in DE.\n");
+    prose.plan(NAME, &plan);
+    assert_eq!(
+        out_of(&prose.validate(&["SHOP-214"]).success()),
+        format!("ok: {SPEC_214}\n")
+    );
+
+    let absent = Project::new("");
+    absent.plan(NAME, &plan);
+    assert_eq!(
+        out_of(&absent.validate(&["SHOP-214"]).success()),
+        format!("ok: {SPEC_214}\n")
+    );
+}
+
+#[test]
+fn an_approved_plan_is_not_warned_about() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    let approved = plan_with(
+        &checkout("RS | Stripe", "FR | Stripe"),
+        "- AI_CONTEXT: thin\n",
+    )
+    .replace("Status: draft", "Status: approved");
+    project.plan(NAME, &approved);
+    let out = out_of(&project.validate(&["SHOP-214"]).success());
+    assert!(!out.contains("warning"), "{out}");
+}
+
+#[test]
+fn every_draft_is_warned_about_with_all_drafts() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("RS | Stripe", "FR | Manual"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["--all-drafts"]).success());
+    assert!(out.contains("spec.md:30: warning: `AC1.R1`"), "{out}");
+    assert!(out.contains("ok: "), "{out}");
 }

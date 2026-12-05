@@ -47,7 +47,7 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-pub use cases::Cell;
+pub use cases::{Cell, cells as row_cells, is_delimiter};
 pub use criteria::{Criterion, InvariantRefs, Shown, TestAction, TestToChange};
 pub use header::{APPROVAL_KEYS, Acceptance, Header, Status};
 pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
@@ -300,8 +300,12 @@ impl Plan {
     /// checks them with (§6.4). Empty when they have no ids, which only an approval
     /// from before ids existed can be (D-16).
     pub fn criteria(&self) -> Vec<Criterion> {
-        self.acceptance_criteria()
-            .map_or_else(Vec::new, criteria::parse_criteria)
+        self.sections
+            .iter()
+            .find(|section| section.heading == sections::ACCEPTANCE_CRITERIA)
+            .map_or_else(Vec::new, |section| {
+                criteria::parse_criteria(&self.rest[section.content.clone()], section.line + 1)
+            })
     }
 
     /// Where the Plan names and cites invariants by id (§6.3, §6.4), with the line
@@ -446,6 +450,10 @@ pub struct Checked {
     /// Where the Plan names and cites invariants, when its header could be read:
     /// for `plan validate`, which holds them to `BUSINESS_CONTEXT.md`.
     pub invariant_refs: Option<InvariantRefs>,
+    /// The criteria with their cases, when its header could be read: for `plan
+    /// validate`, which holds the cases to the facts tables of `BUSINESS_CONTEXT.md`
+    /// (§6.8).
+    pub criteria: Option<Vec<Criterion>>,
 }
 
 struct Analysis {
@@ -467,6 +475,7 @@ fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
             module: None,
             approval_values: Vec::new(),
             invariant_refs: None,
+            criteria: None,
         },
     };
 
@@ -573,10 +582,12 @@ fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
         mode,
     });
     let invariant_refs = plan.as_ref().map(Plan::invariant_refs);
+    let criteria = plan.as_ref().map(Plan::criteria);
     Analysis {
         plan,
         checked: Checked {
             invariant_refs,
+            criteria,
             problems: found,
             ticket: parsed.ticket,
             status: parsed.status,

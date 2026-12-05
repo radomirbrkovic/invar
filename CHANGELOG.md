@@ -13,7 +13,9 @@
   `AC2.R3` and `AC3.T1`. `plan validate` refuses, at its line, a duplicate,
   out-of-order or missing id, a row with the wrong number of cells, a table
   without `case` first, an input column or a result column, a header starting
-  with `→` and no space (`→response`), a malformed delimiter row, a transition label without an id, a mermaid block of another type or never
+  with `→` and no space (`→response`), two columns of one name compared
+  without the `→ `, trimmed and case-insensitively (`provider` and
+  `→ provider`), a malformed delimiter row, a transition label without an id, a mermaid block of another type or never
   closed, a state-diagram arrow with no label that neither starts nor ends at
   `[*]`, a line of either diagram type labelled `T<n>` that is not a transition
   line (a state that is not an id, such as `"Pending order"`; in a flowchart
@@ -27,6 +29,28 @@
   hidden; `pr-body` keeps them as written. The planner writes a table when a
   criterion has several combinations of inputs and a diagram when the ticket
   changes a status. Plan contract 1.11.0.
+- **Invariants cited by case rows** (#179). A case table may carry one column
+  headed `inv`, whose cell cites the invariants the row protects (`INV-3`, or
+  `INV-1, INV-3`). The row counts as citing them: `plan validate` holds it to
+  the rules a criterion's citation follows (the id defined in
+  `BUSINESS_CONTEXT.md`, named in Implementation context), and an invariant
+  cited only by a row is covered. `plan approve` lists what cites each
+  invariant, criteria and rows in order: `INV-3  named, covered by AC1,
+  AC2.R3`. A second `inv` column, a header `INV` or `Inv`, or a cell in
+  another form (`INV-01`, `inv-3`, `INV-1,INV-3`), is refused at its line.
+  Plan contract 1.12.0.
+- **Case rows checked against the facts tables** (#179). A markdown table under
+  `## Regional / parameterized facts` in `BUSINESS_CONTEXT.md` lists the
+  combinations that hold, with `*` for any value. Each case row of a draft or a
+  new approval is compared with every facts table it shares a column with, by
+  name, inputs and results alike (`→ provider` meets `provider`), ignoring case
+  and surrounding spaces. An empty cell in a case row means the value does not
+  matter and is not compared, and a row whose shared cells are all empty is not
+  compared at all. A row whose values form no combination of the table
+  is a warning in `plan validate`, which still passes, and at the gate after
+  the invariants, naming the case and the table's line. An approved Plan is
+  never warned about. `invar init` shows the form of a table in a comment.
+  BUSINESS_CONTEXT contract 1.1.0.
 
 ### Changed
 
@@ -34,6 +58,10 @@
   longer prose** in a draft: it is read as a case table or a diagram and held to
   the rules above. An approved Plan is never refused for one, so every approval
   stays valid; a re-approval is held to them.
+- **A malformed table under `## Regional / parameterized facts` refuses every
+  draft** (#179): a row with another number of cells, a missing `|---|` row,
+  an empty or repeated column name. Before, the section was not read. Fix the
+  table in `BUSINESS_CONTEXT.md`; prose in the section is still not read.
 
 ## 0.3.0 — 2026-11-26
 

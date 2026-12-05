@@ -126,12 +126,21 @@ pub fn business_context() -> String {
         "{MARKER}\n# BUSINESS_CONTEXT.md\n\n## Terms\n\n\
          ## Invariants (always true, no exceptions)\n\n\
          {INVARIANT_FORM}\n\n\
-         ## Regional / parameterized facts\n"
+         ## Regional / parameterized facts\n\n\
+         {FACTS_FORM}\n"
     )
 }
 
 /// The comment under `## Invariants`: the form, and no rule.
 pub const INVARIANT_FORM: &str = "<!-- - INV-1: ... -->";
+
+/// The comment under `## Regional / parameterized facts`: the form of a facts table
+/// (business-context.md §6), and no fact.
+pub const FACTS_FORM: &str = "<!--\n\
+                              | country | provider | cutoff |\n\
+                              |---------|----------|--------|\n\
+                              | ...     | ...      | ...    |\n\
+                              -->";
 
 // --- the report -------------------------------------------------------------------
 

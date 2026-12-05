@@ -1634,3 +1634,176 @@ fn reapprove_holds_the_ids_to_the_file_as_it_is_now() {
         "{out}"
     );
 }
+
+// --- invariants per case row, and the facts tables at the gate (#179) ---------------
+
+/// `PROJ-412` whose `AC1` cites `INV-1`, and whose `AC2` has a case table with an
+/// `inv` column: `R2` cites `INV-1` and `R1` nothing. Each of `r1` and `r2` is a
+/// country and a provider, `DE | Stripe`; the rows are on lines 32 and 33.
+fn plan_with_rows(r1: &str, r2: &str) -> String {
+    plan_text("PROJ-412")
+        .replace(
+            "- AC1: Given 3 in stock,",
+            "- AC1 (INV-1): Given 3 in stock,",
+        )
+        .replace(
+            "- AC2: Given 1 in stock, when I order 2, then the order is refused.\n",
+            &format!(
+                "- AC2: Given an order, when it is paid, then:\n\n  \
+                 | case | country | → provider | inv |\n  |---|---|---|---|\n  \
+                 | R1 | {r1} | |\n  | R2 | {r2} | INV-1 |\n"
+            ),
+        )
+        .replace(
+            "- AI_CONTEXT: controllers stay thin\n",
+            "- AI_CONTEXT: controllers stay thin\n\
+             - BUSINESS_CONTEXT INV-1: a reservation never takes stock below zero\n",
+        )
+}
+
+/// [`invariants`] with `TWO`, then `facts`, whose first line is line 11.
+fn with_facts(facts: &str) -> String {
+    format!(
+        "{}\n## Regional / parameterized facts\n\n{facts}",
+        invariants(TWO)
+    )
+}
+
+const PROVIDERS: &str = "| country | provider |\n|---|---|\n| DE | Stripe |\n| RS | Paypal |\n";
+
+#[test]
+fn the_gate_names_the_criteria_and_rows_that_cite_an_invariant_in_file_order() {
+    let project = Project::new(Some("Rade"));
+    project.write_spec(&plan_with_rows("DE | Stripe", "RS | Paypal"));
+    fs::write(project.root().join("BUSINESS_CONTEXT.md"), invariants(TWO)).unwrap();
+    let out = stdout(&project.approve(&["PROJ-412"]).success().stderr(""));
+    assert!(
+        out.contains(
+            "Invariants in BUSINESS_CONTEXT.md:\n\
+             \x20 INV-1  named, covered by AC1, AC2.R2  - stock is never negative, whatever the \
+             order of concurrent r…\n\
+             \x20 INV-2  NOT NAMED in this Plan         - an operator action notifies the customer\n"
+        ),
+        "{out}"
+    );
+    // The `inv` column is not printed with the inputs.
+    assert!(
+        out.contains("    R2  country: RS  →  provider: Paypal\n"),
+        "{out}"
+    );
+    assert!(!out.contains("Case rows against"), "{out}");
+}
+
+#[test]
+fn the_gate_prints_the_rows_the_facts_tables_lack_after_the_invariants_and_approves() {
+    let project = Project::new(Some("Rade"));
+    project.write_spec(&plan_with_rows("RS | Stripe", "rs | PAYPAL"));
+    fs::write(
+        project.root().join("BUSINESS_CONTEXT.md"),
+        with_facts(PROVIDERS),
+    )
+    .unwrap();
+    let out = stdout(&project.approve(&["PROJ-412"]).success().stderr(""));
+    let block = format!(
+        "Case rows against the facts tables in BUSINESS_CONTEXT.md:\n\
+         \x20 {SPEC}:32: warning: `AC2.R1` has `country: RS`, `provider: Stripe`, a combination \
+         the facts table at BUSINESS_CONTEXT.md:11 does not have\n\
+         \n\
+         1 case row is a combination the facts tables do not have: approving keeps it as written.\n\
+         \n\
+         plan audit: not run\n"
+    );
+    let at = out
+        .find(&block)
+        .unwrap_or_else(|| panic!("no block in:\n{out}"));
+    assert!(
+        out.find("Invariants in BUSINESS_CONTEXT.md").unwrap() < at,
+        "{out}"
+    );
+    assert!(at < out.find("approved: ").unwrap(), "{out}");
+    assert_eq!(header_value(&project.read_spec(), "Status"), "approved");
+}
+
+#[test]
+fn several_rows_are_counted_once_each() {
+    let tables = format!("{PROVIDERS}\n| country | zone |\n|---|---|\n| DE | Berlin |\n");
+    let project = Project::new(Some("Rade"));
+    project.write_spec(&plan_with_rows("RS | Stripe", "FR | Stripe"));
+    fs::write(
+        project.root().join("BUSINESS_CONTEXT.md"),
+        with_facts(&tables),
+    )
+    .unwrap();
+    let out = stdout(&project.approve(&["PROJ-412", "--skill"]).success());
+    assert_eq!(out.matches(": warning: `AC2.R").count(), 4, "{out}");
+    assert!(
+        out.contains(
+            "2 case rows are combinations the facts tables do not have: approving keeps them \
+             as written."
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_malformed_facts_table_refuses_the_approval() {
+    let project = Project::new(Some("Rade"));
+    project.write_spec(&plan_with_rows("DE | Stripe", "RS | Paypal"));
+    fs::write(
+        project.root().join("BUSINESS_CONTEXT.md"),
+        with_facts("| country | provider |\n| DE | Stripe |\n"),
+    )
+    .unwrap();
+    let out = stdout(&project.approve(&["PROJ-412"]).failure());
+    assert!(
+        out.contains(
+            "BUSINESS_CONTEXT.md:12: the second row of a facts table is its delimiter row"
+        ),
+        "{out}"
+    );
+    assert_eq!(header_value(&project.read_spec(), "Status"), "draft");
+}
+
+#[test]
+fn reapprove_holds_the_rows_to_the_facts_as_they_are_now() {
+    let project = Project::new(Some("Rade"));
+    project.write_spec(&plan_with_rows("DE | Stripe", "RS | Paypal"));
+    fs::write(
+        project.root().join("BUSINESS_CONTEXT.md"),
+        with_facts(PROVIDERS),
+    )
+    .unwrap();
+    let first = stdout(&project.approve(&["PROJ-412"]).success());
+    assert!(!first.contains("warning"), "{first}");
+    // The facts move on: the approved Plan still holds, and is not warned about.
+    fs::write(
+        project.root().join("BUSINESS_CONTEXT.md"),
+        with_facts("| country | provider |\n|---|---|\n| DE | Adyen |\n"),
+    )
+    .unwrap();
+    project.check().success();
+    let changed = project
+        .read_spec()
+        .replace("1 remains available", "one remains available");
+    project.write_spec(&changed);
+    let out = stdout(&project.approve(&["PROJ-412", "--reapprove"]).success());
+    assert!(
+        out.contains(": warning: `AC2.R1` has `country: DE`, `provider: Stripe`"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_row_citing_an_unnamed_invariant_refuses_the_approval() {
+    let project = Project::new(Some("Rade"));
+    let draft = plan_with_rows("DE | Stripe", "RS | Paypal").replace("| INV-1 |", "| INV-2 |");
+    project.write_spec(&draft);
+    fs::write(project.root().join("BUSINESS_CONTEXT.md"), invariants(TWO)).unwrap();
+    let out = stdout(&project.approve(&["PROJ-412"]).failure());
+    assert!(
+        out.contains(
+            "spec.md:33: `AC2.R2` cites `INV-2`, which `## Implementation context` does not name"
+        ),
+        "{out}"
+    );
+}

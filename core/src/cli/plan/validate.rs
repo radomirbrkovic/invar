@@ -1,7 +1,8 @@
 //! `invar plan validate <TICKET | PATH> | --all-drafts`.
 //!
 //! Prints `ok: <path>` for each valid Plan and `<path>:<line>: <problem>` for
-//! every problem, on stdout, so an agent reads them as the command's output.
+//! every problem, on stdout, so an agent reads them as the command's output. A
+//! warning, `<path>:<line>: warning: …`, is printed the same way and refuses nothing.
 //! A failing run ends with one summary line on stderr and a non-zero exit.
 
 use std::path::Path;
@@ -105,13 +106,15 @@ pub fn run(args: Args) -> Result<()> {
     bail!("{which}; fix every problem listed above, then run `invar plan validate {again}` again")
 }
 
-/// `ok: <path>`, or one `<path>:<line>: <problem>` line per problem.
+/// One `<path>:<line>: <problem>` line per problem, then one
+/// `<path>:<line>: warning: …` line per warning, then `ok: <path>` when there is no
+/// problem. A warning refuses nothing (plan-header.md §6.8).
 pub(super) fn print_report(report: &Report, cwd: &Path) {
     let path = target::shown(&report.spec, cwd);
+    print!("{}", report.problems.render(Path::new(&path)));
+    print!("{}", report.warnings.render(Path::new(&path)));
     if report.is_valid() {
         println!("ok: {path}");
-    } else {
-        print!("{}", report.problems.render(Path::new(&path)));
     }
 }
 
