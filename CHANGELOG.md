@@ -12,8 +12,8 @@
   `pending -->|T1 cancel| cancelled`). Cases and transitions are referred to as
   `AC2.R3` and `AC3.T1`. `plan validate` refuses, at its line, a duplicate,
   out-of-order or missing id, a row with the wrong number of cells, a table
-  without `case` first, an input column or a result column, a malformed delimiter
-  row, a transition label without an id, a mermaid block of another type or never
+  without `case` first, an input column or a result column, a header starting
+  with `→` and no space (`→response`), a malformed delimiter row, a transition label without an id, a mermaid block of another type or never
   closed, a state-diagram arrow with no label that neither starts nor ends at
   `[*]`, a line of either diagram type labelled `T<n>` that is not a transition
   line (a state that is not an id, such as `"Pending order"`; in a flowchart

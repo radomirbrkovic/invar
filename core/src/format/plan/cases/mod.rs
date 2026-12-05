@@ -278,14 +278,23 @@ enum Column<'a> {
     Result(&'a str),
 }
 
+/// Why a header names no column.
+enum NotAColumn {
+    /// Empty, or `→` with nothing after it.
+    NoName,
+    /// `→` and a name with no space between: meant as a result, and not marked as
+    /// one (D-25).
+    NoSpace,
+}
+
 /// What a header names a column: a result when it starts with `→` and a space
-/// (D-25), an input otherwise. `None` for a header with no name.
-fn column(header: &str) -> Option<Column<'_>> {
-    match header.strip_prefix("→ ") {
-        Some(name) if !name.trim().is_empty() => Some(Column::Result(name.trim())),
-        Some(_) => None,
-        None if header.is_empty() || header == "→" => None,
-        None => Some(Column::Input(header)),
+/// (D-25), an input when it does not start with `→`.
+fn column(header: &str) -> Result<Column<'_>, NotAColumn> {
+    match header.strip_prefix('→') {
+        _ if header.is_empty() || header == "→" => Err(NotAColumn::NoName),
+        Some(rest) if !rest.starts_with(' ') => Err(NotAColumn::NoSpace),
+        Some(rest) => Ok(Column::Result(rest.trim())),
+        None => Ok(Column::Input(header)),
     }
 }
 
@@ -319,8 +328,8 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
     let mut named = true;
     for (index, name) in header.iter().enumerate().skip(1) {
         match column(name) {
-            Some(column) => columns.push(column),
-            None => {
+            Ok(column) => columns.push(column),
+            Err(NotAColumn::NoName) => {
                 named = false;
                 found.at(
                     header_line,
@@ -328,6 +337,17 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
                         "column {} of this case table has no name; name every column, a result \
                          as `→ <name>` (plan-header.md §6.7)",
                         index + 1
+                    ),
+                );
+            }
+            Err(NotAColumn::NoSpace) => {
+                named = false;
+                found.at(
+                    header_line,
+                    format!(
+                        "`{name}` starts with `→` and is not a result column: a result's header \
+                         is `→`, a space and its name, as in `→ {}` (plan-header.md §6.7)",
+                        name.trim_start_matches('→')
                     ),
                 );
             }

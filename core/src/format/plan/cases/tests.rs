@@ -256,13 +256,58 @@ fn a_table_needs_an_input_and_a_result_column() {
 
 #[test]
 fn only_an_arrow_and_a_space_mark_a_result() {
-    for header in ["-> response", "→response", "=> response"] {
+    for header in ["-> response", "=> response"] {
         assert_one_problem(
             &format!("{ITEM}  | case | status | {header} |\n  |---|---|---|\n  | R1 | a | b |"),
             "| case |",
             "this case table has no result column",
         );
     }
+}
+
+#[test]
+fn an_arrow_without_a_space_is_refused_naming_the_header() {
+    for (header, hint) in [
+        ("→response", "as in `→ response`"),
+        ("→→ response", "as in `→  response`"),
+        ("→\tstock", "as in `→ \tstock`"),
+    ] {
+        assert_one_problem(
+            &format!("{ITEM}  | case | status | {header} |\n  |---|---|---|\n  | R1 | a | b |"),
+            "| case |",
+            &format!("`{header}` starts with `→` and is not a result column"),
+        );
+        assert_one_problem(
+            &format!("{ITEM}  | case | status | {header} |\n  |---|---|---|\n  | R1 | a | b |"),
+            "| case |",
+            hint,
+        );
+    }
+    // One problem: not also "no result column" on top of it.
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | →response | → stock |\n  |---|---|---|---|\n  \
+         | R1 | a | b | c |"
+    ));
+    assert_eq!(messages(&text).len(), 1, "{:#?}", messages(&text));
+}
+
+#[test]
+fn the_contracts_example_of_a_result_header_without_its_space_is_refused() {
+    let section = contract_example("9.20");
+    let text = with_criteria(
+        section
+            .strip_prefix("## Acceptance criteria\n")
+            .unwrap()
+            .trim_end(),
+    );
+    assert_eq!(
+        messages(&text),
+        [format!(
+            "line {}: `→response` starts with `→` and is not a result column: a result's \
+             header is `→`, a space and its name, as in `→ response` (plan-header.md §6.7)",
+            line_of(&text, "| case |")
+        )]
+    );
 }
 
 #[test]

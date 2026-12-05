@@ -751,9 +751,11 @@ criterion, is an error, as any other line outside a criterion is.
    GFM. A cell is read without the whitespace around it.
 3. The first row is the **header**. Its first cell is exactly `case`. No header cell
    is empty. A header that starts with `→` (U+2192) and a space is a **result
-   column**, named by what follows, which must not be empty; every other column
-   after `case` is an **input** (D-25). The table has at least one input column and
-   at least one result column, in any order after `case`.
+   column**, named by what follows, which must not be empty. A header that starts
+   with `→` not followed by a space, such as `→response`, is an error: it is meant
+   as a result and not marked as one. Every other column after `case` is an
+   **input** (D-25). The table has at least one input column and at least one
+   result column, in any order after `case`.
 4. The second row is the **delimiter row**: one cell per column, each one or more
    `-`, with an optional `:` at either end.
 5. At least one **case row** follows. Each has one cell per column. Its first cell
@@ -821,8 +823,9 @@ developer means is the developer's judgement at the gate. `plan validate` refuse
 each at its line:
 
 - a case or transition id that appears again, is out of order, or leaves a gap;
-- a table whose first column is not `case`, with an empty header cell, without an
-  input column or without a result column; a missing or malformed delimiter row; a
+- a table whose first column is not `case`, with an empty header cell, with a
+  header that starts with `→` and no space after it, without an input column or
+  without a result column; a missing or malformed delimiter row; a
   table with no case row; a row with another number of cells than the header; a
   first cell that is not a case id;
 - a mermaid block whose type is neither, one that is never closed, one with no
@@ -1113,7 +1116,10 @@ one result where a criterion often has two (a response and a stored state), and
 "every column after the last input" makes the meaning of a column depend on where
 an author put it. A header that starts with `→` and a space says it in the column
 itself, and reads as "leads to" in a rendered table. Only `→`: `->` is a common
-prefix of ordinary text, and one marker is one rule.
+prefix of ordinary text, and one marker is one rule. A header that starts with `→`
+but has no space after it is refused rather than read as an input: the arrow says
+the author meant a result, and reading it as an input would put the expected
+outcome among the conditions without anyone noticing.
 
 **D-26 — Diagrams are mermaid, and the core reads only their transition lines**
 (1.11.0, #178). GitHub and most editors render mermaid, so the diagram the developer
@@ -1165,7 +1171,7 @@ Decide in the milestone that introduces `.feature` files; until then the
 
 ## 9. Examples
 
-Examples 9.1 to 9.3 and 9.5 to 9.19 are light mode. Example 9.4 applies when
+Examples 9.1 to 9.3 and 9.5 to 9.20 are light mode. Example 9.4 applies when
 `scenarios: true`.
 
 ### 9.1 Valid — a light-mode draft, as the agent creates it
@@ -1751,6 +1757,25 @@ line is not a transition line, and `T2` would identify nothing. Write the state 
 id, `pending --> awaiting_refund: T2 cancel, paid`. The `note` line has no arrow, so
 its text is not a label, and it is ignored.
 
+### 9.20 Invalid — a result header without its space
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then the response depends on
+  its state:
+
+  | case | status  | paid | →response |
+  |------|---------|------|-----------|
+  | R1   | pending | no   | 200       |
+  | R2   | pending | yes  | 403       |
+````
+
+**Why invalid**, at the header's line (§6.7): `→response` starts with `→` and has
+no space after it, so it is neither a result column nor an input. Write it
+`→ response`.
+
 ## 10. Version history
 
 **1.11.0 — case tables and state diagrams (#178).**
@@ -1764,8 +1789,8 @@ its text is not a label, and it is ignored.
   fixed form per type, the node shapes of a flowchart included. A state-diagram
   arrow with no label is an error unless it starts or ends at `[*]`, and a
   flowchart's is ignored; a line of either type labelled with a transition id in any
-  other form is an error; every other line is ignored. New D-24 to D-28, examples
-  9.15 to 9.19.
+  other form is an error; every other line is ignored. A header that starts with
+  `→` and no space is an error. New D-24 to D-28, examples 9.15 to 9.20.
 - §6.4: tables and diagrams belong to the criterion they are indented under; the
   core reads their structure, never the prose.
 - §5.3 step 4: `plan approve` prints a criterion's cases and transitions one per
