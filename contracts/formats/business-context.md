@@ -422,6 +422,55 @@ words without covering anything. With ids, "the Plan names `INV-2`" and "`AC3` c
 facts, and the judgement left — does `AC3` really catch a broken `INV-2`? — stays the
 developer's at the gate.
 
+**D-5 — Facts are held to cases by table, never by prose** (1.1.0, #179). A row that pairs
+a country with a provider the business does not use there contradicts a fact the planner
+was given, and nothing but the developer's memory catches it at the gate. Both sides are
+tables, so the check is a lookup: names against names, values against values. Prose in
+the section stays the planner's to read, because reading it would need interpretation,
+which the core never does (D-4). A team that wants a fact checked writes it as a table.
+
+**D-6 — Trimmed and case-insensitive.** A table is written by hand, and `Stripe` in one
+file and `stripe` in another mean the same provider. Exact text would make the warning
+fire on capitalization, and a warning that fires for nothing is soon ignored. Nothing
+beyond whitespace and case is normalized, because anything more (`DE` for `Germany`,
+`18.00` for `18:00`) is a judgement.
+
+**D-7 — `*` in a facts table matches anything; in a case row it does not.** A fact that
+holds in every country is common (a default provider, a fallback cutoff), and listing every
+country for it would make the table wrong the day a country is added. In a case row, `*`
+would claim every value at once, which is what a case exists not to do: a row is one
+combination.
+
+**D-8 — Several tables are each checked on their own.** Two tables are two facts, often
+about different things (providers, time zones), and their rows do not line up. A row must
+hold against each table it shares a column with, because each is a fact the row must not
+contradict.
+
+**D-9 — Only the shared columns are compared.** A case table names what a criterion is
+about, rarely every column of a facts table. Requiring every facts column would leave most
+rows unchecked; comparing the shared ones still catches the contradiction that matters, a
+country with a provider it does not use.
+
+**D-10 — A table with no data row is no table.** A header alone says no combination holds,
+which would warn about every row that shares a column. That is a table being started, not
+a fact.
+
+**D-11 — A malformed facts table is an error.** A row with a missing cell, or a column
+whose name is empty or repeated, cannot say which value is in which column, so any warning
+it led to could be wrong either way. It is the file's problem, reported where the file's
+other problems are (§5.2), and fixed once by the team.
+
+**D-12 — A combination the table lacks is a warning.** A refusal would keep the planner
+fixing the row before the developer reads it, and that is right while the table is
+correct. But a ticket may be what introduces the fact (a new country, a new provider), and
+the table may lag behind it. Refusing would force the planner to change the row to fit an
+outdated table, or block the cycle until someone edits the file. A warning, printed again
+at the gate next to the invariants, leaves the decision with the developer, who knows
+which is out of date.
+
+**D-13 — Without a table, or without shared columns, nothing changes.** A table is the
+team's to add, when they choose, as ids are (D-3).
+
 ## 10. Open questions
 
 - **Ids for regional / parameterized facts**, for the mandatory clarifying question (§5).
