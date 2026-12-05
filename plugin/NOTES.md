@@ -2860,10 +2860,12 @@ alternative (an `exported_at` column on `invoices`). `plugin_prompts.rs` still r
 `plan validate` on it, and its extractor reads the four-backtick fence the nested mermaid
 block needs.
 
-**Why the prompt says "exactly that form".** The core reads one transition form per diagram
-type and ignores every other line (D-26), so `A[Pending] -->|T1 cancel| B` is silently not a
-transition, and its `T1` identifies nothing. The prompt says so, rather than the core guessing
-at mermaid.
+**No transition lost silently.** The first version read one flowchart form and ignored every
+other line (D-26), so `A[Pending] -->|T1 cancel| B` was silently not a transition and its
+`T1` identified nothing; the prompt only warned. Now the core reads the common node shapes by
+the id before them, and refuses, at its line, any other flowchart edge whose label starts
+with `T<n>` (`-.->`, `-- T1 … -->`, a trailing `;`, two edges on a line). The prompt says
+which form to write and that the others are refused.
 
 **Not yet tried on real tickets.** Whether the planner writes a table where one helps, and
 not for every criterion; whether it draws the refused transitions; and whether a developer

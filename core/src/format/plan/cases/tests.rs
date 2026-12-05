@@ -484,6 +484,26 @@ fn the_contracts_invalid_example_is_refused_at_each_line() {
 }
 
 #[test]
+fn the_contracts_example_of_lost_flowchart_edges_is_refused_at_each_line() {
+    let section = contract_example("9.17");
+    let text = with_criteria(
+        section
+            .strip_prefix("## Acceptance criteria\n")
+            .unwrap()
+            .trim_end(),
+    );
+    let found = messages(&text);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    for (message, at) in found.iter().zip(["P -.->", "S;"]) {
+        assert!(
+            message.starts_with(&format!("line {}: ", line_of(&text, at))),
+            "{found:#?}"
+        );
+        assert!(message.contains("is not a transition line"), "{found:#?}");
+    }
+}
+
+#[test]
 fn a_flowchart_in_any_direction_and_a_graph_are_read() {
     for kind in [
         "flowchart",
@@ -534,16 +554,61 @@ fn a_labelled_start_or_end_state_is_a_transition() {
 }
 
 #[test]
-fn a_flowchart_edge_in_another_form_is_ignored() {
-    // `A[Pending]` is a node with a shape, `-.->` another arrow: not the one form
-    // read, so they identify nothing (D-26).
+fn a_flowchart_node_may_carry_a_shape_and_is_read_by_its_id() {
     let text = with_criteria(&diagram(
-        "flowchart LR\n    A[Pending] -->|T1 cancel| B\n    A -.->|T1 cancel| B\n    \
-         A -- T1 cancel --> B\n    A -->|T1 cancel| B;\n    A --> B\n    A -->|T1 cancel| B",
+        "flowchart LR\n    A[Pending] -->|T1 cancel| B(Cancelled)\n    \
+         A{Paid?} -->|T2 refused| A([Pending])\n    S((Shipped)) -->|T3 refused| S[Shipped order]",
+    ));
+    assert_eq!(
+        parse(&text).criteria()[0].transitions,
+        [
+            transition("T1", "A", "B", "cancel"),
+            transition("T2", "A", "A", "refused"),
+            transition("T3", "S", "S", "refused"),
+        ]
+    );
+}
+
+#[test]
+fn a_flowchart_line_without_an_id_label_is_ignored() {
+    let text = with_criteria(&diagram(
+        "flowchart LR\n    A --> B\n    A -.->|cancel| B\n    A -- cancel --> B\n    \
+         A[Pending] --> B\n    A -->|T1 cancel| B",
     ));
     assert_eq!(
         parse(&text).criteria()[0].transitions,
         [transition("T1", "A", "B", "cancel")]
+    );
+}
+
+#[test]
+fn a_flowchart_edge_labelled_with_an_id_that_does_not_parse_is_refused_at_its_line() {
+    for edge in [
+        "A -.->|T1 cancel| B",
+        "A ==>|T1 cancel| B",
+        "A -- T1 cancel --> B",
+        "A == T1 cancel ==> B",
+        "A -. T1 cancel .-> B",
+        "A -->|T1 cancel| B;",
+        "A -->|T1 cancel| B -->|T2 ship| C",
+        "A[(Orders)] -->|T1 cancel| B",
+        "A[Pending -->|T1 cancel| B",
+        "A -->| T01 cancel| B C",
+    ] {
+        assert_one_problem(
+            &diagram(&format!("flowchart LR\n    {edge}")),
+            edge,
+            "this edge is labelled with a transition id, and is not a transition line",
+        );
+    }
+}
+
+#[test]
+fn a_refused_edge_may_fill_a_gap_without_a_second_problem() {
+    assert_one_problem(
+        &diagram("flowchart\n    a -->|T1 x| b\n    b -.->|T2 y| c\n    c -->|T3 z| d"),
+        "-.->",
+        "is not a transition line",
     );
 }
 

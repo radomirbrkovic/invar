@@ -347,7 +347,8 @@ than in a separate specification file. The CLI checks their structure on disk
 labelled transition) and never their meaning: whether a row says what the
 developer means is the judgement the gate is for. Of a diagram it reads only the
 type line and one fixed transition form per type, so Invar never becomes a mermaid
-parser. `plan approve` prints them one case and one transition per line; GitHub
+parser; an edge labelled with a transition id that it cannot read is refused, so
+that no transition escapes the tests silently. `plan approve` prints them one case and one transition per line; GitHub
 renders them in the PR as written.
 
 `Implementation context` is a **distillate, not a copy**. A Plan that pastes

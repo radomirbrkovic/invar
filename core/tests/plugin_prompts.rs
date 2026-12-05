@@ -437,6 +437,9 @@ fn the_planner_knows_when_to_write_a_table_and_when_a_diagram() {
     assert!(flat.contains("each result header starting with `→` and a space"));
     assert!(flat.contains("`pending --> cancelled: T1 cancel, unpaid`"));
     assert!(flat.contains("`pending -->|T1 cancel| cancelled`"));
+    // A flowchart edge in another form is refused, not lost (#178).
+    assert!(flat.contains("`P[Pending] -->|T1 cancel| C(Cancelled)`"));
+    assert!(flat.contains("is refused by `plan validate`: write it in the one form"));
 }
 
 #[test]

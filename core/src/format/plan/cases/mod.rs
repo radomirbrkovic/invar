@@ -481,27 +481,91 @@ fn diagram_type(line: &str) -> Option<Form> {
 }
 
 /// A state or a node: letters, digits and `_`; in a state diagram, also `[*]`.
-fn is_state(token: &str, form: Form) -> bool {
-    (form == Form::State && token == "[*]")
-        || (!token.is_empty() && token.chars().all(|c| c.is_alphanumeric() || c == '_'))
+/// In a flowchart, a node may carry a shape after its id: `A[text]`, `A(text)`,
+/// `A{text}`, `A([text])` or `A((text))`. Longer openings first, so that `((` is
+/// not read as `(`.
+const SHAPES: [(&str, &str); 5] = [
+    ("((", "))"),
+    ("([", "])"),
+    ("[", "]"),
+    ("(", ")"),
+    ("{", "}"),
+];
+
+fn is_shape(shape: &str) -> bool {
+    SHAPES.iter().any(|(open, close)| {
+        shape
+            .strip_prefix(open)
+            .and_then(|rest| rest.strip_suffix(close))
+            .is_some_and(|text| {
+                !text.trim().is_empty() && !text.contains(['[', ']', '(', ')', '{', '}'])
+            })
+    })
 }
 
-/// `(from, to, label)` when `line` is a transition line of `form`, labelled; `None`
-/// for any other line, an arrow without a label included (§6.7).
-fn transition_line(line: &str, form: Form) -> Option<(&str, &str, &str)> {
-    let (from, rest) = line.split_once("-->")?;
-    let from = from.trim();
-    let (to, label) = match form {
-        Form::State => {
-            let (to, label) = rest.split_once(':')?;
-            (to.trim(), label.trim())
-        }
-        Form::Flow => {
-            let (label, to) = rest.trim_start().strip_prefix('|')?.split_once('|')?;
-            (to.trim(), label.trim())
-        }
+/// The id of a state or a node: letters, digits and `_`. In a state diagram, also
+/// `[*]`; in a flowchart, the id before a node's shape. `None` for anything else.
+fn state(token: &str, form: Form) -> Option<&str> {
+    if form == Form::State && token == "[*]" {
+        return Some(token);
+    }
+    let end = token
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(token.len());
+    let (id, shape) = token.split_at(end);
+    let shaped = shape.is_empty() || (form == Form::Flow && is_shape(shape));
+    (!id.is_empty() && shaped).then_some(id)
+}
+
+/// What a line of a diagram is (§6.7).
+enum Line<'a> {
+    /// A transition line of the diagram's form, with its label.
+    Transition {
+        from: &'a str,
+        to: &'a str,
+        label: &'a str,
+    },
+    /// Anything else, an arrow without a label included.
+    Other,
+}
+
+fn diagram_line(line: &str, form: Form) -> Line<'_> {
+    let Some((from, rest)) = line.split_once("-->") else {
+        return Line::Other;
     };
-    (is_state(from, form) && is_state(to, form)).then_some((from, to, label))
+    let read = match form {
+        Form::State => rest.split_once(':'),
+        Form::Flow => rest
+            .trim_start()
+            .strip_prefix('|')
+            .and_then(|rest| rest.split_once('|'))
+            .map(|(label, to)| (to, label)),
+    };
+    let Some((to, label)) = read else {
+        return Line::Other;
+    };
+    match (state(from.trim(), form), state(to.trim(), form)) {
+        (Some(from), Some(to)) => Line::Transition {
+            from,
+            to,
+            label: label.trim(),
+        },
+        _ => Line::Other,
+    }
+}
+
+/// Whether a flowchart line carries an edge label that starts with `T` and a digit,
+/// between `|`s or after `--`, `==` or `-.`: meant as a transition, whatever its form.
+fn labelled_with_an_id(line: &str) -> bool {
+    let starts_with_id = |text: &str| {
+        text.trim_start()
+            .strip_prefix('T')
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    };
+    line.split('|').skip(1).step_by(2).any(starts_with_id)
+        || ["--", "==", "-."]
+            .iter()
+            .any(|link| line.split(link).skip(1).any(starts_with_id))
 }
 
 /// What a transition's label says of its id.
@@ -573,8 +637,25 @@ fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found:
 
     let mut transitions = 0;
     for (line, text) in lines {
-        let Some((from, to, written)) = transition_line(text, form) else {
-            continue;
+        let (from, to, written) = match diagram_line(text, form) {
+            Line::Transition { from, to, label } => (from, to, label),
+            // No transition is lost silently: a label meant as one, on an edge the
+            // core does not read, would identify nothing (D-26).
+            Line::Other if form == Form::Flow && labelled_with_an_id(text) => {
+                transitions += 1;
+                ids.without_valid_id += 1;
+                found.at(
+                    *line,
+                    format!(
+                        "this edge is labelled with a transition id, and is not a transition \
+                         line: write it as `<node> -->|T<n> …| <node>`, one edge per line with \
+                         nothing after the target node, as in {} (plan-header.md §6.7)",
+                        form.example()
+                    ),
+                );
+                continue;
+            }
+            Line::Other => continue,
         };
         transitions += 1;
         match label(written) {
