@@ -317,12 +317,13 @@ In order:
    ```
 
    **After the invariants, the case rows the facts tables lack** (§6.8, *new in
-   1.12.0*): one warning per row and facts table, as `plan validate` prints it, then
-   one line saying what approving means. Nothing when there is none.
+   1.12.0*): one warning per row and facts table, as `plan validate` prints it
+   without the advice meant for the planner, then one line saying what approving
+   means, counting each row once. Nothing when there is none.
 
    ```
    Case rows against the facts tables in BUSINESS_CONTEXT.md:
-     spec.md:31: warning: `AC2.R3` has `country: RS`, `provider: Stripe`, a combination the facts table at BUSINESS_CONTEXT.md:24 does not have
+     .invar/plans/SHOP-214-cancel-order/spec.md:31: warning: `AC2.R3` has `country: RS`, `provider: Stripe`, a combination the facts table at BUSINESS_CONTEXT.md:24 does not have
 
    1 case row is a combination the facts tables do not have: approving keeps it as written.
    ```

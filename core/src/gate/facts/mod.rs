@@ -10,6 +10,8 @@
 //! the ticket itself brings a new country or provider. It reaches the planner from
 //! `plan validate` and the developer at the gate, and the developer decides.
 
+use std::fmt::Write as _;
+
 use crate::context::facts::{Facts, Table, compared};
 use crate::context::invariants::FILE;
 use crate::diagnostics::Diagnostics;
@@ -123,4 +125,38 @@ pub fn warnings(mismatches: &[Mismatch]) -> Diagnostics {
         );
     }
     found
+}
+
+/// What `plan approve` prints after the invariants: each mismatch as `plan validate`
+/// prints it, at its line of the Plan `shown`, without the advice meant for the
+/// planner, then what approving means. Empty when there is none (plan-header.md §5.3
+/// step 4).
+pub fn gate_text(mismatches: &[Mismatch], shown: &str) -> String {
+    let mut out = String::new();
+    if mismatches.is_empty() {
+        return out;
+    }
+    let _ = writeln!(out, "Case rows against the facts tables in {FILE}:");
+    for mismatch in mismatches {
+        let _ = writeln!(
+            out,
+            "  {shown}:{}: warning: {}",
+            mismatch.line,
+            mismatch.text()
+        );
+    }
+    // A row lacking in two tables is one row.
+    let mut rows: Vec<&str> = mismatches.iter().map(|m| m.case.as_str()).collect();
+    rows.dedup();
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "{}: approving keeps {} as written.",
+        match rows.len() {
+            1 => "1 case row is a combination the facts tables do not have".to_owned(),
+            count => format!("{count} case rows are combinations the facts tables do not have"),
+        },
+        if rows.len() == 1 { "it" } else { "them" }
+    );
+    out
 }

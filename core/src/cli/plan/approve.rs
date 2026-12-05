@@ -241,6 +241,17 @@ fn approve(args: Args) -> Result<()> {
         print!("{invariants}");
         println!();
     }
+    // Next to the invariants, the case rows the facts tables lack (#179). A warning:
+    // the table may be what is out of date, and the developer decides.
+    let mismatches = gate::facts::check(
+        &crate::context::facts::load(&root)?,
+        &pending.plan().criteria(),
+    );
+    let facts = gate::facts::gate_text(&mismatches, &shown);
+    if !facts.is_empty() {
+        print!("{facts}");
+        println!();
+    }
     // Advisory (plan-audit.md §8, D-4): what an agent's audit found, computed again from
     // its files, and what changed since it began. It refuses nothing.
     println!("{}", plan_audit::gate_lines(&root, pending.plan(), mode));
