@@ -84,7 +84,7 @@ fn a_named_invariant_no_criterion_cites_is_refused_at_its_line() {
     assert!(
         found[0]
             .1
-            .contains("`INV-2` is named here and no criterion cites it")
+            .contains("`INV-2` is named here and no criterion or case row cites it")
     );
 }
 

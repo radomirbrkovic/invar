@@ -90,11 +90,11 @@ pub fn check(invariants: &Invariants, refs: &InvariantRefs) -> Diagnostics {
             found.at(
                 line,
                 format!(
-                    "`{}` is named here and no criterion cites it; give it a criterion that \
-                     fails if the invariant is broken, and cite it after the criterion's id: \
-                     `- AC<n> ({}): Given …` (plan-header.md §6.4)",
-                    invariants::id(number),
-                    invariants::id(number)
+                    "`{id}` is named here and no criterion or case row cites it; give it a \
+                     criterion that fails if the invariant is broken, and cite it after the \
+                     criterion's id, `- AC<n> ({id}): Given …`, or in the `inv` column of the \
+                     case row that protects it (plan-header.md §6.4, §6.7)",
+                    id = invariants::id(number)
                 ),
             );
         }
@@ -144,7 +144,7 @@ pub struct Covered<'a> {
     pub invariant: &'a Invariant,
     /// Named in `## Implementation context`.
     pub named: bool,
-    /// The criteria that cite it, in order.
+    /// The criteria and case rows that cite it, in file order.
     pub by: Vec<&'a str>,
 }
 

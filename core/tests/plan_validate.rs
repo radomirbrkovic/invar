@@ -596,7 +596,7 @@ fn a_named_invariant_that_no_criterion_cites_is_refused() {
     );
     let out = out_of(&project.validate(&["SHOP-214"]).failure());
     assert!(
-        out.contains("spec.md:30: `INV-2` is named here and no criterion cites it"),
+        out.contains("spec.md:30: `INV-2` is named here and no criterion or case row cites it"),
         "{out}"
     );
 }
@@ -789,4 +789,70 @@ fn an_approved_plan_is_not_held_to_a_malformed_facts_table() {
         plan_with(AC1_ONLY, "- AI_CONTEXT: thin\n").replace("Status: draft", "Status: approved");
     project.plan(NAME, &approved);
     project.validate(&["SHOP-214"]).success();
+}
+
+// --- invariants cited by case rows (plan-header.md §6.6, §6.7, #179) ---------------
+
+/// A criterion with a case table whose `R2` cites `inv`: `R1` and `R2` are on lines
+/// 30 and 31 of `plan_with`.
+fn row_citing(inv: &str) -> String {
+    format!(
+        "- AC1: Given an order, when someone cancels it, then:\n\n  \
+         | case | actor | inv | → response |\n  |---|---|---|---|\n  \
+         | R1 | owner | | 200 |\n  | R2 | other team | {inv} | 404 |\n"
+    )
+}
+
+#[test]
+fn an_invariant_cited_only_by_a_case_row_is_covered() {
+    let project = Project::new("");
+    project.business("- INV-1: paid orders stay.\n- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-2"), NAMED));
+    project
+        .validate(&["SHOP-214"])
+        .success()
+        .stdout(contains("ok: "));
+}
+
+#[test]
+fn a_row_citing_an_invariant_the_context_does_not_name_is_refused_at_the_row() {
+    let project = Project::new("");
+    project.business("- INV-1: paid orders stay.\n- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-1, INV-2"), NAMED));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    assert!(
+        out.contains(
+            "spec.md:31: `AC1.R2` cites `INV-1`, which `## Implementation context` does not name"
+        ),
+        "{out}"
+    );
+    assert_eq!(out.lines().count(), 1, "{out}");
+}
+
+#[test]
+fn a_row_citing_an_id_the_file_does_not_define_is_refused_at_the_row() {
+    let project = Project::new("");
+    project.business("- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-2, INV-7"), NAMED));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    assert!(
+        out.contains("spec.md:31: `INV-7` is not an invariant of BUSINESS_CONTEXT.md"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_malformed_inv_cell_is_refused_at_the_row_and_cites_nothing() {
+    let project = Project::new("");
+    project.business("- INV-2: team scope.\n");
+    project.plan(NAME, &plan_with(&row_citing("INV-02"), NAMED));
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    assert!(
+        out.contains("spec.md:31: `INV-02` in the `inv` column is not a list of invariant ids"),
+        "{out}"
+    );
+    assert!(
+        out.contains("`INV-2` is named here and no criterion or case row cites it"),
+        "{out}"
+    );
 }

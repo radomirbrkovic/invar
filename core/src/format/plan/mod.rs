@@ -300,8 +300,12 @@ impl Plan {
     /// checks them with (§6.4). Empty when they have no ids, which only an approval
     /// from before ids existed can be (D-16).
     pub fn criteria(&self) -> Vec<Criterion> {
-        self.acceptance_criteria()
-            .map_or_else(Vec::new, criteria::parse_criteria)
+        self.sections
+            .iter()
+            .find(|section| section.heading == sections::ACCEPTANCE_CRITERIA)
+            .map_or_else(Vec::new, |section| {
+                criteria::parse_criteria(&self.rest[section.content.clone()], section.line + 1)
+            })
     }
 
     /// Where the Plan names and cites invariants by id (§6.3, §6.4), with the line

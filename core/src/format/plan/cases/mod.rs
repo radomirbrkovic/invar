@@ -14,7 +14,7 @@
 
 use crate::diagnostics::Diagnostics;
 
-use super::criteria::{Numbered, check_sequence};
+use super::criteria::{Numbered, check_sequence, citation};
 use super::sections::fence_marker;
 
 #[cfg(test)]
@@ -28,6 +28,11 @@ pub struct Case {
     pub inputs: Vec<Cell>,
     /// The columns whose header starts with `→ `, named without it (D-25).
     pub results: Vec<Cell>,
+    /// The invariants its `inv` cell cites, by number, in the order written (D-29).
+    /// Empty when the table has no `inv` column, or the cell is empty.
+    pub invariants: Vec<u64>,
+    /// 1-based line of the row in the file.
+    pub line: usize,
 }
 
 /// A cell of a case row, with the name of its column.
@@ -276,7 +281,13 @@ impl Ids {
 enum Column<'a> {
     Input(&'a str),
     Result(&'a str),
+    /// `inv`: the invariants the row is the case protecting (D-29). Neither an
+    /// input nor a result.
+    Invariants,
 }
+
+/// The header of the invariant column, exactly.
+const INV: &str = "inv";
 
 /// Why a header names no column.
 enum NotAColumn {
@@ -287,11 +298,13 @@ enum NotAColumn {
     NoSpace,
 }
 
-/// What a header names a column: a result when it starts with `→` and a space
-/// (D-25), an input when it does not start with `→`.
+/// What a header names a column: the invariant column when it is exactly `inv`
+/// (D-29), a result when it starts with `→` and a space (D-25), an input when it
+/// does not start with `→`.
 fn column(header: &str) -> Result<Column<'_>, NotAColumn> {
     match header.strip_prefix('→') {
         _ if header.is_empty() || header == "→" => Err(NotAColumn::NoName),
+        _ if header == INV => Ok(Column::Invariants),
         Some(rest) if !rest.starts_with(' ') => Err(NotAColumn::NoSpace),
         Some(rest) => Ok(Column::Result(rest.trim())),
         None => Ok(Column::Input(header)),
@@ -353,10 +366,19 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
             }
         }
     }
-    let inputs = columns
-        .iter()
-        .filter(|column| matches!(column, Column::Input(_)))
-        .count();
+    let count = |wanted: fn(&Column) -> bool| columns.iter().filter(|c| wanted(c)).count();
+    let inputs = count(|column| matches!(column, Column::Input(_)));
+    let results = count(|column| matches!(column, Column::Result(_)));
+    let invariant_columns = count(|column| matches!(column, Column::Invariants));
+    if invariant_columns > 1 {
+        found.at(
+            header_line,
+            format!(
+                "this case table has {invariant_columns} `inv` columns; cite every invariant \
+                 a row protects in one `inv` cell, as in `INV-1, INV-3` (plan-header.md §6.7)"
+            ),
+        );
+    }
     if named && inputs == 0 {
         found.at(
             header_line,
@@ -366,7 +388,7 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
             ),
         );
     }
-    if named && inputs == columns.len() {
+    if named && results == 0 {
         found.at(
             header_line,
             format!(
@@ -375,7 +397,7 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
             ),
         );
     }
-    let well_formed = named && inputs > 0 && inputs < columns.len();
+    let well_formed = named && inputs > 0 && results > 0 && invariant_columns <= 1;
 
     let mut body = &rows[1..];
     match body.first() {
@@ -442,25 +464,56 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
             );
             continue;
         }
-        if let (Some(_), true) = (number, well_formed) {
-            let mut case = Case {
-                id: id.to_owned(),
-                inputs: Vec::new(),
-                results: Vec::new(),
+        let mut case = Case {
+            id: id.to_owned(),
+            inputs: Vec::new(),
+            results: Vec::new(),
+            invariants: Vec::new(),
+            line: *line,
+        };
+        let mut cited = true;
+        for (column, value) in columns.iter().zip(&cells[1..]) {
+            let (list, name) = match column {
+                Column::Input(name) => (&mut case.inputs, name),
+                Column::Result(name) => (&mut case.results, name),
+                Column::Invariants => {
+                    match invariant_cell(value) {
+                        Some(numbers) => case.invariants = numbers,
+                        None => {
+                            cited = false;
+                            found.at(
+                                *line,
+                                format!(
+                                    "`{value}` in the `inv` column is not a list of invariant \
+                                     ids; write the ids the row protects as `INV-<n>`, a \
+                                     positive integer with no leading zero, separated by `, `, \
+                                     as in `INV-1, INV-3`, or leave the cell empty \
+                                     (plan-header.md §6.7)"
+                                ),
+                            );
+                        }
+                    }
+                    continue;
+                }
             };
-            for (column, value) in columns.iter().zip(&cells[1..]) {
-                let (list, name) = match column {
-                    Column::Input(name) => (&mut case.inputs, name),
-                    Column::Result(name) => (&mut case.results, name),
-                };
-                list.push(Cell {
-                    column: (*name).to_owned(),
-                    value: value.clone(),
-                });
-            }
+            list.push(Cell {
+                column: (*name).to_owned(),
+                value: value.clone(),
+            });
+        }
+        if let (Some(_), true, true) = (number, well_formed, cited) {
             read.push(case);
         }
     }
+}
+
+/// The invariants an `inv` cell cites: none when it is empty, or ids in the form a
+/// criterion cites them (§6.4). `None` for anything else.
+fn invariant_cell(cell: &str) -> Option<Vec<u64>> {
+    if cell.is_empty() {
+        return Some(Vec::new());
+    }
+    citation(cell)
 }
 
 /// A row's cells, each without the whitespace around it: what lies between its
