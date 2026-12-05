@@ -80,13 +80,16 @@ pub fn check(facts: &Facts, criteria: &[Criterion]) -> Vec<Mismatch> {
     found
 }
 
-/// The row's cells in the columns it shares with `table`, when no data row matches
-/// them; `None` when one does, or when they share no column (D-9).
+/// The row's non-empty cells in the columns it shares with `table`, when no data row
+/// matches them; `None` when one does, or when no such cell is shared (D-9).
 fn lacking(table: &Table, cells: &[&Cell]) -> Option<Vec<Cell>> {
     // Each shared cell with the index of its facts column. A case table has no two
     // columns of one name (plan-header.md §6.7), so each facts column meets one cell.
+    // An empty cell says the value does not matter to the case: it is left out, like
+    // the case id and `inv`, and a row with only empty shared cells is not compared.
     let shared: Vec<(&Cell, usize, String)> = cells
         .iter()
+        .filter(|cell| !cell.value.is_empty())
         .filter_map(|cell| {
             let name = compared(&cell.column);
             let index = table.columns.iter().position(|column| *column == name)?;

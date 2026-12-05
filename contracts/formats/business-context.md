@@ -220,18 +220,19 @@ So `Stripe`, ` stripe ` and `STRIPE` are one value, and `Country` and `country` 
 Nothing else is normalized: `18:00` is not `18.00`, and `Germany` is not `DE`.
 
 **`*` matches anything** (D-7). A data cell that is exactly `*` matches every value in its
-column, the empty one included. In a case row `*` is an ordinary value, matched only by
+column. An empty cell of a case row is never compared (§6.3). In a case row `*` is an ordinary value, matched only by
 `*` or a facts cell that is `*`. `\*` and `**` are ordinary values too.
 
 ### 6.3 A case row against a facts table
 
 A case row of a Plan (`plan-header.md` §6.7) has values in named columns: its inputs, and
 its results named without `→ `. `→ provider` in a case table is the column `provider`. The
-case id and the `inv` column (`plan-header.md` §6.7) are not compared.
+case id and the `inv` column (`plan-header.md` §6.7) are not compared, and neither is an
+**empty cell**: it says the value does not matter to the case (D-9).
 
-**The shared columns** of a case table and a facts table are the columns whose names
-compare equal (§6.2). For each case row and each facts table that share at least one
-column:
+**The shared columns** of a case row and a facts table are the columns whose names
+compare equal (§6.2) and where the row's cell is not empty. For each case row and each
+facts table that share at least one column:
 
 - the row **holds** when some data row of the facts table matches it in every shared
   column: the facts cell is `*`, or compares equal to the case's value;
@@ -240,7 +241,8 @@ column:
 Only the shared columns are compared (D-9). A facts table with `country`, `provider` and
 `cutoff`, against a case table with `country` and `→ provider`, compares `country` and
 `provider` and ignores `cutoff`. A case table that shares only `country` holds when its
-country appears in the table at all, or the table has a `*` row.
+country appears in the table at all, or the table has a `*` row. A row whose shared cells
+are all empty is not compared with the table at all.
 
 A case table has no two columns of one name (`plan-header.md` §6.7), so each shared
 column holds one value of the row.
@@ -254,6 +256,8 @@ that shares no column with a facts table is not compared with it.
 | `country: FR`, `→ provider: Manual` | yes: the `*` row |
 | `country: RS`, `→ provider: Stripe` | **no**: `RS` is `Paypal`, and `*` is `Manual` |
 | `country: DE`, `cutoff: 17:00` | **no**: `DE` is `18:00`; `AT` is `17:00` |
+| `country: RS`, `→ provider:` (empty) | yes: compared on `country` alone |
+| `country:` (empty), `→ provider:` (empty) | not compared: every shared cell is empty |
 | `status: paid`, `→ response: 200` | not compared: no shared column |
 
 **A combination the table does not have is a warning, never a refusal** (D-12). `plan
@@ -449,7 +453,10 @@ contradict.
 **D-9 — Only the shared columns are compared.** A case table names what a criterion is
 about, rarely every column of a facts table. Requiring every facts column would leave most
 rows unchecked; comparing the shared ones still catches the contradiction that matters, a
-country with a provider it does not use.
+country with a provider it does not use. An empty cell in a case row is left out the same
+way: it says the value does not matter to that case (a refusal that happens whatever the
+provider), so comparing it as the empty value would warn about a row that claims nothing.
+A row with only empty shared cells claims nothing about the table, and is not compared.
 
 **D-10 — A table with no data row is no table.** A header alone says no combination holds,
 which would warn about every row that shares a column. That is a table being started, not

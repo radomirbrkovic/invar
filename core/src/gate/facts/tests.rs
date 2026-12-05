@@ -110,8 +110,24 @@ fn a_wildcard_in_the_facts_table_matches_any_value() {
 }
 
 #[test]
-fn a_wildcard_matches_an_empty_value() {
-    let found = mismatches(PROVIDERS, &format!("{HEADER}| R1 | | Manual | 200 |\n"));
+fn an_empty_cell_is_not_compared() {
+    // Paypal is `RS`'s provider, and no row has an empty country: the empty cell is
+    // left out, so only `provider` is compared.
+    let without_star = "| country | provider |\n|---|---|\n| DE | Stripe |\n| RS | Paypal |\n";
+    let found = mismatches(without_star, &format!("{HEADER}| R1 | | Paypal | 200 |\n"));
+    assert!(found.is_empty(), "{found:?}");
+    // `RS` with any provider: compared on `country` alone.
+    let found = mismatches(without_star, &format!("{HEADER}| R1 | RS | | 409 |\n"));
+    assert!(found.is_empty(), "{found:?}");
+    // The other shared cell is still compared.
+    let found = mismatches(without_star, &format!("{HEADER}| R1 | FR | | 409 |\n"));
+    assert_eq!(cases(&found), ["AC1.R1"]);
+    assert_eq!(found[0].values.len(), 1, "{found:?}");
+}
+
+#[test]
+fn a_row_whose_shared_cells_are_all_empty_is_not_compared() {
+    let found = mismatches(PROVIDERS, &format!("{HEADER}| R1 | | | 200 |\n"));
     assert!(found.is_empty(), "{found:?}");
 }
 

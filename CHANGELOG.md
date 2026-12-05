@@ -44,7 +44,9 @@
   combinations that hold, with `*` for any value. Each case row of a draft or a
   new approval is compared with every facts table it shares a column with, by
   name, inputs and results alike (`→ provider` meets `provider`), ignoring case
-  and surrounding spaces. A row whose values form no combination of the table
+  and surrounding spaces. An empty cell in a case row means the value does not
+  matter and is not compared, and a row whose shared cells are all empty is not
+  compared at all. A row whose values form no combination of the table
   is a warning in `plan validate`, which still passes, and at the gate after
   the invariants, naming the case and the table's line. An approved Plan is
   never warned about. `invar init` shows the form of a table in a comment.
