@@ -1,6 +1,6 @@
 //! The Plan: `.invar/plans/<TICKET>-<slug>/spec.md` (§4a).
 //!
-//! Implements `contracts/formats/plan-header.md` v1.10.0; section numbers and
+//! Implements `contracts/formats/plan-header.md` v1.11.0; section numbers and
 //! decision ids below (`§4.1`, `D-2`) point into it.
 //!
 //! **Reading** splits the file into four parts — opening delimiter, header,
@@ -34,6 +34,7 @@
     )
 )]
 
+mod cases;
 mod criteria;
 mod header;
 mod sections;

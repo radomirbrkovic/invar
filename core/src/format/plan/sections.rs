@@ -436,7 +436,7 @@ fn strip_up_to_three_spaces(text: &str) -> &str {
 /// three or more backticks or tildes. `bare` says nothing but whitespace
 /// follows them, which is what a closing fence needs; an opening fence may
 /// carry an info string (```` ```php ````).
-fn fence_marker(text: &str) -> Option<(char, usize, bool)> {
+pub(super) fn fence_marker(text: &str) -> Option<(char, usize, bool)> {
     let marker = text.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let count = text.chars().take_while(|c| *c == marker).count();
     // The markers are ASCII, one byte each, so `count` is also a byte offset.

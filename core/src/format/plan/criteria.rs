@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use crate::diagnostics::Diagnostics;
 use crate::format::values::without_comments;
 
+use super::cases::{self, Blocks, Case};
 use super::sections::{is_placeholder, strip_checkbox, strip_list_marker};
 
 /// One acceptance criterion: its id and its text, with a wrapped criterion as one
@@ -29,6 +30,8 @@ pub struct Criterion {
     /// The invariants it cites after its id, `AC3 (INV-2, INV-4):`, by number, in
     /// the order written (§6.4). Empty when it cites none.
     pub invariants: Vec<u64>,
+    /// The rows of its case tables, in order (§6.7). Empty when it has none.
+    pub cases: Vec<Case>,
 }
 
 /// A list item's text, read for an id.
@@ -195,11 +198,21 @@ fn read_line(visible: &str) -> (bool, &str) {
 /// An indented line belongs to the criterion above it, as for [`check_ids`], and is
 /// joined to it with one space. It is kept as written, list marker and all, and so
 /// is one that holds no words: what was approved is not this function's to shorten.
+/// A case table under it is not text: its rows are read into the criterion's cases,
+/// as far as they follow the rules (§6.7, D-28).
 pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
     let mut criteria: Vec<Criterion> = Vec::new();
+    let mut blocks = Blocks::new();
     let mut in_comment = false;
-    for (raw, _) in super::split_lines(content) {
+    for (index, (raw, _)) in super::split_lines(content).into_iter().enumerate() {
         let visible = without_comments(raw, &mut in_comment);
+        let owner = criteria
+            .len()
+            .checked_sub(1)
+            .filter(|_| is_indented(&visible));
+        if blocks.take(&visible, index + 1, owner) {
+            continue;
+        }
         let (is_item, text) = read_line(&visible);
         match parse_id(text) {
             Id::Valid {
@@ -210,6 +223,7 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
                 id: format!("AC{number}"),
                 text: rest.to_owned(),
                 invariants,
+                cases: Vec::new(),
             }),
             _ => {
                 let wrapped = visible.trim();
@@ -223,7 +237,20 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
             }
         }
     }
+    let blocks = blocks.finish();
+    for (index, criterion) in criteria.iter_mut().enumerate() {
+        let number = criterion.id[2..].parse().ok();
+        criterion.cases = cases::read(&owned_by(&blocks, index), number, &mut Diagnostics::new());
+    }
     criteria
+}
+
+/// The tables of the item at `index`, in file order.
+fn owned_by(blocks: &[cases::Block], index: usize) -> Vec<&cases::Block> {
+    blocks
+        .iter()
+        .filter(|block| block.owner == Some(index))
+        .collect()
 }
 
 /// Check the ids in `## Acceptance criteria`, whose `content` starts at line
@@ -232,7 +259,9 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
 ///
 /// `unnumbered_allowed` is D-16: criteria with no id at all are valid as they
 /// were approved under 1.5.0. One id anywhere means the Plan is numbered, and
-/// every rule applies.
+/// every rule applies. It is also D-28: the case tables of an approved Plan were
+/// prose before 1.11.0, so their rules apply only to a draft and a new approval;
+/// a table outside any criterion is refused either way, as any line outside one is.
 pub(super) fn check_ids(
     content: &str,
     first_line: usize,
@@ -244,12 +273,20 @@ pub(super) fn check_ids(
     // Items that should have held an id. Each may be what fills a gap, so a gap
     // they explain is not reported on top of them.
     let mut without_valid_id: u64 = 0;
-    let mut seen_item = false;
+    // Every item, valid id or not, with its number when it has one: what a table
+    // indented under it belongs to.
+    let mut items: Vec<Option<u64>> = Vec::new();
+    let mut blocks = Blocks::new();
     let mut in_comment = false;
 
     for (index, (raw, _)) in super::split_lines(content).into_iter().enumerate() {
         let line = first_line + index;
         let visible = without_comments(raw, &mut in_comment);
+        let owner = items.len().checked_sub(1).filter(|_| is_indented(&visible));
+        if blocks.take(&visible, line, owner) {
+            continue;
+        }
+        let seen_item = !items.is_empty();
         let (is_item, text) = read_line(&visible);
         if !text.chars().any(char::is_alphanumeric) || is_placeholder(text) {
             continue;
@@ -262,7 +299,7 @@ pub(super) fn check_ids(
         match parse_id(text) {
             Id::Valid { number, rest, .. } if is_item => {
                 ids.push((number, line));
-                seen_item = true;
+                items.push(Some(number));
                 if !rest.chars().any(char::is_alphanumeric) || is_placeholder(rest) {
                     problems.at(
                         line,
@@ -281,7 +318,7 @@ pub(super) fn check_ids(
             Id::BadCitation { id, citation } if is_item => {
                 // The id is sound: it counts, so no gap is reported on top of this.
                 ids.push((id, line));
-                seen_item = true;
+                items.push(Some(id));
                 problems.at(
                     line,
                     format!(
@@ -294,7 +331,7 @@ pub(super) fn check_ids(
             }
             Id::Malformed { token } if is_item => {
                 without_valid_id += 1;
-                seen_item = true;
+                items.push(None);
                 problems.at(
                     line,
                     format!(
@@ -306,7 +343,7 @@ pub(super) fn check_ids(
             }
             Id::Emphasised { token } if is_item => {
                 without_valid_id += 1;
-                seen_item = true;
+                items.push(None);
                 problems.at(
                     line,
                     format!(
@@ -322,7 +359,7 @@ pub(super) fn check_ids(
             }
             Id::None if is_item => {
                 without_valid_id += 1;
-                seen_item = true;
+                items.push(None);
                 problems.at(
                     line,
                     "this criterion has no id; start the list item with its id, in order from \
@@ -333,10 +370,24 @@ pub(super) fn check_ids(
         }
     }
 
+    let blocks = blocks.finish();
+    let mut in_tables = Diagnostics::new();
+    for block in &blocks {
+        if block.owner.is_none() {
+            problems.at(block.line, cases::orphan(block));
+        }
+    }
+    for (index, number) in items.iter().enumerate() {
+        cases::read(&owned_by(&blocks, index), *number, &mut in_tables);
+    }
+
     if unnumbered_allowed && ids.is_empty() {
         return;
     }
-    check_sequence(&ids, without_valid_id, &mut problems);
+    check_sequence(&ids, without_valid_id, &Numbered::CRITERIA, &mut problems);
+    if !unnumbered_allowed {
+        problems.extend(in_tables);
+    }
     found.extend(problems);
 }
 
@@ -352,18 +403,54 @@ fn is_indented(line: &str) -> bool {
     line.starts_with('\t') || line.starts_with("  ")
 }
 
-/// Unique, in order, contiguous from `AC1` (§6.4).
-fn check_sequence(ids: &[(u64, usize)], without_valid_id: u64, problems: &mut Diagnostics) {
+/// What a run of ids numbers, for the messages of [`check_sequence`]: criteria
+/// (§6.4), or the cases or transitions of one criterion (§6.7).
+pub(super) struct Numbered<'a> {
+    /// What comes before the id in a reference: `AC2.` for the cases of `AC2`,
+    /// nothing for criteria.
+    pub(super) scope: &'a str,
+    /// `AC`, `R` or `T`.
+    pub(super) letter: &'a str,
+    /// `criterion`, `case` or `transition`.
+    pub(super) thing: &'a str,
+    /// The contract section that states the rule.
+    pub(super) section: &'a str,
+}
+
+impl Numbered<'_> {
+    const CRITERIA: Numbered<'static> = Numbered {
+        scope: "",
+        letter: "AC",
+        thing: "criterion",
+        section: "§6.4",
+    };
+
+    fn name(&self, number: u64) -> String {
+        format!("{}{}{number}", self.scope, self.letter)
+    }
+}
+
+/// Unique, in order, contiguous from 1 (§6.4, §6.7). `without_valid_id` counts
+/// what should have held an id and does not: each may be what fills a gap, so a
+/// gap they explain is not reported on top of them.
+pub(super) fn check_sequence(
+    ids: &[(u64, usize)],
+    without_valid_id: u64,
+    numbered: &Numbered,
+    problems: &mut Diagnostics,
+) {
+    let Numbered { thing, section, .. } = numbered;
     let mut first_seen: BTreeMap<u64, usize> = BTreeMap::new();
     let mut highest: Option<(u64, usize)> = None;
 
     for &(number, line) in ids {
+        let name = numbered.name(number);
         if let Some(first) = first_seen.get(&number) {
             problems.at(
                 line,
                 format!(
-                    "`AC{number}` appears again (first on line {first}); each criterion has \
-                     its own id — renumber them (plan-header.md §6.4)"
+                    "`{name}` appears again (first on line {first}); each {thing} has its own \
+                     id — renumber them (plan-header.md {section})"
                 ),
             );
             continue;
@@ -373,8 +460,9 @@ fn check_sequence(ids: &[(u64, usize)], without_valid_id: u64, problems: &mut Di
             Some((above, above_line)) if number < above => problems.at(
                 line,
                 format!(
-                    "`AC{number}` is out of order: it comes after `AC{above}` (line \
-                     {above_line}); ids appear in order — renumber them (plan-header.md §6.4)"
+                    "`{name}` is out of order: it comes after `{}` (line {above_line}); ids \
+                     appear in order — renumber them (plan-header.md {section})",
+                    numbered.name(above)
                 ),
             ),
             _ => highest = Some((number, line)),
@@ -392,20 +480,26 @@ fn check_sequence(ids: &[(u64, usize)], without_valid_id: u64, problems: &mut Di
     for (&number, &line) in &first_seen {
         if number > previous + 1 {
             let lost = if number == previous + 2 {
-                format!("`AC{}` is missing", previous + 1)
+                format!("`{}` is missing", numbered.name(previous + 1))
             } else {
-                format!("`AC{}` to `AC{}` are missing", previous + 1, number - 1)
+                format!(
+                    "`{}` to `{}` are missing",
+                    numbered.name(previous + 1),
+                    numbered.name(number - 1)
+                )
             };
             let place = if previous == 0 {
                 "is the first id".to_owned()
             } else {
-                format!("follows `AC{previous}`")
+                format!("follows `{}`", numbered.name(previous))
             };
             problems.at(
                 line,
                 format!(
-                    "`AC{number}` {place}, so {lost}; ids are contiguous from `AC1` — add the \
-                     criterion or renumber (plan-header.md §6.4)"
+                    "`{}` {place}, so {lost}; ids are contiguous from `{}1` — add the {thing} \
+                     or renumber (plan-header.md {section})",
+                    numbered.name(number),
+                    numbered.letter
                 ),
             );
         }
