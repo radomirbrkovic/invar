@@ -34,8 +34,9 @@
   `BUSINESS_CONTEXT.md`, named in Implementation context), and an invariant
   cited only by a row is covered. `plan approve` lists what cites each
   invariant, criteria and rows in order: `INV-3  named, covered by AC1,
-  AC2.R3`. A second `inv` column, or a cell in another form (`INV-01`,
-  `inv-3`, `INV-1,INV-3`), is refused at its line. Plan contract 1.12.0.
+  AC2.R3`. A second `inv` column, a header `INV` or `Inv`, or a cell in
+  another form (`INV-01`, `inv-3`, `INV-1,INV-3`), is refused at its line.
+  Plan contract 1.12.0.
 - **Case rows checked against the facts tables** (#179). A markdown table under
   `## Regional / parameterized facts` in `BUSINESS_CONTEXT.md` lists the
   combinations that hold, with `*` for any value. Each case row of a draft or a

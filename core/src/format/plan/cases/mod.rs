@@ -296,15 +296,18 @@ enum NotAColumn {
     /// `→` and a name with no space between: meant as a result, and not marked as
     /// one (D-25).
     NoSpace,
+    /// `INV`, `Inv`: meant as the invariant column, and not written as it (D-29).
+    InvCase,
 }
 
 /// What a header names a column: the invariant column when it is exactly `inv`
 /// (D-29), a result when it starts with `→` and a space (D-25), an input when it
-/// does not start with `→`.
+/// does not start with `→`. `inv` in another case is none of them.
 fn column(header: &str) -> Result<Column<'_>, NotAColumn> {
     match header.strip_prefix('→') {
         _ if header.is_empty() || header == "→" => Err(NotAColumn::NoName),
         _ if header == INV => Ok(Column::Invariants),
+        _ if header.to_lowercase() == INV => Err(NotAColumn::InvCase),
         Some(rest) if !rest.starts_with(' ') => Err(NotAColumn::NoSpace),
         Some(rest) => Ok(Column::Result(rest.trim())),
         None => Ok(Column::Input(header)),
@@ -361,6 +364,16 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
                         "`{name}` starts with `→` and is not a result column: a result's header \
                          is `→`, a space and its name, as in `→ {}` (plan-header.md §6.7)",
                         name.trim_start_matches('→')
+                    ),
+                );
+            }
+            Err(NotAColumn::InvCase) => {
+                named = false;
+                found.at(
+                    header_line,
+                    format!(
+                        "`{name}` is not a column header: the column that cites invariants is \
+                         headed `inv`, in lower case (plan-header.md §6.7)"
                     ),
                 );
             }

@@ -1009,15 +1009,44 @@ fn the_inv_column_may_stand_anywhere_after_case() {
 }
 
 #[test]
-fn only_inv_exactly_makes_the_column() {
-    for header in ["INV", "Inv", "→ inv", "invariants"] {
+fn inv_in_another_case_is_refused_at_the_header_and_never_an_input() {
+    for header in ["INV", "Inv", "iNv"] {
+        let criteria = format!(
+            "{ITEM}  | case | status | {header} | → response |\n  |---|---|---|---|\n  \
+             | R1 | a | INV-1 | 200 |"
+        );
+        assert_one_problem(
+            &criteria,
+            "| case |",
+            &format!(
+                "`{header}` is not a column header: the column that cites invariants is headed `inv`"
+            ),
+        );
+        let approved = approved(&with_criteria(&criteria));
+        assert!(parse(&approved).criteria()[0].cases.is_empty(), "{header}");
+    }
+}
+
+#[test]
+fn a_header_that_only_starts_like_inv_is_an_ordinary_column() {
+    for (header, input) in [("invariants", true), ("→ inv", false)] {
         let text = with_criteria(&format!(
             "{ITEM}  | case | status | {header} | → response |\n  |---|---|---|---|\n  \
              | R1 | a | INV-1 | 200 |"
         ));
         let case = &parse(&text).criteria()[0].cases[0];
         assert!(case.invariants.is_empty(), "{header}");
+        assert_eq!(case.inputs.len(), if input { 2 } else { 1 }, "{header}");
     }
+}
+
+#[test]
+fn a_duplicate_id_in_one_cell_is_merged() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | inv | → response |\n  |---|---|---|---|\n  \
+         | R1 | a | INV-2, INV-1, INV-2 | 200 |"
+    ));
+    assert_eq!(parse(&text).criteria()[0].cases[0].invariants, [2, 1]);
 }
 
 #[test]

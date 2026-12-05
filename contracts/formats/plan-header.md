@@ -814,8 +814,11 @@ inv-id   = "INV-" number
 of a case's combination, the gate does not print it among the inputs, and it is not
 compared with the facts tables (§6.8). `INV-01`, `inv-3`, `INV-1,INV-3`,
 `INV-1; INV-3` and anything else that is not the form above are errors at the row's
-line. Only the header `inv`, exactly, makes the column: `INV` or `Inv` is an input
-named so.
+line. Only the header `inv`, exactly, makes the column. A header that is `inv` only
+when case-folded, such as `INV` or `Inv`, is an error at the header's line: it is
+meant as the column and not written as it, and read as an input it would turn the
+citations into a value of the combination. Several ids in one cell are read once
+each, `INV-1, INV-1` as `INV-1`, as in a criterion's citation.
 
 **A diagram** is a fenced code block, indented under its criterion, whose info
 string is exactly `mermaid`. It opens and closes as any fence does in CommonMark
@@ -881,7 +884,8 @@ each at its line:
 - a case or transition id that appears again, is out of order, or leaves a gap;
 - a table whose first column is not `case`, with an empty header cell, with a
   header that starts with `→` and no space after it, without an input column or
-  without a result column, with more than one `inv` column; a missing or malformed
+  without a result column, with more than one `inv` column, with a header that is
+  `inv` only when case-folded (`INV`, `Inv`); a missing or malformed
   delimiter row; a table with no case row; a row with another number of cells than
   the header; a first cell that is not a case id; an `inv` cell that is not a list
   of invariant ids;
@@ -1259,7 +1263,9 @@ which case would fail if the invariant broke. A column of the row's own, in the
 citation form criteria already use, names that case, and the gate shows it as
 `AC2.R3`. It is a column, not a marker in a cell, so that it is read by the table
 rules already in place, and it is neither an input nor a result, so that nothing that
-counts combinations or compares facts takes it for one. A row's citation is held to
+counts combinations or compares facts takes it for one. For the same reason `INV` or
+`Inv` is refused rather than read as an input: a planner who meant the column would
+otherwise see its citations silently become a value of every row's combination. A row's citation is held to
 the rules of a criterion's (§6.6): the invariant must be defined by the file and named
 in `## Implementation context`, and a named invariant needs a criterion or a row
 citing it. The gate lists criteria and rows together in the order they stand, because
@@ -1963,8 +1969,8 @@ prints the same warning at the gate.
 
 - §6.7: a case table may carry one column headed exactly `inv`, whose cell is empty
   or a list of invariant ids in the citation form, `INV-1, INV-3`. It is neither an
-  input nor a result. More than one `inv` column, and a cell that is not that form,
-  are errors.
+  input nor a result. More than one `inv` column, a header that is `inv` only when
+  case-folded (`INV`, `Inv`), and a cell that is not that form, are errors.
 - §6.6: a case row's citation counts as the Plan citing the invariant, and is held to
   the same rules as a criterion's: defined by the file, named in `## Implementation
   context`. A named invariant needs a criterion or a row citing it.
