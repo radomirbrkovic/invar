@@ -395,10 +395,12 @@ fn every_problem_of_a_table_is_reported_in_one_run() {
 // --- an approved Plan (D-28) ------------------------------------------------
 
 #[test]
-fn an_approved_plan_is_not_refused_for_its_tables_and_is_read_as_far_as_they_go() {
+fn an_approved_plan_is_not_refused_for_its_tables_and_a_broken_criterion_has_no_cases() {
+    // R1 twice, a short row and R4: read row by row, this was [R1, R1, R4].
     let broken = with_criteria(&format!(
         "{ITEM}  | case | status | → response |\n  |---|---|---|\n  | R1 | a | b |\n  \
-         | R3 | c |\n  | R4 | e | f |"
+         | R1 | c | d |\n  | R3 | e |\n  | R4 | g | h |\n- AC2: Given a, then:\n\n  \
+         | case | x | → y |\n  |---|---|---|\n  | R1 | 1 | 2 |"
     ));
     assert!(
         !messages(&broken).is_empty(),
@@ -406,15 +408,22 @@ fn an_approved_plan_is_not_refused_for_its_tables_and_is_read_as_far_as_they_go(
     );
 
     let approved = approved(&broken);
-    let plan = parse(&approved);
-    let ids: Vec<String> = plan.criteria()[0]
-        .cases
-        .iter()
-        .map(|case| case.id.clone())
-        .collect();
-    assert_eq!(ids, ["R1", "R4"]);
+    let criteria = parse(&approved).criteria();
+    assert!(criteria[0].cases.is_empty(), "{:#?}", criteria[0].cases);
+    // All or nothing per criterion (D-28): a sound one is still read.
+    assert_eq!(criteria[1].cases.len(), 1);
     // A new approval is held to them again.
     assert!(!Plan::problems_as_draft(&approved, Mode::Light).is_empty());
+}
+
+#[test]
+fn a_broken_diagram_takes_the_criterions_cases_with_it() {
+    let text = approved(&with_criteria(&format!(
+        "{ITEM}  | case | status | → response |\n  |---|---|---|\n  | R1 | a | b |\n\n  \
+         ```mermaid\n  stateDiagram-v2\n      a --> b: T1 x\n      b --> c\n  ```"
+    )));
+    let criterion = &parse(&text).criteria()[0];
+    assert!(criterion.cases.is_empty() && criterion.transitions.is_empty());
 }
 
 #[test]
@@ -905,11 +914,6 @@ fn an_approved_plan_is_not_refused_for_its_diagrams() {
     // The label without an id may be what fills the gap, so only it is reported.
     assert_eq!(messages(&broken).len(), 1, "{:#?}", messages(&broken));
     let approved = approved(&broken);
-    let ids: Vec<String> = parse(&approved).criteria()[0]
-        .transitions
-        .iter()
-        .map(|t| t.id.clone())
-        .collect();
-    assert_eq!(ids, ["T1", "T3"]);
+    assert!(parse(&approved).criteria()[0].transitions.is_empty());
     assert!(!Plan::problems_as_draft(&approved, Mode::Light).is_empty());
 }

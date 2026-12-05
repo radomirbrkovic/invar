@@ -3,9 +3,9 @@
 //! Which lines belong to a table or a diagram is decided by [`Blocks::take`],
 //! which reading the criteria and checking them both call first, so the two
 //! cannot disagree about it. What they hold is read by [`read`], which reports
-//! each rule a line breaks and keeps what follows the rules: the check of a draft
-//! and the lenient read of an approved Plan (D-28) are one pass, whose problems
-//! the second ignores.
+//! each rule a line breaks: the check of a draft and the read of an approved Plan
+//! (D-28) are one pass. The read keeps a criterion's cases and transitions only
+//! when that pass found nothing, all or nothing per criterion.
 //!
 //! Structure only, never meaning (D-24): whether the rows hold every
 //! combination, or the arrows every status, is the developer's judgement at the

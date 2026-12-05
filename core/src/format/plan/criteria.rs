@@ -202,7 +202,8 @@ fn read_line(visible: &str) -> (bool, &str) {
 /// joined to it with one space. It is kept as written, list marker and all, and so
 /// is one that holds no words: what was approved is not this function's to shorten.
 /// A case table or a diagram under it is not text: they are read into the
-/// criterion's cases and transitions, as far as they follow the rules (§6.7, D-28).
+/// criterion's cases and transitions, or, when any of them breaks a rule, none of
+/// them is (§6.7, D-28).
 pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
     let mut criteria: Vec<Criterion> = Vec::new();
     let mut blocks = Blocks::new();
@@ -244,9 +245,15 @@ pub(super) fn parse_criteria(content: &str) -> Vec<Criterion> {
     let blocks = blocks.finish();
     for (index, criterion) in criteria.iter_mut().enumerate() {
         let number = criterion.id[2..].parse().ok();
-        let read = cases::read(&owned_by(&blocks, index), number, &mut Diagnostics::new());
-        criterion.cases = read.cases;
-        criterion.transitions = read.transitions;
+        let mut problems = Diagnostics::new();
+        let read = cases::read(&owned_by(&blocks, index), number, &mut problems);
+        // All or nothing (D-28): a criterion whose tables or diagrams break a rule,
+        // which only an approved Plan can have, has no cases and no transitions, so
+        // that no reader joins on ids a draft would have been refused for.
+        if problems.is_empty() {
+            criterion.cases = read.cases;
+            criterion.transitions = read.transitions;
+        }
     }
     criteria
 }

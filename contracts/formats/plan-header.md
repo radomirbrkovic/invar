@@ -826,10 +826,12 @@ each at its line:
 
 **An approved Plan is not refused for its tables and diagrams** (D-28). Before
 1.11.0 they were prose, and the body is frozen, so `plan check`, `done`,
-`review-input` and `pr-body` read the cases and transitions of an approved Plan as
-far as they follow the rules, and never refuse it for one that does not. A draft
-is held to every rule, and so is every new approval, `--reapprove` included, as
-for criterion ids (D-16).
+`review-input` and `pr-body` never refuse an approved Plan for one that breaks a
+rule. They read it **all or nothing per criterion**: a criterion whose tables and
+diagrams break no rule has its cases and transitions, and one whose tables or
+diagrams break any rule has none at all, never the rows or arrows that happen to
+parse. A draft is held to every rule, and so is every new approval,
+`--reapprove` included, as for criterion ids (D-16).
 
 **What reads them.** `plan approve` prints each criterion with its cases and
 transitions (§5.3 step 4). The PR description keeps the tables and diagrams
@@ -1134,7 +1136,12 @@ planner to learn.
 and an approved body is frozen: holding it to rules written after its approval would
 invalidate it with nothing to fix but a new approval. So an approved Plan is read
 leniently, as one without criterion ids is (D-16), and every new approval is held to
-the rules.
+the rules. Leniently means all or nothing per criterion: a criterion whose tables or
+diagrams break any rule has no cases and no transitions. A partial read would hand
+a reader ids that a draft would have been refused for, such as `R1` twice from a
+table with a repeated row, and a coverage check joining on them would report on cases
+the developer never approved as such. None is the honest answer: the criterion is
+judged by its prose, as before 1.11.0.
 
 ## 8. Open questions
 
