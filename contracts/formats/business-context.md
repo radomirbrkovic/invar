@@ -242,8 +242,8 @@ Only the shared columns are compared (D-9). A facts table with `country`, `provi
 `provider` and ignores `cutoff`. A case table that shares only `country` holds when its
 country appears in the table at all, or the table has a `*` row.
 
-When a case table has two columns that compare equal to one name, such as `provider` and
-`→ provider`, each of their values must match the same data row.
+A case table has no two columns of one name (`plan-header.md` §6.7), so each shared
+column holds one value of the row.
 
 A row must hold against **every** facts table it shares a column with (D-8). A case table
 that shares no column with a facts table is not compared with it.

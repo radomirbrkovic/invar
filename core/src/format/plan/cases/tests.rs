@@ -1161,3 +1161,65 @@ fn with_criteria_of(plan: &str, sections: &str) -> String {
     let start = plan.find("## Acceptance criteria\n").unwrap();
     format!("{}{sections}", &plan[..start])
 }
+
+// --- one name per column (§6.7, D-25) ----------------------------------------------
+
+#[test]
+fn two_columns_of_one_name_are_refused_at_the_header_and_no_case_is_read() {
+    for (header, first, second, name) in [
+        ("| case | provider | → provider |", 2, 3, "provider"),
+        ("| case | Status | status  |", 2, 3, "status"),
+        ("| case | → response | →  Response |", 2, 3, "response"),
+        ("| case | Case | → response |", 1, 2, "case"),
+    ] {
+        let columns = header.matches('|').count() - 1;
+        let criteria = format!(
+            "{ITEM}  {header}\n  |{}\n  | R1 |{}",
+            "---|".repeat(columns),
+            " a |".repeat(columns - 1)
+        );
+        let found = messages(&with_criteria(&criteria));
+        assert!(
+            found.iter().any(|message| message.contains(&format!(
+                "columns {first} and {second} of this case table are both named `{name}`"
+            ))),
+            "{header}: {found:#?}"
+        );
+        let approved = approved(&with_criteria(&criteria));
+        assert!(parse(&approved).criteria()[0].cases.is_empty(), "{header}");
+    }
+}
+
+#[test]
+fn the_places_named_are_those_of_the_header_even_after_a_column_without_a_name() {
+    let found = messages(&with_criteria(&format!(
+        "{ITEM}  | case | | status | → Status |\n  |---|---|---|---|\n  | R1 | a | b | c |"
+    )));
+    assert!(
+        found.iter().any(|message| message
+            .contains("columns 3 and 4 of this case table are both named `status`")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn an_inv_column_and_a_result_named_inv_are_two_names() {
+    let text = with_criteria(&format!(
+        "{ITEM}  | case | status | inv | → inv |\n  |---|---|---|---|\n  | R1 | a | INV-1 | x |"
+    ));
+    let case = &parse(&text).criteria()[0].cases[0];
+    assert_eq!(case.invariants, [1]);
+    assert_eq!(case.results, [cell("inv", "x")]);
+}
+
+#[test]
+fn two_inv_columns_are_one_problem_not_two() {
+    assert_one_problem(
+        &format!(
+            "{ITEM}  | case | status | inv | inv | → response |\n  |---|---|---|---|---|\n  \
+             | R1 | a | INV-1 | | 200 |"
+        ),
+        "| case |",
+        "this case table has 2 `inv` columns",
+    );
+}

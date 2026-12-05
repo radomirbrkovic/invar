@@ -342,9 +342,35 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
 
     let mut columns = Vec::new();
     let mut named = true;
+    // Each column's name as compared, by its 1-based place, `case` first: a case
+    // cannot have two values for `provider`, and no reader could say which one a
+    // facts table, a test or the review means (D-25).
+    let mut names: Vec<(usize, String)> = vec![(1, "case".to_owned())];
     for (index, name) in header.iter().enumerate().skip(1) {
         match column(name) {
-            Ok(column) => columns.push(column),
+            Ok(column) => {
+                let compared = match column {
+                    Column::Input(name) | Column::Result(name) => name.trim().to_lowercase(),
+                    // Two `inv` columns have a problem of their own, below; a key no
+                    // header can be keeps them apart here.
+                    Column::Invariants => format!("\0{index}"),
+                };
+                if let Some((first, _)) = names.iter().find(|(_, seen)| *seen == compared) {
+                    named = false;
+                    found.at(
+                        header_line,
+                        format!(
+                            "columns {first} and {} of this case table are both named \
+                             `{compared}`, compared without `→ `, trimmed and \
+                             case-insensitively; give each column its own name \
+                             (plan-header.md §6.7)",
+                            index + 1
+                        ),
+                    );
+                }
+                names.push((index + 1, compared));
+                columns.push(column);
+            }
             Err(NotAColumn::NoName) => {
                 named = false;
                 found.at(

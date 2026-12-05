@@ -183,15 +183,6 @@ fn the_inv_column_is_not_compared() {
 }
 
 #[test]
-fn two_case_columns_with_one_name_must_match_the_same_row() {
-    let table = "| case | provider | → provider |\n|---|---|---|\n| R1 | Stripe | Paypal |\n";
-    let only = "| provider |\n|---|\n| Stripe |\n| Paypal |\n";
-    let found = mismatches(only, table);
-    assert_eq!(cases(&found), ["AC1.R1"]);
-    assert_eq!(found[0].values.len(), 2);
-}
-
-#[test]
 fn without_tables_or_with_a_malformed_one_nothing_is_compared() {
     let table = format!("{HEADER}| R1 | RS | Stripe | 200 |\n");
     for file in [

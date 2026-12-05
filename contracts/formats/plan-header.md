@@ -782,7 +782,10 @@ criterion, is an error, as any other line outside a criterion is.
    **input** (D-25), except one whose header is exactly `inv` (*new in 1.12.0*),
    which is the **invariant column** (below). The table has at least one input
    column and at least one result column, in any order after `case`, and at most one
-   `inv` column, anywhere after `case`.
+   `inv` column, anywhere after `case`. **No two columns have one name**, compared
+   without the `→ ` of a result, trimmed and case-insensitively: `provider` and
+   `→ provider`, or `Status` and `status`, are one name, and so are `case` and
+   `Case`. The `inv` column and a result `→ inv` are two names.
 4. The second row is the **delimiter row**: one cell per column, each one or more
    `-`, with an optional `:` at either end.
 5. At least one **case row** follows. Each has one cell per column. Its first cell
@@ -883,7 +886,8 @@ each at its line:
 
 - a case or transition id that appears again, is out of order, or leaves a gap;
 - a table whose first column is not `case`, with an empty header cell, with a
-  header that starts with `→` and no space after it, without an input column or
+  header that starts with `→` and no space after it, with two columns of one name,
+  without an input column or
   without a result column, with more than one `inv` column, with a header that is
   `inv` only when case-folded (`INV`, `Inv`); a missing or malformed
   delimiter row; a table with no case row; a row with another number of cells than
@@ -1217,7 +1221,12 @@ itself, and reads as "leads to" in a rendered table. Only `→`: `->` is a commo
 prefix of ordinary text, and one marker is one rule. A header that starts with `→`
 but has no space after it is refused rather than read as an input: the arrow says
 the author meant a result, and reading it as an input would put the expected
-outcome among the conditions without anyone noticing.
+outcome among the conditions without anyone noticing. **No two columns share a
+name**, compared without the arrow, trimmed and case-insensitively: a case with
+`provider` as an input and `→ provider` as a result would have two values for one
+thing, and a reader joining on the name (the facts tables of `business-context.md`
+§6, a test, the review) could not say which is meant. Refusing it is one rule;
+choosing between the two would be a judgement.
 
 **D-26 — Diagrams are mermaid, and the core reads only their transition lines**
 (1.11.0, #178). GitHub and most editors render mermaid, so the diagram the developer
@@ -2007,7 +2016,9 @@ line of an invariant cited by a row changes from `named, covered by no criterion
   arrow with no label is an error unless it starts or ends at `[*]`, and a
   flowchart's is ignored; a line of either type labelled with a transition id in any
   other form is an error; every other line is ignored. A header that starts with
-  `→` and no space is an error. New D-24 to D-28, examples 9.15 to 9.20.
+  `→` and no space is an error, and so are two columns of one name, compared
+  without the `→ `, trimmed and case-insensitively. New D-24 to D-28, examples 9.15
+  to 9.20.
 - §6.4: tables and diagrams belong to the criterion they are indented under; the
   core reads their structure, never the prose.
 - §5.3 step 4: `plan approve` prints a criterion's cases and transitions one per
