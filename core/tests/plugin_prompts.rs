@@ -384,7 +384,10 @@ fn the_example_plan_in_the_prompt_passes_plan_validate() {
         .current_dir(dir.path())
         .args(["plan", "validate", "ACME-87"])
         .assert()
-        .success();
+        .success()
+        .stdout(predicates::prelude::PredicateBooleanExt::not(
+            predicates::str::contains("warning"),
+        ));
 }
 
 #[test]
@@ -405,10 +408,12 @@ fn the_example_plan_shows_what_it_asks_of_the_planner() {
         );
     }
     // A business invariant in Implementation context by its id, and a criterion for
-    // the negative case that cites it: another account's customer is a 404 (#158).
+    // the negative case that cites it (#158), here the one row of a case table that
+    // is that case, in its `inv` column: another account's customer is a 404 (#179).
     assert!(plan.contains("- BUSINESS_CONTEXT INV-3:"));
-    assert!(plan.contains("- AC4 (INV-3): Given a customer who belongs to another account"));
-    assert!(plan.contains("the response is 404"));
+    assert!(plan.contains("- AC3 (INV-1): "));
+    assert!(plan.contains("\n  | case | customer           | role       | inv   | → response |"));
+    assert!(plan.contains("\n  | R2   | of another account | accountant | INV-3 | 404        |"));
     // A case table and a state diagram, with a refused transition (#178); that they
     // are well formed is `plan validate`'s, above.
     assert!(plan.contains("\n  | case | status | issued at (UTC)  | → in the file"));
@@ -441,6 +446,21 @@ fn the_planner_knows_when_to_write_a_table_and_when_a_diagram() {
     assert!(flat.contains("`P[Pending] -->|T1 cancel| C(Cancelled)`"));
     assert!(flat.contains("is refused by `plan validate`: write it in the one form"));
     assert!(flat.contains("only an arrow from or to `[*]` may go without"));
+}
+
+#[test]
+fn the_planner_cites_an_invariant_on_its_row_and_holds_rows_to_the_facts() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // #179: the `inv` column, and what the gate shows for it.
+    assert!(flat.contains("**In a case table, cite the invariant on the row that protects it.**"));
+    assert!(flat.contains("An `inv` column, headed exactly `inv`"));
+    assert!(flat.contains("`covered by AC4.R2`"));
+    // The facts warning: correct the row, or ask; never edit the file.
+    assert!(flat.contains("**A case row must not contradict the table.**"));
+    assert!(flat.contains("A line with `warning:` is not a problem"));
+    assert!(flat.contains("Never edit `BUSINESS_CONTEXT.md`."));
 }
 
 #[test]

@@ -2872,3 +2872,40 @@ every transition must be one a test can name.
 **Not yet tried on real tickets.** Whether the planner writes a table where one helps, and
 not for every criterion; whether it draws the refused transitions; and whether a developer
 reads the printed cases at the gate more carefully than the prose. Record what changes here.
+
+## 26. Invariants per case row, and rows against the facts tables (#179)
+
+**The gap.** With case tables, `covered by AC2` said the criterion cites an invariant, not
+which of its five rows is the case that protects it. And a row could pair a country with a
+provider the business does not use there: `BUSINESS_CONTEXT.md` states it, the planner was
+asked to respect it, and nothing but the developer's memory caught it at the gate.
+
+**What is built.** `plan-header.md` 1.12.0 and `business-context.md` 1.1.0. A case table may
+carry one `inv` column whose cell cites invariants as a criterion does (`INV-1, INV-3`); a
+row's citation counts as the Plan citing the invariant and the gate shows `covered by AC1,
+AC2.R3`. The tables under `## Regional / parameterized facts` are read, and every case row of
+a draft or a new approval is compared with each table it shares a column with. A combination
+the table lacks is a **warning**, in `plan validate` and at the gate, never a refusal
+(D-30): the ticket may be what brings the new country or provider. A malformed facts table is
+an error. All of it is in the core; the prompt only says what to do with it.
+
+**The planner prompt changed.** It now asks for an `inv` column when one row of a table is the
+negative case for an invariant, and says that a `warning:` from `plan validate` leaves the
+Plan valid but must be acted on: correct the row, or, when the ticket brings the fact the
+table lacks, ask the developer or record the answer, and never edit `BUSINESS_CONTEXT.md`.
+The example Plan's `AC4` and `AC5` (another account's customer is a 404; a user without the
+role is a 403) became one table, `AC4`, whose `R2` cites `INV-3`: the gate shows `INV-3`
+covered by `AC4.R2`, the row that fails if the route loses the account scope. `AC3` still
+cites `INV-1` as a whole criterion, so the example shows both forms. `plugin_prompts.rs` runs
+the real `plan validate` on it and now also requires that it prints no warning.
+
+**The stop hook does not carry warnings.** `plan validate --all-drafts --hook` blocks only on
+problems, so a planner that stops with a valid Plan and a warning is let go without being
+shown it. The prompt asks the planner to run `plan validate` itself and act on warnings, and
+the developer sees them again at the gate. If planners stop with warnings unread, the hook is
+where to add them.
+
+**Not yet tried on real tickets.** Whether the planner puts the citation on the row or keeps
+citing the whole criterion; whether it corrects a row or asks when the facts table lags; and
+whether a team writes its facts as tables at all once prose is no longer enough. Record what
+changes here.
