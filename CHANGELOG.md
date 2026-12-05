@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Case tables and state diagrams in acceptance criteria** (#178). A criterion
+  may carry, indented under it, a markdown table whose first column is `case`,
+  with rows `R1`, `R2`, …, input columns and result columns marked `→ <name>`,
+  and a mermaid `stateDiagram-v2`, `flowchart` or `graph` whose transitions are
+  labelled `T1`, `T2`, … (`pending --> cancelled: T1 cancel`, or
+  `pending -->|T1 cancel| cancelled`). Cases and transitions are referred to as
+  `AC2.R3` and `AC3.T1`. `plan validate` refuses, at its line, a duplicate,
+  out-of-order or missing id, a row with the wrong number of cells, a table
+  without `case` first, an input column or a result column, a malformed delimiter
+  row, a transition label without an id, a mermaid block of another type or never
+  closed, and a table or diagram not under a criterion. Other mermaid lines are
+  ignored. `plan approve` prints one line per case and per transition in their
+  place; `pr-body` keeps them as written. The planner writes a table when a
+  criterion has several combinations of inputs and a diagram when the ticket
+  changes a status. Plan contract 1.11.0.
+
+### Changed
+
+- **An indented `|` line or ```` ```mermaid ```` block under a criterion is no
+  longer prose** in a draft: it is read as a case table or a diagram and held to
+  the rules above. An approved Plan is never refused for one, so every approval
+  stays valid; a re-approval is held to them.
+
 ## 0.3.0 — 2026-11-26
 
 Invar is used on the developer's machine: the gate, locked tests, the guard and

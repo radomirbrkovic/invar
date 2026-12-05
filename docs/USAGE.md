@@ -144,6 +144,42 @@ will be held to:
   with its id, then the response is 404 and the order is unchanged.
 ```
 
+When a criterion depends on several inputs, the planner writes its cases as a
+table, and when the ticket changes a status, it draws the states, the refused
+transitions included:
+
+````markdown
+- AC2: Given an order, when someone cancels it, then the response and the
+  stock depend on the order's state and on who asks:
+
+  | case | status  | paid | actor      | → response | → stock   |
+  |------|---------|------|------------|------------|-----------|
+  | R1   | pending | no   | owner      | 200        | released  |
+  | R2   | pending | yes  | owner      | 403        | unchanged |
+  | R3   | pending | no   | other team | 404        | unchanged |
+
+- AC3: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      pending --> cancelled: T1 cancel, unpaid
+      pending --> pending: T2 cancel refused, paid
+      shipped --> shipped: T3 cancel refused
+  ```
+````
+
+A column whose header starts with `→` is a result; the others after `case` are
+inputs. Each row and each labelled arrow has an id, and the tests and the review
+refer to a case as `AC2.R3` and to a transition as `AC3.T2`. Read the table for a
+missing row and the diagram for a missing arrow: that is what prose hides.
+`plan validate` checks the form (ids `R1`, `R2`, … and `T1`, `T2`, … in order
+without gaps, one cell per column, a `case` column, at least one input and one
+result, a `T<n>` on every labelled transition), never whether a row is right.
+Only a transition written exactly as `A --> B: T1 …` in a `stateDiagram-v2`, or
+`A -->|T1 …| B` in a `flowchart`, counts; other mermaid lines are ignored. A
+criterion with neither is fine.
+
 Want something changed? Say so, and the planner revises the draft. Nobody
 else edits it, except the auditor below, which you start yourself.
 
@@ -205,7 +241,27 @@ revision, run `/invar:plan-audit SHOP-214 --restart`.
 ```
 
 This prints the criteria once more, records your name, the date and a
-checksum of the Plan, and starts the next phase at once.
+checksum of the Plan, and starts the next phase at once. A table or a diagram is
+printed as one line per case or transition, so you can read every one in a
+terminal:
+
+```
+  - AC2: Given an order, when someone cancels it, then the response and the
+    stock depend on the order's state and on who asks:
+
+    R1  status: pending, paid: no, actor: owner  →  response: 200, stock: released
+    R2  status: pending, paid: yes, actor: owner  →  response: 403, stock: unchanged
+    R3  status: pending, paid: no, actor: other team  →  response: 404, stock: unchanged
+
+  - AC3: Given an order of mine, when I cancel it, then its status changes only
+    as drawn:
+
+    T1  pending → cancelled: cancel, unpaid
+    T2  pending → pending: cancel refused, paid
+    T3  shipped → shipped: cancel refused
+```
+
+The Plan keeps them as written, and the PR description shows them rendered.
 
 When your invariants have ids, it lists every one of them after the criteria:
 
