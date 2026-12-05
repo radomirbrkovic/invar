@@ -28,8 +28,14 @@ fn contract_example(number: &str) -> String {
         .split_once(&format!("### {number} "))
         .unwrap_or_else(|| panic!("no example {number}"))
         .1;
-    let body = after.split_once("```markdown\n").unwrap().1;
-    body.split_once("\n```\n").unwrap().0.to_owned() + "\n"
+    // An example that holds a fenced diagram is fenced with four backticks.
+    let (before, body) = after.split_once("markdown\n").unwrap();
+    let fence = "`".repeat(before.chars().rev().take_while(|c| *c == '`').count());
+    body.split_once(&format!("\n{fence}\n"))
+        .unwrap()
+        .0
+        .to_owned()
+        + "\n"
 }
 
 /// A project holding `text` as the Plan of SHOP-214.
@@ -249,6 +255,55 @@ fn the_acceptance_criteria_are_the_section_without_surrounding_blank_lines() {
     );
     assert!(criteria.ends_with("with status `cancelled`."), "{criteria}");
     assert_eq!(pending.ticket(), "SHOP-214");
+}
+
+#[test]
+fn cases_and_transitions_are_shown_one_per_line_in_place_of_the_markdown() {
+    let (_dir, root, spec) = project(&contract_example("9.15"));
+    let pending = pending(&root, &spec, false);
+    assert_eq!(
+        pending.acceptance_criteria(),
+        "- AC1: Given an order, when someone cancels it, then the response and the
+  stock depend on the order's state and on who asks:
+
+  R1  status: pending, paid: no, actor: owner  →  response: 200, stock: released
+  R2  status: pending, paid: yes, actor: owner  →  response: 403, stock: unchanged
+  R3  status: pending, paid: no, actor: other team  →  response: 404, stock: unchanged
+  R4  status: shipped, paid: no, actor: owner  →  response: 409, stock: unchanged
+
+- AC2: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  T1  pending → cancelled: cancel, unpaid
+  T2  pending → pending: cancel refused, paid
+  T3  shipped → shipped: cancel refused
+
+- AC3: Given an order I cancelled, when I open my order history, then it is
+  listed with status `cancelled`."
+    );
+}
+
+#[test]
+fn ids_are_padded_and_an_empty_cell_is_named() {
+    let rows: String = (1..=10)
+        .map(|n| format!("  | R{n} | {} | ok |\n", if n == 10 { "" } else { "a" }))
+        .collect();
+    let criteria =
+        format!("- AC1: Given x, then:\n\n  | case | input | → result |\n  |---|---|---|\n{rows}");
+    let draft = contract_example("9.1");
+    let start = draft.find("- AC1:").unwrap();
+    let end = draft.find("## Implementation context").unwrap();
+    let draft = format!("{}{criteria}\n{}", &draft[..start], &draft[end..]);
+    let (_dir, root, spec) = project(&draft);
+    let shown = pending(&root, &spec, false).acceptance_criteria();
+    assert!(
+        shown.contains("\n  R1   input: a  →  result: ok\n"),
+        "{shown}"
+    );
+    assert!(
+        shown.ends_with("\n  R10  input: (empty)  →  result: ok"),
+        "{shown}"
+    );
 }
 
 // --- refusals ------------------------------------------------------------------

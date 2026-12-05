@@ -65,6 +65,8 @@ pub(super) struct Block {
     /// The item it belongs to, by its place among the items of the section;
     /// `None` when it is not indented under one.
     pub(super) owner: Option<usize>,
+    /// The whitespace before its first line, which `plan approve` keeps (§5.3).
+    pub(super) indent: String,
     /// A table's rows, or the lines between a diagram's fences, each with its line.
     rows: Vec<(usize, String)>,
     /// Whether a diagram's closing fence was found. A table is always closed.
@@ -144,6 +146,7 @@ impl Blocks {
                     kind: Kind::Diagram,
                     line,
                     owner,
+                    indent: indent(visible),
                     rows: Vec::new(),
                     closed: false,
                 });
@@ -160,16 +163,26 @@ impl Blocks {
             kind: Kind::Table,
             line,
             owner,
+            indent: indent(visible),
             rows: vec![(line, trimmed.to_owned())],
             closed: true,
         });
         true
     }
 
+    /// How many tables and diagrams have started so far.
+    pub(super) fn len(&self) -> usize {
+        self.blocks.len()
+    }
+
     /// Every table and diagram, in file order.
     pub(super) fn finish(self) -> Vec<Block> {
         self.blocks
     }
+}
+
+fn indent(visible: &str) -> String {
+    visible[..visible.len() - visible.trim_start().len()].to_owned()
 }
 
 /// The problem of a table or a diagram that belongs to no criterion.

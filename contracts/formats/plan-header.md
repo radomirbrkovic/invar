@@ -275,12 +275,15 @@ In order:
 
        R1  status: pending, paid: no, actor: owner  →  response: 200, stock: released
        R2  status: pending, paid: yes, actor: owner  →  response: 403, stock: unchanged
+       R3  status: pending, paid: no, actor: other team  →  response: 404, stock: unchanged
+       R4  status: shipped, paid: no, actor: owner  →  response: 409, stock: unchanged
 
      - AC3: Given an order, when its owner cancels it, then its status changes only as
        drawn, and every other cancel is refused with the status unchanged:
 
        T1  pending → cancelled: cancel, unpaid
        T2  pending → pending: cancel refused, paid
+       T3  shipped → shipped: cancel refused
    ```
 
    A table's delimiter row and a diagram's lines that are not transitions are not

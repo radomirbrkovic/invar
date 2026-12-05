@@ -398,6 +398,61 @@ pub(super) fn check_ids(
     found.extend(problems);
 }
 
+/// A part of `## Acceptance criteria` as `plan approve` shows it (§5.3 step 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    /// A line that is not part of a table or a diagram, as written.
+    Line(String),
+    /// A case table, by its rows, with the indentation of its first row.
+    Cases { indent: String, cases: Vec<Case> },
+    /// A diagram, by its labelled transitions, with the indentation of its fence.
+    Transitions {
+        indent: String,
+        transitions: Vec<Transition>,
+    },
+}
+
+/// The section as `plan approve` shows it: each table and each diagram in its place,
+/// read as [`parse_criteria`] reads it, and every other line as written.
+pub(super) fn shown(content: &str) -> Vec<Shown> {
+    let mut parts: Vec<Result<String, usize>> = Vec::new();
+    let mut blocks = Blocks::new();
+    let mut in_comment = false;
+    for (raw, _) in super::split_lines(content) {
+        let visible = without_comments(raw, &mut in_comment);
+        let started = blocks.len();
+        if blocks.take(&visible, 0, None) {
+            if blocks.len() > started {
+                parts.push(Err(started));
+            }
+            continue;
+        }
+        parts.push(Ok(raw.to_owned()));
+    }
+    let blocks = blocks.finish();
+    parts
+        .into_iter()
+        .map(|part| match part {
+            Ok(line) => Shown::Line(line),
+            Err(index) => {
+                let block = &blocks[index];
+                let read = cases::read(&[block], None, &mut Diagnostics::new());
+                let indent = block.indent.clone();
+                match block.kind {
+                    cases::Kind::Table => Shown::Cases {
+                        indent,
+                        cases: read.cases,
+                    },
+                    cases::Kind::Diagram => Shown::Transitions {
+                        indent,
+                        transitions: read.transitions,
+                    },
+                }
+            }
+        })
+        .collect()
+}
+
 fn not_a_list_item() -> &'static str {
     "every criterion is a numbered list item, and this line is not one; make it \
      `- AC<n>: …`, indent it under the criterion it belongs to, or move it to another \
