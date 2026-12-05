@@ -448,6 +448,11 @@ fn each_refusal_of_a_diagram_names_the_line_in_the_file() {
         ),
         (
             DIAGRAM.replace(": T1 cancel", ""),
+            fence + 2,
+            "`pending --> cancelled` has no label",
+        ),
+        (
+            DIAGRAM.replace("pending --> cancelled: T1 cancel", "[*] --> pending"),
             fence,
             "this diagram has no labelled transition",
         ),

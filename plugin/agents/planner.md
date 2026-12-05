@@ -413,13 +413,13 @@ behavior needs neither.
   `stateDiagram-v2`, each transition labelled with its id and what happens, as
   `pending --> cancelled: T1 cancel, unpaid`. Draw the refused transitions too,
   as `shipped --> shipped: T2 cancel refused`: they are what a test must show does
-  not happen. In a `flowchart`, the one form is `pending -->|T1 cancel| cancelled`,
+  not happen. Every arrow carries its id: `plan validate` refuses an unlabelled
+  `pending --> cancelled`, and only an arrow from or to `[*]` may go without. In a `flowchart`, the one form is `pending -->|T1 cancel| cancelled`,
   one edge per line, nothing after the target node; a node may carry a shape
   (`P[Pending] -->|T1 cancel| C(Cancelled)`), and the transition is between the ids
   before the shapes. Any other edge labelled `T<n>` (a dotted `-.->`, `-- T1 … -->`,
   a trailing `;`, two edges on a line) is refused by `plan validate`: write it in
-  the one form. An arrow with no label, such as `[*] --> pending`, is fine and
-  counts for nothing.
+  the one form.
 - Within each criterion, cases run `R1`, `R2`, … and transitions `T1`, `T2`, …,
   separately, across all its tables and diagrams, with no gap, no repeat and in
   order.

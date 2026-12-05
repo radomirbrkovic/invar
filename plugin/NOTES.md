@@ -2865,7 +2865,9 @@ other line (D-26), so `A[Pending] -->|T1 cancel| B` was silently not a transitio
 `T1` identified nothing; the prompt only warned. Now the core reads the common node shapes by
 the id before them, and refuses, at its line, any other flowchart edge whose label starts
 with `T<n>` (`-.->`, `-- T1 … -->`, a trailing `;`, two edges on a line). The prompt says
-which form to write and that the others are refused.
+which form to write and that the others are refused. In a state diagram, an unlabelled arrow
+was ignored as well; now only one from or to `[*]` may be, and any other is refused, since
+every transition must be one a test can name.
 
 **Not yet tried on real tickets.** Whether the planner writes a table where one helps, and
 not for every criterion; whether it draws the refused transitions; and whether a developer

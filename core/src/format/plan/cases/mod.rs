@@ -525,7 +525,9 @@ enum Line<'a> {
         to: &'a str,
         label: &'a str,
     },
-    /// Anything else, an arrow without a label included.
+    /// `<state> --> <state>` in a state diagram, with no label.
+    Unlabelled { from: &'a str, to: &'a str },
+    /// Anything else.
     Other,
 }
 
@@ -542,7 +544,10 @@ fn diagram_line(line: &str, form: Form) -> Line<'_> {
             .map(|(label, to)| (to, label)),
     };
     let Some((to, label)) = read else {
-        return Line::Other;
+        return match (form, state(from.trim(), form), state(rest.trim(), form)) {
+            (Form::State, Some(from), Some(to)) => Line::Unlabelled { from, to },
+            _ => Line::Other,
+        };
     };
     match (state(from.trim(), form), state(to.trim(), form)) {
         (Some(from), Some(to)) => Line::Transition {
@@ -650,6 +655,23 @@ fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found:
                         "this edge is labelled with a transition id, and is not a transition \
                          line: write it as `<node> -->|T<n> …| <node>`, one edge per line with \
                          nothing after the target node, as in {} (plan-header.md §6.7)",
+                        form.example()
+                    ),
+                );
+                continue;
+            }
+            // Only the start and the end may go unlabelled: every other transition is
+            // one a test must be able to name.
+            Line::Unlabelled { from, to } if from == "[*]" || to == "[*]" => continue,
+            Line::Unlabelled { from, to } => {
+                transitions += 1;
+                ids.without_valid_id += 1;
+                found.at(
+                    *line,
+                    format!(
+                        "`{from} --> {to}` has no label; every transition is labelled with its \
+                         id so that a test can name it, as in {}, and only one from or to \
+                         `[*]` may go without (plan-header.md §6.7)",
                         form.example()
                     ),
                 );

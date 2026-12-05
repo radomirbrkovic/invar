@@ -504,6 +504,26 @@ fn the_contracts_example_of_lost_flowchart_edges_is_refused_at_each_line() {
 }
 
 #[test]
+fn the_contracts_example_of_an_unlabelled_state_transition_is_refused_at_its_line() {
+    let section = contract_example("9.18");
+    let text = with_criteria(
+        section
+            .strip_prefix("## Acceptance criteria\n")
+            .unwrap()
+            .trim_end(),
+    );
+    assert_eq!(
+        messages(&text),
+        [format!(
+            "line {}: `pending --> pending` has no label; every transition is labelled with \
+             its id so that a test can name it, as in `pending --> cancelled: T1 cancel, \
+             unpaid`, and only one from or to `[*]` may go without (plan-header.md §6.7)",
+            line_of(&text, "pending --> pending")
+        )]
+    );
+}
+
+#[test]
 fn a_flowchart_in_any_direction_and_a_graph_are_read() {
     for kind in [
         "flowchart",
@@ -660,7 +680,7 @@ fn an_empty_mermaid_block_has_no_type() {
 #[test]
 fn a_diagram_without_a_labelled_transition_is_refused() {
     assert_one_problem(
-        &diagram("stateDiagram-v2\n    [*] --> pending\n    pending --> cancelled"),
+        &diagram("stateDiagram-v2\n    [*] --> pending\n    pending --> [*]"),
         "```mermaid",
         "this diagram has no labelled transition",
     );
@@ -669,6 +689,47 @@ fn a_diagram_without_a_labelled_transition_is_refused() {
         "```mermaid",
         "as in `pending -->|T1 cancel, unpaid| cancelled`",
     );
+}
+
+#[test]
+fn an_unlabelled_state_transition_is_refused_unless_it_starts_or_ends_at_the_star() {
+    for arrow in [
+        "pending --> cancelled",
+        "pending-->pending",
+        "shipped  -->  cancelled  ",
+    ] {
+        assert_one_problem(
+            &diagram(&format!("stateDiagram-v2\n    a --> b: T1 x\n    {arrow}")),
+            arrow.trim_end(),
+            "has no label; every transition is labelled with its id so that a test can name it",
+        );
+    }
+    let text = with_criteria(&diagram(
+        "stateDiagram-v2\n    [*] --> pending\n    pending --> cancelled: T1 cancel\n    \
+         cancelled --> [*]\n    [*] --> [*]",
+    ));
+    assert!(messages(&text).is_empty(), "{:#?}", messages(&text));
+}
+
+#[test]
+fn an_unlabelled_transition_may_fill_a_gap_and_does_not_also_count_as_none() {
+    // One problem each: not a gap on top, and not "no labelled transition".
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    a --> b: T1 x\n    b --> c\n    c --> d: T3 z"),
+        "b --> c",
+        "`b --> c` has no label",
+    );
+    assert_one_problem(
+        &diagram("stateDiagram-v2\n    pending --> cancelled"),
+        "pending --> cancelled",
+        "`pending --> cancelled` has no label",
+    );
+}
+
+#[test]
+fn a_flowchart_arrow_without_a_label_is_still_ignored() {
+    let text = with_criteria(&diagram("flowchart\n    a --> b\n    a -->|T1 x| b"));
+    assert!(messages(&text).is_empty(), "{:#?}", messages(&text));
 }
 
 #[test]

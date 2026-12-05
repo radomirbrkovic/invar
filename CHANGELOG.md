@@ -14,7 +14,8 @@
   out-of-order or missing id, a row with the wrong number of cells, a table
   without `case` first, an input column or a result column, a malformed delimiter
   row, a transition label without an id, a mermaid block of another type or never
-  closed, a flowchart edge labelled `T<n>` in any other form (`-.->`,
+  closed, a state-diagram arrow with no label that neither starts nor ends at
+  `[*]`, a flowchart edge labelled `T<n>` in any other form (`-.->`,
   `-- T1 … -->`, a trailing `;`, two edges on a line), and a table or diagram not
   under a criterion. A flowchart node may carry a shape (`A[Pending]`, `A(…)`,
   `A{…}`, `A([…])`, `A((…))`), read by its id. Other mermaid lines are ignored. `plan approve` prints one line per case and per transition in their

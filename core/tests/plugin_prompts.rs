@@ -440,6 +440,7 @@ fn the_planner_knows_when_to_write_a_table_and_when_a_diagram() {
     // A flowchart edge in another form is refused, not lost (#178).
     assert!(flat.contains("`P[Pending] -->|T1 cancel| C(Cancelled)`"));
     assert!(flat.contains("is refused by `plan validate`: write it in the one form"));
+    assert!(flat.contains("only an arrow from or to `[*]` may go without"));
 }
 
 #[test]
