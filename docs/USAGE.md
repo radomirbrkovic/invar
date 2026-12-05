@@ -61,6 +61,29 @@ list where some have ids and some don't, as well as a duplicate or a malformed i
 warns once that it cannot show which invariants a Plan leaves out. The full rule
 is in [`contracts/formats/business-context.md`](../contracts/formats/business-context.md).
 
+Under *Regional / parameterized facts*, write a fact that differs by region or
+setting as a table, so a Plan can be checked against it:
+
+```markdown
+## Regional / parameterized facts
+
+| country | provider | cutoff |
+|---------|----------|--------|
+| DE      | Stripe   | 18:00  |
+| RS      | Paypal   | 16:00  |
+| *       | Manual   | 12:00  |
+```
+
+Each row is a combination that holds, and `*` matches any value. When a case
+table in a Plan has a column with the same name (`country`, or a result
+`→ provider`), every row of it must be a combination the facts table has.
+Names and values are compared without surrounding spaces and ignoring case, so
+`Stripe` and `stripe` are one value. A row that is not a combination the table
+has is a warning, not an error: `plan validate` and the gate name it, and you
+decide whether the row or the table is wrong. A table with a row missing a cell,
+an empty or repeated column name, or no `|---|` line under its header is an
+error. Prose in the section is not checked, and you may write several tables.
+
 Keep both short. They are loaded into every session, and anything over the
 limit (`context.binding_limit`, 9000 characters by default) is refused.
 
@@ -273,8 +296,8 @@ When your invariants have ids, it lists every one of them after the criteria:
 
 ```
 Invariants in BUSINESS_CONTEXT.md:
-  INV-1  NOT NAMED in this Plan  - a paid order is never deleted; it is cancelled…
-  INV-3  named, covered by AC3   - every query on team data is scoped to the curr…
+  INV-1  NOT NAMED in this Plan         - a paid order is never deleted; it is cancelled…
+  INV-3  named, covered by AC1, AC2.R3  - every query on team data is scoped to the curr…
 
 1 invariant is not named: approving says none of them applies to this ticket.
 ```
@@ -282,8 +305,24 @@ Invariants in BUSINESS_CONTEXT.md:
 Read the `NOT NAMED` lines. Approving says that none of those invariants applies
 to this ticket. If one does, don't approve: tell the planner, which names it in
 the Plan's *Implementation context* and gives it a criterion that cites it
-(`- AC3 (INV-3): Given …`). `plan validate` already makes sure that every
-invariant the Plan names has such a criterion.
+(`- AC3 (INV-3): Given …`), or a case row that cites it in an `inv` column.
+`AC2.R3` is such a row: the one case of `AC2` that fails if `INV-3` is broken.
+`plan validate` already makes sure that every invariant the Plan names is cited
+by a criterion or a row.
+
+When a case row is a combination your facts tables don't have, the gate names
+it next:
+
+```
+Case rows against the facts tables in BUSINESS_CONTEXT.md:
+  .invar/plans/SHOP-214-pay-order/spec.md:31: warning: `AC2.R3` has `country: RS`, `provider: Stripe`, a combination the facts table at BUSINESS_CONTEXT.md:24 does not have
+
+1 case row is a combination the facts tables do not have: approving keeps it as written.
+```
+
+Either the row is wrong, and the planner corrects it, or the table is out of
+date, because the ticket brings a new country or provider, and you update
+`BUSINESS_CONTEXT.md` yourself. Approving keeps the row as it is.
 
 Then comes a line about the [audit](#optional-audit-the-plan-against-the-code),
 worked out again from the audit's files rather than read from the report:

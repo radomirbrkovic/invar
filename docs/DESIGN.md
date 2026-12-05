@@ -134,7 +134,7 @@ flowchart TD
     AuditQ -- no --> Approve
 
     subgraph G1 [Gate]
-        Approve{{"👤 /invar:approve<br/>prints the criteria and every INV-n<br/>named or NOT NAMED, and the audit line<br/>records name, date, checksum<br/>Acceptance: required or skipped"}}
+        Approve{{"👤 /invar:approve<br/>prints the criteria and every INV-n<br/>named or NOT NAMED, the facts warnings<br/>and the audit line<br/>records name, date, checksum<br/>Acceptance: required or skipped"}}
     end
 
     Approve -- required --> TW
@@ -278,7 +278,7 @@ the file look finished while the rules that matter stay unwritten.
 - **Regional / parameterized facts**: values that differ by country, tenant
   or plan: a payment provider, a billing cutoff, a time zone. When a ticket
   touches one, the planner **always asks**, because the right answer is not in
-  the code.
+  the code. Written as a table, they are also checked against the Plan (below).
 
 A business *fact* belongs here. The technical convention derived from it
 (store timestamps in UTC, convert at display) belongs in `AI_CONTEXT.md`.
@@ -293,6 +293,17 @@ Plan does not name. The ids are all or none: a file where only some invariants
 have one is an error. Without ids everything works as before, with one warning
 at the gate. What the ids buy is at the gate (§7): the developer sees which
 invariants the Plan leaves out, instead of having to remember them.
+
+**Facts as tables.** A table under *Regional / parameterized facts* lists the
+combinations that hold (country, provider, cutoff), with `*` for "any". A case
+row of a Plan that shares columns with it, by name, must be one of those
+combinations on the shared columns, compared ignoring case and surrounding
+spaces. Table against table, so no model and no interpretation: a row pairing
+`RS` with `Stripe` when the table says `Paypal` is named. It is a **warning**,
+in `plan validate` and at the gate, not a refusal, because the ticket may be
+what brings the new fact and the table may lag behind it; the developer decides
+which is wrong. A table whose rows and columns cannot be read honestly is an
+error. Prose in the section stays prose.
 
 ### How context is delivered
 
@@ -341,7 +352,9 @@ criterion may carry a **case table** (specification by example: one row per
 combination of inputs, a `→` on each result column's header) and a **state
 diagram** in mermaid, refused transitions included. Each row and each labelled
 arrow has an id, `AC2.R3` and `AC3.T1`, the same kind of join key as `AC2` for the
-tests, the gate and the review. They stay in the Plan, under its checksum, rather
+tests, the gate and the review. A table may have an `inv` column, so that the row
+that is the negative case for an invariant cites it (`INV-3`), not only its
+criterion. They stay in the Plan, under its checksum, rather
 than in a separate specification file. The CLI checks their structure on disk
 (ids in order without gaps, one cell per column, a result column, a `T<n>` on each
 labelled transition) and never their meaning: whether a row says what the
@@ -371,9 +384,10 @@ stateDiagram-v2
 
 **At the gate.** `/invar:approve` prints the criteria once more. When the
 invariants have ids, it lists every one of them after the criteria, named in
-the Plan (with the criteria that cite it) or `NOT NAMED`, so approving says
-that the unnamed ones do not apply to this ticket. Then one line about the Plan
-audit, if there was one. None of it refuses anything: it puts what the approval
+the Plan (with the criteria and case rows that cite it, `covered by AC1,
+AC2.R3`) or `NOT NAMED`, so approving says that the unnamed ones do not apply to
+this ticket. Then every case row the facts tables do not have, as warnings. Then
+one line about the Plan audit, if there was one. None of it refuses anything: it puts what the approval
 means in front of the person who gives it.
 
 **Frozen by a checksum.** `invar plan approve` records who approved, when, and
@@ -564,6 +578,7 @@ overestimate is worse than one you know the limits of.
 | Red-before-green at lock time | **Boundary** | A test that cannot fail is never locked |
 | Locked tests green (`done --results`) | **Boundary** against accidents | A locked test that did not run, failed, was skipped or passed only on a retry is refused, from the team's own report |
 | Invariants at the gate (`INV-<n>`) | Visibility | The developer sees every invariant the Plan leaves out before approving. It refuses nothing |
+| Case rows against the facts tables | Visibility | The developer sees every case row that is a combination `BUSINESS_CONTEXT.md` does not have. A warning, never a refusal |
 | `acceptance run` after `DONE` | Convenience | Stops the main session offering a review of red tests |
 | `plan guard` hook | Convenience | Saves the agent a wasted edit, and makes it hand the developer's commands back. It sees only the edit tools and reads command lines, not a shell, so a script gets past it; the checksum and the digests still catch the result |
 | Plan audit | Advisory | An agent's assessment of the draft, with a report the CLI computes. It never refuses an approval |
