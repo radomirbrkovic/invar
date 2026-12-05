@@ -178,9 +178,9 @@ without gaps, one cell per column, a `case` column, at least one input and one
 result, a `T<n>` on every labelled transition), never whether a row is right.
 Only a transition written as `A --> B: T1 …` in a `stateDiagram-v2`, or
 `A -->|T1 …| B` in a `flowchart` (a node may have a shape, `A[Pending]`), counts.
-A flowchart edge labelled `T<n>` in any other form is refused rather than lost,
-and so is a state-diagram arrow with no label, except one from or to `[*]`; other
-mermaid lines are ignored. A
+A line labelled `T<n>` in any other form is refused rather than lost, in either
+diagram type, and so is a state-diagram arrow with no label, except one from or to
+`[*]`; other mermaid lines, a flowchart's unlabelled edges included, are ignored. A
 criterion with neither is fine.
 
 Want something changed? Say so, and the planner revises the draft. Nobody

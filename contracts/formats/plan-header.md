@@ -783,14 +783,24 @@ ignores every other: it neither interprets nor validates mermaid (D-26).
    starts or ends, may go unlabelled (`[*] --> pending`); it is not a transition
    and has no id.
 
-   **No transition is lost silently.** In a flowchart, a line that is not a
-   transition line, and whose edge label starts with `T` and a digit, between `|`s
-   or after `--`, `==` or `-.`, is an error at its line: it is meant as a transition,
-   and an id written there would identify nothing. So are `A -.->|T1 cancel| B`,
+   **The two types differ here, on purpose.** A flowchart's arrow with no label,
+   `A --> B`, is ignored, not refused: a flowchart may draw a process, not only
+   behaviour, and the core cannot tell which of its arrows are meant as
+   transitions. A state diagram draws only states and the changes between them, so
+   each of its arrows is one a test must be able to name.
+
+   **A `T<n>` label is never ignored**, in either type. A line that is not a
+   transition line, and whose label starts with `T` and a digit, is an error at its
+   line: it is meant as a transition, and an id written there would identify
+   nothing. In a state diagram, a label is what follows `:` after a `-->`, so
+   `[*] --> "Pending order": T1 order placed`, `pending order --> cancelled: T1
+   cancel` and `pending --> cancelled, shipped: T1 cancel` are errors; a `note …:`
+   line has no arrow and no label, and is ignored. In a flowchart, a label is
+   between `|`s or after `--`, `==` or `-.`, so `A -.->|T1 cancel| B`,
    `A -- T1 cancel --> B`, `A -->|T1 cancel| B;`, two edges on one line, and a node
-   shape not listed above, such as `A[(Orders)]`. A flowchart line with no label, or
-   a label that does not start with `T` and a digit (`A --> B`, `A -.->|cancel| B`),
-   is ignored.
+   shape not listed above, such as `A[(Orders)]`, are errors. A line whose label
+   does not start with `T` and a digit (`A -.->|cancel| B`) is ignored, unless it is
+   an unlabelled arrow of a state diagram, above.
 3. **The label** is a transition id, a space and what happens, with at least one
    letter or digit: `T1 cancel, unpaid`. A label that does not start with an id, an
    id that is not one (`T01`, `t1`), and an id with nothing after it are errors.
@@ -810,7 +820,7 @@ each at its line:
 - a mermaid block whose type is neither, one that is never closed, one with no
   transition line; a transition label without an id, with a malformed id, or with
   nothing after its id; a state-diagram arrow with no label that neither starts nor
-  ends at `[*]`; a flowchart edge labelled with a transition id that is not a
+  ends at `[*]`; a line, in either type, labelled with a transition id that is not a
   transition line;
 - a table or diagram that does not belong to a criterion.
 
@@ -1102,9 +1112,9 @@ for statuses; `flowchart` (and `graph`, its older keyword) is what many teams al
 draw. The core reads the type line and one fixed form of transition line per type,
 and nothing else: mermaid is a large language, and interpreting it would make the
 core a mermaid parser with mermaid's bugs. But a transition the core does not read is
-a transition no test is held to, so none may be lost silently: in a flowchart, an
-edge labelled with what looks like a transition id is refused unless it is a
-transition line. The node shapes most diagrams use are read, by the id before the
+a transition no test is held to, so none may be lost silently: in either type, a
+line labelled with what looks like a transition id is refused unless it is a
+transition line. A `T<n>` label is never ignored. The node shapes most diagrams use are read, by the id before the
 shape, so that drawing a node as a box is not a reason to lose its edges. For the
 same reason, a state diagram labels every transition with its id; only the arrows
 from and to `[*]`, which mark the start and the end rather than a change a test can
@@ -1140,7 +1150,7 @@ Decide in the milestone that introduces `.feature` files; until then the
 
 ## 9. Examples
 
-Examples 9.1 to 9.3 and 9.5 to 9.18 are light mode. Example 9.4 applies when
+Examples 9.1 to 9.3 and 9.5 to 9.19 are light mode. Example 9.4 applies when
 `scenarios: true`.
 
 ### 9.1 Valid — a light-mode draft, as the agent creates it
@@ -1703,6 +1713,29 @@ could name the refused cancel it draws. Write it `pending --> pending: T2 cancel
 refused, paid`. `[*] --> pending` and `cancelled --> [*]` mark the start and the end,
 and may go unlabelled.
 
+### 9.19 Invalid — a state-diagram label whose transition would be lost
+
+Only the section that changes is shown; the rest is example 9.15.
+
+````markdown
+## Acceptance criteria
+- AC1: Given an order of mine, when I cancel it, then its status changes only
+  as drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> pending
+      pending --> cancelled: T1 cancel, unpaid
+      pending --> "awaiting refund": T2 cancel, paid
+      note right of pending: T9 is a note, not a transition
+  ```
+````
+
+**Why invalid**, at its line (§6.7): `"awaiting refund"` is not a state id, so the
+line is not a transition line, and `T2` would identify nothing. Write the state as an
+id, `pending --> awaiting_refund: T2 cancel, paid`. The `note` line has no arrow, so
+its text is not a label, and it is ignored.
+
 ## 10. Version history
 
 **1.11.0 — case tables and state diagrams (#178).**
@@ -1714,9 +1747,10 @@ and may go unlabelled.
   referred to as `AC<n>.R<m>` and `AC<n>.T<m>`. A result column's header starts
   with `→ `. The core reads a diagram's type line and its transition lines, one
   fixed form per type, the node shapes of a flowchart included. A state-diagram
-  arrow with no label is an error unless it starts or ends at `[*]`; a flowchart
-  edge labelled with a transition id in any other form is an error; every other line
-  is ignored. New D-24 to D-28, examples 9.15 to 9.18.
+  arrow with no label is an error unless it starts or ends at `[*]`, and a
+  flowchart's is ignored; a line of either type labelled with a transition id in any
+  other form is an error; every other line is ignored. New D-24 to D-28, examples
+  9.15 to 9.19.
 - §6.4: tables and diagrams belong to the criterion they are indented under; the
   core reads their structure, never the prose.
 - §5.3 step 4: `plan approve` prints a criterion's cases and transitions one per

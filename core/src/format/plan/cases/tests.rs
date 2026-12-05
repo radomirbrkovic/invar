@@ -524,6 +524,24 @@ fn the_contracts_example_of_an_unlabelled_state_transition_is_refused_at_its_lin
 }
 
 #[test]
+fn the_contracts_example_of_a_lost_state_label_is_refused_at_its_line() {
+    let section = contract_example("9.19");
+    let text = with_criteria(
+        section
+            .strip_prefix("## Acceptance criteria\n")
+            .unwrap()
+            .trim_end(),
+    );
+    let found = messages(&text);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with(&format!("line {}: ", line_of(&text, "\"awaiting refund\""))),
+        "{found:#?}"
+    );
+    assert!(found[0].contains("is not a transition line"), "{found:#?}");
+}
+
+#[test]
 fn a_flowchart_in_any_direction_and_a_graph_are_read() {
     for kind in [
         "flowchart",
@@ -587,6 +605,44 @@ fn a_flowchart_node_may_carry_a_shape_and_is_read_by_its_id() {
             transition("T3", "S", "S", "refused"),
         ]
     );
+}
+
+#[test]
+fn a_state_line_labelled_with_an_id_that_does_not_parse_is_refused_at_its_line() {
+    for arrow in [
+        "[*] --> \"Pending order\": T1 order placed",
+        "pending order --> cancelled: T1 cancel",
+        "pending --> cancelled, shipped: T1 cancel",
+        "pending -> --> cancelled : T1 cancel",
+        "pending --> cancelled: T01 cancel; shipped --> x: T2 y",
+    ] {
+        let found = messages(&with_criteria(&diagram(&format!(
+            "stateDiagram-v2\n    {arrow}"
+        ))));
+        assert_eq!(found.len(), 1, "{arrow}: {found:#?}");
+    }
+    for arrow in [
+        "[*] --> \"Pending order\": T1 order placed",
+        "pending order --> cancelled: T1 cancel",
+        "pending --> cancelled, shipped: T1 cancel",
+    ] {
+        assert_one_problem(
+            &diagram(&format!("stateDiagram-v2\n    {arrow}")),
+            arrow,
+            "this edge is labelled with a transition id, and is not a transition line: write \
+             it as `<state> --> <state>: T<n> …`",
+        );
+    }
+}
+
+#[test]
+fn a_state_line_with_a_label_that_is_not_an_id_or_without_an_arrow_is_ignored() {
+    let text = with_criteria(&diagram(
+        "stateDiagram-v2\n    pending --> cancelled: T1 cancel\n    \
+         note right of pending: T9 is a note, not a transition\n    \
+         state \"T2 waiting\" as waiting\n    pending order --> x: cancel",
+    ));
+    assert!(messages(&text).is_empty(), "{:#?}", messages(&text));
 }
 
 #[test]

@@ -463,6 +463,20 @@ impl Form {
             Self::Flow => "`pending -->|T1 cancel, unpaid| cancelled`",
         }
     }
+
+    /// The transition line, for a message about a line that is not one.
+    fn syntax(self) -> &'static str {
+        match self {
+            Self::State => {
+                "`<state> --> <state>: T<n> …`, each state an id of letters, digits and `_`, \
+                 or `[*]`"
+            }
+            Self::Flow => {
+                "`<node> -->|T<n> …| <node>`, one edge per line with nothing after the target \
+                 node"
+            }
+        }
+    }
 }
 
 /// The form of a diagram whose type line is `line`, or `None` for another type.
@@ -559,18 +573,28 @@ fn diagram_line(line: &str, form: Form) -> Line<'_> {
     }
 }
 
-/// Whether a flowchart line carries an edge label that starts with `T` and a digit,
-/// between `|`s or after `--`, `==` or `-.`: meant as a transition, whatever its form.
-fn labelled_with_an_id(line: &str) -> bool {
+/// Whether a line carries a label that starts with `T` and a digit: meant as a
+/// transition, whatever its form, so it is never ignored. In a state diagram, a label
+/// is what follows `:` after a `-->`; in a flowchart, an edge label between `|`s or
+/// after `--`, `==` or `-.`.
+fn labelled_with_an_id(line: &str, form: Form) -> bool {
     let starts_with_id = |text: &str| {
         text.trim_start()
             .strip_prefix('T')
             .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
     };
-    line.split('|').skip(1).step_by(2).any(starts_with_id)
-        || ["--", "==", "-."]
-            .iter()
-            .any(|link| line.split(link).skip(1).any(starts_with_id))
+    match form {
+        Form::State => line
+            .split_once("-->")
+            .and_then(|(_, rest)| rest.split_once(':'))
+            .is_some_and(|(_, label)| starts_with_id(label)),
+        Form::Flow => {
+            line.split('|').skip(1).step_by(2).any(starts_with_id)
+                || ["--", "==", "-."]
+                    .iter()
+                    .any(|link| line.split(link).skip(1).any(starts_with_id))
+        }
+    }
 }
 
 /// What a transition's label says of its id.
@@ -646,15 +670,15 @@ fn read_diagram(block: &Block, read: &mut Vec<Transition>, ids: &mut Ids, found:
             Line::Transition { from, to, label } => (from, to, label),
             // No transition is lost silently: a label meant as one, on an edge the
             // core does not read, would identify nothing (D-26).
-            Line::Other if form == Form::Flow && labelled_with_an_id(text) => {
+            Line::Other if labelled_with_an_id(text, form) => {
                 transitions += 1;
                 ids.without_valid_id += 1;
                 found.at(
                     *line,
                     format!(
                         "this edge is labelled with a transition id, and is not a transition \
-                         line: write it as `<node> -->|T<n> …| <node>`, one edge per line with \
-                         nothing after the target node, as in {} (plan-header.md §6.7)",
+                         line: write it as {}, as in {} (plan-header.md §6.7)",
+                        form.syntax(),
                         form.example()
                     ),
                 );
