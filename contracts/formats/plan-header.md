@@ -1,11 +1,12 @@
 # Contract: Plan header and required sections
 
-**Version:** 1.11.0 — case tables and state diagrams in acceptance criteria; see §10 for what changed and why
+**Version:** 1.12.0 — invariants cited by case rows, and case rows held to the facts tables of `BUSINESS_CONTEXT.md`; see §10 for what changed and why
 **Status:** stable
 **Implements:** §4a (Plan document structure), §4d (Checksums), §5c (Context
 delivery), §12 (Plan lifecycle); light mode L-1, L-2, L-5
 (`docs/TASKS-M1.md`); A-3, A-5, A-6 (`docs/TASKS-AT.md`); #158 (invariant ids, with
-`business-context.md`); #178 (case tables and state diagrams)
+`business-context.md`); #178 (case tables and state diagrams); #179 (invariants per
+case row, facts tables)
 **Read by:** the core (`format/`), the planner and coder agents (as prose),
 `/invar:review` (M1-20), any later reimplementation
 
@@ -207,8 +208,10 @@ In order:
    list of problems. A new approval must have numbered criteria (§6.4), so
    `--reapprove` also refuses, listing each one, criteria that `plan validate`
    accepts only because an earlier approval stands (D-16). It holds the Plan's
-   invariant ids to `BUSINESS_CONTEXT.md` as it is now (§6.6), as `plan validate`
-   holds a draft, so `--reapprove` checks them too.
+   invariant ids, those its case rows cite included, to `BUSINESS_CONTEXT.md` as
+   it is now (§6.6), and its case rows to the file's facts tables (§6.8), as `plan
+   validate` holds a draft, so `--reapprove` checks them too. A combination the facts
+   tables lack refuses nothing: it is printed in step 4.
 2. **Compare with any earlier approval** (D-12):
    - `Status: draft` — approve. Any values already in the approval keys are
      overwritten.
@@ -300,15 +303,28 @@ In order:
 
    **Between the criteria and that line, the invariants** (§6.6, D-22), when
    `BUSINESS_CONTEXT.md` gives them ids: one line per invariant, in file order, with
-   its id, whether this Plan names it and the criteria that cite it, and its first
-   line cut to 60 characters:
+   its id, whether this Plan names it and what cites it, and its first line cut to 60
+   characters. What cites it is the criteria and the case rows (*new in 1.12.0*),
+   together in the order they stand in the Plan, a row by its reference: `covered by
+   AC1, AC2.R3` (D-29).
 
    ```
    Invariants in BUSINESS_CONTEXT.md:
-     INV-1  named, covered by AC2   - every tenant-scoped query is filtered by acc…
-     INV-2  NOT NAMED in this Plan  - an operator action notifies the customer
+     INV-1  named, covered by AC1, AC2.R3  - every tenant-scoped query is filtered by…
+     INV-2  NOT NAMED in this Plan         - an operator action notifies the customer
    
    1 invariant is not named: approving says none of them applies to this ticket.
+   ```
+
+   **After the invariants, the case rows the facts tables lack** (§6.8, *new in
+   1.12.0*): one warning per row and facts table, as `plan validate` prints it, then
+   one line saying what approving means. Nothing when there is none.
+
+   ```
+   Case rows against the facts tables in BUSINESS_CONTEXT.md:
+     spec.md:31: warning: `AC2.R3` has `country: RS`, `provider: Stripe`, a combination the facts table at BUSINESS_CONTEXT.md:24 does not have
+
+   1 case row is a combination the facts tables do not have: approving keeps it as written.
    ```
 
    The summary line is printed only when some are not named. When the invariants
@@ -658,15 +674,23 @@ change. Absent or `_none_`, they show nothing, not even the heading.
 is at that moment (`business-context.md` §5). It refuses, in the same run as every
 other problem, each at its line:
 
-- an `INV-<n>` in the Plan, in `## Implementation context` or in a criterion's
-  citation, that the file does not define (a file without ids defines none);
-- an invariant named in `## Implementation context` that no criterion cites;
-- a criterion citing an invariant that `## Implementation context` does not name:
-  the coder reads only the Plan, so an invariant it is held to must be stated there;
+- an `INV-<n>` in the Plan, in `## Implementation context`, in a criterion's
+  citation or in a case row's `inv` cell (§6.7), that the file does not define (a
+  file without ids defines none);
+- an invariant named in `## Implementation context` that no criterion and no case
+  row cites;
+- a criterion or a case row citing an invariant that `## Implementation context`
+  does not name: the coder reads only the Plan, so an invariant it is held to must
+  be stated there;
 - when the file has ids, an Implementation context item in the old form
   (`- BUSINESS_CONTEXT invariant: …`), with the ids the file defines (§6.3);
-- the problems of the file itself (`business-context.md` §5.2), each at its line of
-  `BUSINESS_CONTEXT.md`.
+- the problems of the file itself (`business-context.md` §5.2, §6.4), each at its
+  line of `BUSINESS_CONTEXT.md`.
+
+**A Plan cites an invariant when a criterion or a case row does** (*new in 1.12.0*,
+D-29). `AC3 (INV-2): …` cites it for the whole criterion; a row with `INV-2` in its
+`inv` cell cites it for that case, `AC2.R3`, the one that protects it. Either is
+enough for an invariant the Plan names, and both may cite the same one.
 
 A Plan with no ids, against a file without ids, is checked for none of this, as
 before 1.9.0. A Plan with no ids against a file with ids is valid: the gate lists
@@ -754,12 +778,43 @@ criterion, is an error, as any other line outside a criterion is.
    column**, named by what follows, which must not be empty. A header that starts
    with `→` not followed by a space, such as `→response`, is an error: it is meant
    as a result and not marked as one. Every other column after `case` is an
-   **input** (D-25). The table has at least one input column and at least one
-   result column, in any order after `case`.
+   **input** (D-25), except one whose header is exactly `inv` (*new in 1.12.0*),
+   which is the **invariant column** (below). The table has at least one input
+   column and at least one result column, in any order after `case`, and at most one
+   `inv` column, anywhere after `case`.
 4. The second row is the **delimiter row**: one cell per column, each one or more
    `-`, with an optional `:` at either end.
 5. At least one **case row** follows. Each has one cell per column. Its first cell
    is the case id and nothing else; the others may be empty.
+
+**The invariant column** (*new in 1.12.0*, D-29). A case table may carry a column
+headed exactly `inv`. Its cell names the invariants of `BUSINESS_CONTEXT.md` that the
+row is the case protecting, in the form of a criterion's citation (§6.4): empty, one
+id, or several separated by a comma and a space.
+
+```
+inv-cell = "" / inv-id *(", " inv-id)
+inv-id   = "INV-" number
+```
+
+```markdown
+- AC2: Given an order, when someone cancels it, then the response depends on its
+  state and on who asks:
+
+  | case | status  | actor      | inv          | → response |
+  |------|---------|------------|--------------|------------|
+  | R1   | pending | owner      |              | 200        |
+  | R2   | paid    | owner      | INV-1        | 403        |
+  | R3   | pending | other team | INV-3        | 404        |
+  | R4   | paid    | other team | INV-1, INV-3 | 404        |
+```
+
+`AC2.R3` cites `INV-3`. The column is neither an input nor a result: it is not part
+of a case's combination, the gate does not print it among the inputs, and it is not
+compared with the facts tables (§6.8). `INV-01`, `inv-3`, `INV-1,INV-3`,
+`INV-1; INV-3` and anything else that is not the form above are errors at the row's
+line. Only the header `inv`, exactly, makes the column: `INV` or `Inv` is an input
+named so.
 
 **A diagram** is a fenced code block, indented under its criterion, whose info
 string is exactly `mermaid`. It opens and closes as any fence does in CommonMark
@@ -825,9 +880,10 @@ each at its line:
 - a case or transition id that appears again, is out of order, or leaves a gap;
 - a table whose first column is not `case`, with an empty header cell, with a
   header that starts with `→` and no space after it, without an input column or
-  without a result column; a missing or malformed delimiter row; a
-  table with no case row; a row with another number of cells than the header; a
-  first cell that is not a case id;
+  without a result column, with more than one `inv` column; a missing or malformed
+  delimiter row; a table with no case row; a row with another number of cells than
+  the header; a first cell that is not a case id; an `inv` cell that is not a list
+  of invariant ids;
 - a mermaid block whose type is neither, one that is never closed, one with no
   transition line; a transition label without an id, with a malformed id, or with
   nothing after its id; a state-diagram arrow with no label that neither starts nor
@@ -848,6 +904,43 @@ parse. A draft is held to every rule, and so is every new approval,
 transitions (§5.3 step 4). The PR description keeps the tables and diagrams
 exactly as written, and GitHub renders both. `Approved-checksum` covers them, as it
 covers the rest of the body.
+
+### 6.8 Case rows against the facts tables
+
+*New in 1.12.0.* `BUSINESS_CONTEXT.md` may hold the facts that differ by region or
+setting as tables (`business-context.md` §6): which payment provider a country uses,
+its cutoff. A case row that pairs a country with a provider the business does not
+use there contradicts a fact the planner was given. `plan validate` holds every case
+row of a Plan that is not approved, and `plan approve` every case row of an approval
+it is about to record, to those tables as the file is at that moment.
+
+A case row and a facts table are compared on the columns they share, by name, the
+inputs and the results alike, a result named without `→ `: `→ provider` meets
+`provider`. The `case` and `inv` columns are not compared. A row whose values in the
+shared columns match no data row of a facts table is **a combination the table does
+not have**. Names and values compare trimmed and case-insensitively, and `*` in the
+facts table matches any value. The rules are `business-context.md` §6.2 and §6.3.
+
+**It is a warning, never a refusal** (D-30). `plan validate` prints it, with the
+Plan's other problems if it has any, and passes a Plan that has no problem:
+
+```
+.invar/plans/SHOP-214-cancel-order/spec.md:31: warning: `AC2.R3` has `country: RS`, `provider: Stripe`, a combination the facts table at BUSINESS_CONTEXT.md:24 does not have; correct the row, or ask the developer whether the table is out of date (business-context.md §6)
+ok: .invar/plans/SHOP-214-cancel-order/spec.md
+```
+
+Each warning names the case and its line in the Plan, the values compared, and the
+line of the facts table's header. `plan approve` prints the same warnings before the
+approval, after the invariants (§5.3 step 4), and records the approval.
+
+A malformed facts table is a problem of the file, an error like the file's other
+problems (§6.6; `business-context.md` §6.4). A file without a facts table, or with
+only tables that have no data row, and a Plan whose case tables share no column with
+one, are checked for nothing here, as before 1.12.0.
+
+**An approved Plan is not held to the facts again**, as it is not to the invariants
+(D-22): `plan validate` of an approved Plan, `plan check`, `done`, `review-input` and
+`pr-body` print no such warning. The file may move on after the approval.
 
 ## 7. Decisions and their reasons
 
@@ -1156,6 +1249,29 @@ a reader ids that a draft would have been refused for, such as `R1` twice from a
 table with a repeated row, and a coverage check joining on them would report on cases
 the developer never approved as such. None is the honest answer: the criterion is
 judged by its prose, as before 1.11.0.
+
+**D-29 — A case row may cite an invariant, and counts as citing it** (1.12.0, #179).
+With case tables, a criterion is often several cases, and only one of them is the one
+that protects an invariant: a paid order is refused (`INV-1`), another team's order is
+not found (`INV-3`). `covered by AC2` at the gate says the criterion cites it, not
+which case would fail if the invariant broke. A column of the row's own, in the
+citation form criteria already use, names that case, and the gate shows it as
+`AC2.R3`. It is a column, not a marker in a cell, so that it is read by the table
+rules already in place, and it is neither an input nor a result, so that nothing that
+counts combinations or compares facts takes it for one. A row's citation is held to
+the rules of a criterion's (§6.6): the invariant must be defined by the file and named
+in `## Implementation context`, and a named invariant needs a criterion or a row
+citing it. The gate lists criteria and rows together in the order they stand, because
+that is the order the developer has just read them in.
+
+**D-30 — A case row against the facts tables is a warning** (1.12.0, #179). Holding
+rows to the facts tables is mechanical (`business-context.md` D-5), but the table can
+be wrong where the row is right: a ticket may be what introduces a country or a
+provider. Refusing would make the planner bend the row to an outdated table, or stop
+the cycle until someone edits the file. A warning reaches the planner while it writes,
+and the developer at the gate, next to the invariants; the developer knows which side
+is out of date and decides. A malformed table is still an error, because then no
+warning it would lead to can be trusted (`business-context.md` D-11).
 
 ## 8. Open questions
 
@@ -1498,7 +1614,7 @@ Approved-checksum: sha256:b9caa4c64bc83723bb4e930d7fedeae733950c5210ee0e30f4ece8
 
 ### 9.13 Valid — example 9.1 with invariant ids
 
-`BUSINESS_CONTEXT.md` is example 7.1 of `business-context.md`, where `INV-3` is the
+`BUSINESS_CONTEXT.md` is example 8.1 of `business-context.md`, where `INV-3` is the
 team scope. Only the two sections that change are shown in full.
 
 ```markdown
@@ -1776,7 +1892,101 @@ Only the section that changes is shown; the rest is example 9.15.
 no space after it, so it is neither a result column nor an input. Write it
 `→ response`.
 
+### 9.21 Valid — a case row citing an invariant, held to a facts table
+
+`BUSINESS_CONTEXT.md` defines `INV-1` (a paid order is never deleted) and `INV-3` (the
+team scope), and holds the facts table of `business-context.md` §6.1. Only the two
+sections that change from example 9.15 are shown.
+
+```markdown
+## Acceptance criteria
+- AC1 (INV-1): Given a paid order of mine, when I try to delete it, then the request
+  is refused with 403 and the order is unchanged.
+- AC2: Given an order, when someone pays for it at checkout, then the response
+  depends on who asks and where:
+
+  | case | country | actor      | inv   | → provider | → response |
+  |------|---------|------------|-------|------------|------------|
+  | R1   | DE      | owner      |       | Stripe     | 200        |
+  | R2   | RS      | owner      |       | Paypal     | 200        |
+  | R3   | DE      | other team | INV-3 | Stripe     | 404        |
+  | R4   | FR      | owner      |       | Manual     | 200        |
+
+## Implementation context
+- BUSINESS_CONTEXT INV-1: a paid order is cancelled through the refund flow, never
+  deleted
+- BUSINESS_CONTEXT INV-3: the checkout route loads the order through the
+  `BelongsToTeam` scope
+```
+
+At the gate, `INV-1` is `named, covered by AC1` and `INV-3` is `named, covered by
+AC2.R3`. Every row holds against the facts table on `country` and `provider`: `R4`
+by its `*` row. `cutoff` is not in the case table, so it is not compared.
+
+### 9.22 Invalid — two `inv` columns, a malformed cell, a row citing an unnamed invariant
+
+```markdown
+## Acceptance criteria
+- AC1: Given an order, when someone cancels it, then:
+
+  | case | actor      | inv    | inv   | → response |
+  |------|------------|--------|-------|------------|
+  | R1   | other team | INV-3  |       | 404        |
+
+- AC2: Given an order, when someone cancels it, then:
+
+  | case | actor      | inv    | → response |
+  |------|------------|--------|------------|
+  | R1   | owner      | INV-01 | 200        |
+  | R2   | other team | INV-4  | 404        |
+
+## Implementation context
+- BUSINESS_CONTEXT INV-3: load the order through the team scope.
+```
+
+**Why invalid:** `AC1`'s table has two `inv` columns; `AC2.R1`'s `INV-01` is not an
+id; `AC2.R2` cites `INV-4`, which `## Implementation context` does not name. And
+`INV-3`, named, is cited by no criterion and no row, because `AC1`'s table is refused.
+
+### 9.23 Valid, with a warning — a row the facts table lacks
+
+Example 9.21 with `R2` written as `| R2 | RS | owner | | Stripe | 200 |`. The table
+says `RS` uses `Paypal`, and its `*` row says `Manual`, so no data row matches
+`country: RS`, `provider: Stripe`. `plan validate` prints a warning naming `AC2.R2`
+and the facts table's header line, and passes: the Plan is valid. `plan approve`
+prints the same warning at the gate.
+
 ## 10. Version history
+
+**1.12.0 — invariants per case row, and case rows against the facts tables (#179).**
+
+- §6.7: a case table may carry one column headed exactly `inv`, whose cell is empty
+  or a list of invariant ids in the citation form, `INV-1, INV-3`. It is neither an
+  input nor a result. More than one `inv` column, and a cell that is not that form,
+  are errors.
+- §6.6: a case row's citation counts as the Plan citing the invariant, and is held to
+  the same rules as a criterion's: defined by the file, named in `## Implementation
+  context`. A named invariant needs a criterion or a row citing it.
+- New §6.8: every case row of a draft and of a new approval is compared with the
+  facts tables of `BUSINESS_CONTEXT.md` (`business-context.md` 1.1.0, §6) on the
+  columns they share. A combination a table lacks is a warning in `plan validate` and
+  at the gate, never a refusal. A malformed facts table is an error.
+- §5.3 steps 1 and 4: the gate lists what cites each invariant as criteria and case
+  rows, `covered by AC1, AC2.R3`, and prints the facts warnings after the
+  invariants. New D-29, D-30, examples 9.21 to 9.23.
+
+**Why:** a criterion with a case table is several cases, and only one of them may be
+the case that protects an invariant; `covered by AC2` could not say which (#179). And a
+row could pair a country with a provider the business does not use there, which only
+the developer's memory caught.
+
+**Compatibility:** a Plan with no `inv` column is read as before, and a case table
+with a column headed `inv` was valid only since 1.11.0, which was never released. A
+Plan whose case tables share no column with a facts table, and every Plan against a
+file without one, behave as before. A new warning never makes a valid Plan invalid. An
+approved Plan is never refused or warned about for any of this (D-22, D-28). The gate
+line of an invariant cited by a row changes from `named, covered by no criterion` to
+`named, covered by AC2.R3`.
 
 **1.11.0 — case tables and state diagrams (#178).**
 
