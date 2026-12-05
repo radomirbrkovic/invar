@@ -2833,3 +2833,38 @@ Plan, a draft's approval values, a locked test (and a digest written into a lock
 `invar.yaml`, `.claude/settings.json`, and the audit's baseline and report. Until then a
 call through that tool is not seen by the guard at all, as a shell write is not, and only
 the checks on disk catch its result.
+
+## 25. Case tables and state diagrams in the criteria (#178)
+
+**The gap.** A criterion that depends on several inputs ("cancelling depends on status,
+payment and who asks") is four or five cases, and in prose a missing one is invisible at the
+gate. A ticket that changes a status is a state machine, read one sentence at a time. And
+coverage could only say "AC2 has a test", never which case has none.
+
+**What is built.** `plan-header.md` 1.11.0 §6.7: a criterion may carry case tables (first
+column `case`, a result column's header starting with `→ `) and mermaid diagrams
+(`stateDiagram-v2`, `flowchart`, `graph`), indented under its item. Rows are `R<n>` and
+labelled transitions `T<n>`, referred to as `AC2.R3` and `AC3.T1`: the join key for #179,
+#183 and #185. `plan validate` checks structure only; `plan approve` prints one line per case
+and per transition instead of the markdown; `pr-body` keeps the markdown, which GitHub
+renders.
+
+**The planner prompt changed.** It now says when to write each: a table when a criterion has
+several combinations of inputs, a diagram when the ticket changes a status, refused
+transitions included, and shows both forms and the id rules. The example Plan (ACME-87) uses
+one of each. Its subject changes no status, so its ticket now also asks to mark each exported
+invoice, and the mark is drawn as a diagram (`AC3`); the criteria on which invoices are in the
+file became one table (`AC2`), the two rows from the time-zone answer included. Marking an
+invoice could edit one, so the example now names and cites `INV-1` too, with a rejected
+alternative (an `exported_at` column on `invoices`). `plugin_prompts.rs` still runs the real
+`plan validate` on it, and its extractor reads the four-backtick fence the nested mermaid
+block needs.
+
+**Why the prompt says "exactly that form".** The core reads one transition form per diagram
+type and ignores every other line (D-26), so `A[Pending] -->|T1 cancel| B` is silently not a
+transition, and its `T1` identifies nothing. The prompt says so, rather than the core guessing
+at mermaid.
+
+**Not yet tried on real tickets.** Whether the planner writes a table where one helps, and
+not for every criterion; whether it draws the refused transitions; and whether a developer
+reads the printed cases at the gate more carefully than the prose. Record what changes here.
