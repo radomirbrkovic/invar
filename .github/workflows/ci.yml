@@ -109,8 +109,31 @@ jobs:
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
+      # Strict, except for one warning: since Claude Code 2.1.336 the validator
+      # warns that claude.ai refuses a plugin with files in `bin/`. Shipping
+      # `bin/invar` and giving up claude.ai distribution was decided in M1-17
+      # (`plugin/NOTES.md` §6), so that warning, and only that one, is allowed.
+      # Errors still fail the first command; any other warning fails the second.
       - name: Validate the plugin
-        run: claude plugin validate ./plugin --strict
+        run: |
+          set -eu
+          claude plugin validate ./plugin
+          claude plugin validate ./plugin --strict --json > /tmp/validate.json || true
+          python3 - /tmp/validate.json <<'PY'
+          import json, sys
+          known = "claude.ai refuses a plugin with files in its bin/ folder"
+          report = json.load(open(sys.argv[1]))
+          found = []
+          for part in [report["manifest"], *report["contents"]]:
+              for w in part["warnings"] + part["errors"]:
+                  if not (w["path"] == "bin" and w["message"].startswith(known)):
+                      found.append(f'{part["file"]}: {w["path"]}: {w["message"]}')
+          for line in found:
+              print(f"::error::{line}")
+          if not found and not report["success"]:
+              print(f"::notice::allowed: bin/ warning (plugin/NOTES.md §6)")
+          sys.exit(1 if found else 0)
+          PY
 
       # The tree `release.yml` publishes: a marketplace with the plugin in
       # `invar/`. Built here without binaries, which are not part of what is
