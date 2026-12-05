@@ -198,9 +198,11 @@ fn the_context_files_hold_the_marker_and_headings_and_never_any_content() {
     ] {
         let text = read(&dir, name);
         assert_eq!(text.lines().next(), Some(MARKER), "{name}");
-        // Every line is the marker, blank, a heading, or the comment that shows
-        // the form of an invariant id: nothing a team did not write itself.
-        for line in text.lines() {
+        // Every line is the marker, blank, a heading, or one of the comments that
+        // show the form of an invariant id and of a facts table: nothing a team did
+        // not write itself.
+        let forms = text.replace(super::FACTS_FORM, "");
+        for line in forms.lines() {
             assert!(
                 line.is_empty()
                     || line == MARKER

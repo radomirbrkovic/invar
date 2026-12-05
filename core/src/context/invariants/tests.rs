@@ -191,8 +191,8 @@ fn contract_example(number: &str) -> String {
 }
 
 #[test]
-fn contract_7_1_has_three_ids_with_a_gap_in_file_order() {
-    let numbers: Vec<u64> = parse(&contract_example("7.1"))
+fn contract_8_1_has_three_ids_with_a_gap_in_file_order() {
+    let numbers: Vec<u64> = parse(&contract_example("8.1"))
         .ids()
         .unwrap()
         .iter()
@@ -202,16 +202,16 @@ fn contract_7_1_has_three_ids_with_a_gap_in_file_order() {
 }
 
 #[test]
-fn contract_7_2_has_no_ids() {
+fn contract_8_2_has_no_ids() {
     assert_eq!(
-        parse(&contract_example("7.2")),
+        parse(&contract_example("8.2")),
         Invariants::WithoutIds { count: 2 }
     );
 }
 
 #[test]
-fn contract_7_3_names_its_three_problems_on_the_lines_it_says() {
-    let lines: Vec<Option<usize>> = problems(&contract_example("7.3"))
+fn contract_8_3_names_its_three_problems_on_the_lines_it_says() {
+    let lines: Vec<Option<usize>> = problems(&contract_example("8.3"))
         .into_iter()
         .map(|(line, _)| line)
         .collect();

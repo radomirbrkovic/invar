@@ -582,7 +582,7 @@ fn the_help_describes_both_outputs() {
         .stdout(contains("context"));
 }
 
-// --- invariant ids (business-context.md §6, #158) ------------------------------------
+// --- invariant ids (business-context.md §5, #158) ------------------------------------
 
 /// Thirty invariants of a realistic length, with ids or without.
 fn thirty_invariants(ids: bool) -> String {

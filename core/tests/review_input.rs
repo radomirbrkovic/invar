@@ -569,7 +569,7 @@ fn each_invariant_is_marked_named_or_not_named_from_its_id() {
     let repo = Repo::new(&approved_with_invariant_ids());
     // Not committed, so the snapshot holds no hash this machine's git could change;
     // the file is read from the working tree all the same.
-    repo.write("BUSINESS_CONTEXT.md", &business_example("7.1"));
+    repo.write("BUSINESS_CONTEXT.md", &business_example("8.1"));
     let out = stdout_of(&repo.review_input().success());
 
     let binding = out.find("=== end of BUSINESS_CONTEXT.md ===").unwrap();
@@ -598,7 +598,7 @@ fn each_invariant_is_marked_named_or_not_named_from_its_id() {
 #[test]
 fn without_ids_nothing_is_marked() {
     let repo = Repo::new(&approved_plan());
-    repo.write("BUSINESS_CONTEXT.md", &business_example("7.2"));
+    repo.write("BUSINESS_CONTEXT.md", &business_example("8.2"));
     repo.commit("context");
     let out = stdout_of(&repo.review_input().success().stderr(""));
     assert!(out.contains("Every query on team data is scoped"), "{out}");
@@ -608,7 +608,7 @@ fn without_ids_nothing_is_marked() {
 #[test]
 fn ids_with_problems_are_not_marked_and_stderr_says_why() {
     let repo = Repo::new(&approved_with_invariant_ids());
-    repo.write("BUSINESS_CONTEXT.md", &business_example("7.3"));
+    repo.write("BUSINESS_CONTEXT.md", &business_example("8.3"));
     repo.commit("context");
     let assert = repo.review_input().success();
     assert!(!stdout_of(&assert).contains("=== invariants of"));

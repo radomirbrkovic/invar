@@ -630,7 +630,7 @@ fn the_ids_the_plan_names_and_the_count_it_does_not_are_one_line() {
     let project = Project::new(&approved_with_invariant_ids());
     fs::write(
         project.root().join("BUSINESS_CONTEXT.md"),
-        business_example("7.1"),
+        business_example("8.1"),
     )
     .unwrap();
     let stdout = stdout_of(&project.pr_body(&["SHOP-214"]).success());
@@ -649,7 +649,7 @@ fn without_ids_the_description_is_as_before() {
     let before = stdout_of(&project.pr_body(&["SHOP-214"]).success());
     fs::write(
         project.root().join("BUSINESS_CONTEXT.md"),
-        business_example("7.2"),
+        business_example("8.2"),
     )
     .unwrap();
     assert_eq!(stdout_of(&project.pr_body(&["SHOP-214"]).success()), before);

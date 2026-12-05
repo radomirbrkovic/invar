@@ -224,9 +224,13 @@ fn the_context_files_hold_the_marker_and_headings_and_no_content() {
             Some("<!-- invar-context: v1 -->"),
             "{name}"
         );
+        // A comment may run across lines, as the form of a facts table does.
+        let mut in_comment = false;
         for line in text.lines() {
+            let commented = in_comment || line.starts_with("<!--");
+            in_comment = commented && !line.contains("-->");
             assert!(
-                line.is_empty() || line.starts_with("<!--") || line.starts_with('#'),
+                line.is_empty() || commented || line.starts_with('#'),
                 "{name} holds content: {line:?}"
             );
         }

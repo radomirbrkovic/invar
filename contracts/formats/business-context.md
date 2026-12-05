@@ -1,12 +1,13 @@
 # Contract: `BUSINESS_CONTEXT.md`
 
-**Version:** 1.0.0 — first version: what the core already relies on, and invariant ids; see §8
+**Version:** 1.1.0 — facts tables under `## Regional / parameterized facts`, read against a Plan's case rows; see §11
 **Status:** stable
 **Implements:** §5 (Business context), §5c (Context delivery), M1-14 (`context show`),
-#158 (invariant ids)
+#158 (invariant ids), #179 (facts tables against case rows)
 **Read by:** the core (`core/src/context/`: `context show`; `context/invariants/`:
-`plan validate`, `plan approve`, `review-input`, `pr-body`), the planner and reviewer
-agents (as prose), any later reimplementation
+`plan validate`, `plan approve`, `review-input`, `pr-body`; `context/facts/`:
+`plan validate`, `plan approve`), the planner and reviewer agents (as prose), any
+later reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made
 > deliberately, in its own PR, with the reason recorded, the version bumped,
@@ -29,7 +30,10 @@ The file is read by the core in two ways:
   session, and `--planning` for the planner (§2, §3). Never `--conventions`, which the
   coder reads: the coder meets business rules only as the approved Plan states them (§5c);
 - **by invariant id**, under `## Invariants` (§5), so the gate and the review can say which
-  invariants a Plan names and which it leaves out.
+  invariants a Plan names and which it leaves out;
+- **by facts table**, under `## Regional / parameterized facts` (§6), so that a case row
+  of a Plan (`plan-header.md` §6.7) whose values form no combination of the table is
+  named before the developer approves it.
 
 `AI_CONTEXT.md` follows §2 and §3 too (the same reader), and has no ids.
 
@@ -79,6 +83,12 @@ The scaffold of §4 is empty by this rule, comment included.
 <!-- - INV-1: ... -->
 
 ## Regional / parameterized facts
+
+<!--
+| country | provider | cutoff |
+|---------|----------|--------|
+| ...     | ...      | ...    |
+-->
 ```
 
 Only when the file does not exist; an existing file is never touched. The three headings
@@ -89,8 +99,10 @@ are the ones the planner is told to read:
 - `## Regional / parameterized facts` — facts that differ by region or setting, which
   oblige the planner to ask which applies.
 
-The comment under `## Invariants` shows the form of an id (§5) and states no rule.
-*Code:* `core/src/init/mod.rs` (`business_context`, `INVARIANT_FORM`).
+The comment under `## Invariants` shows the form of an id (§5), and the one under
+`## Regional / parameterized facts` the form of a facts table (§6). Neither states a
+rule: the columns are an example, and `...` is a placeholder. *Code:*
+`core/src/init/mod.rs` (`business_context`, `INVARIANT_FORM`, `FACTS_FORM`).
 
 ## 5. Invariant ids
 
@@ -110,7 +122,8 @@ The comment under `## Invariants` shows the form of an id (§5) and states no ru
   sub-item, belongs to the item above it**, which keeps its one id.
 - A line of text that is not a list item is not an invariant, and is not read. Items in a
   fenced code block or an HTML comment are not invariants.
-- `## Terms` and `## Regional / parameterized facts` have no ids in this version.
+- `## Terms` and `## Regional / parameterized facts` have no ids in this version. The
+  facts are read by table instead (§6).
 
 **Ids are stable names, like ADR numbers.** A Plan, a decision entry or a pull request may
 cite `INV-2`, and the citation must keep meaning the same rule after the file has changed.
@@ -148,7 +161,143 @@ join key (D-4).
 
 *Code:* `core/src/context/invariants/mod.rs` (`parse`, `Invariants`).
 
-## 6. The binding limit
+## 6. Facts tables
+
+*New in 1.1.0.* A fact that differs by region or setting — which payment provider a
+country uses, its cutoff, its time zone — is a combination of values. Written as a
+table, it can be held against the case rows of a Plan, table against table: a row that
+pairs `RS` with `Stripe` when the table says `RS` uses `Paypal` is named before the
+developer approves it, by the core, without a model and without reading prose (D-5).
+
+### 6.1 What is read
+
+- **The section** is a level-2 heading whose text is `Regional / parameterized facts`,
+  alone or followed by whitespace and more words, as `invar init` writes it. It runs to
+  the next level-1 or level-2 heading; level-3 headings inside it are allowed. Several
+  such sections are read as one.
+- **Only tables are read.** Prose, lists and every other line of the section stay prose:
+  the planner reads them, the core does not (D-5). Lines in a fenced code block or an HTML
+  comment are not read, so the scaffold's comment (§4) is no table.
+- **A table** is a run of consecutive lines whose text, after any indentation, starts with
+  `|`. The first line that does not start with `|` ends it; a later run is another table.
+  A row's cells are what lies between its `|`s: the leading `|` is required and a trailing
+  `|` is optional, `\|` is a `|` inside a cell, and a cell is read without the whitespace
+  around it. These are the rules of a case table (`plan-header.md` §6.7, rules 1 and 2).
+- **Its first row is the header**: the names of the columns. **Its second row is the
+  delimiter row**, one cell per column, each one or more `-` with an optional `:` at either
+  end. **Every row after it is a data row**: one combination that holds.
+- **A table with no data row is no table** (D-10). It neither matches nor refuses
+  anything.
+- **Several tables are each read on their own** (D-8), in file order: a country's provider
+  in one and its time zone in another are two facts, not one combination.
+
+```markdown
+## Regional / parameterized facts
+
+Payment providers by country. Ask which applies when a ticket does not say.
+
+| country | provider | cutoff |
+|---------|----------|--------|
+| DE      | Stripe   | 18:00  |
+| AT      | Stripe   | 17:00  |
+| RS      | Paypal   | 16:00  |
+| *       | Manual   | 12:00  |
+```
+
+The sentence is prose and is not read. The table says four combinations hold, the last
+one in every country (§6.2).
+
+### 6.2 Comparing
+
+A **name** is a header cell; a **value** is a data cell. Both are compared the same way
+(D-6):
+
+- **trimmed**, without the whitespace around them;
+- **case-insensitively**, by their Unicode lowercase;
+- with `\|` read as `|`.
+
+So `Stripe`, ` stripe ` and `STRIPE` are one value, and `Country` and `country` one name.
+Nothing else is normalized: `18:00` is not `18.00`, and `Germany` is not `DE`.
+
+**`*` matches anything** (D-7). A data cell that is exactly `*` matches every value in its
+column, the empty one included. In a case row `*` is an ordinary value, matched only by
+`*` or a facts cell that is `*`. `\*` and `**` are ordinary values too.
+
+### 6.3 A case row against a facts table
+
+A case row of a Plan (`plan-header.md` §6.7) has values in named columns: its inputs, and
+its results named without `→ `. `→ provider` in a case table is the column `provider`. The
+case id and the `inv` column (`plan-header.md` §6.7) are not compared.
+
+**The shared columns** of a case table and a facts table are the columns whose names
+compare equal (§6.2). For each case row and each facts table that share at least one
+column:
+
+- the row **holds** when some data row of the facts table matches it in every shared
+  column: the facts cell is `*`, or compares equal to the case's value;
+- otherwise the row is **a combination the table does not have**.
+
+Only the shared columns are compared (D-9). A facts table with `country`, `provider` and
+`cutoff`, against a case table with `country` and `→ provider`, compares `country` and
+`provider` and ignores `cutoff`. A case table that shares only `country` holds when its
+country appears in the table at all, or the table has a `*` row.
+
+When a case table has two columns that compare equal to one name, such as `provider` and
+`→ provider`, each of their values must match the same data row.
+
+A row must hold against **every** facts table it shares a column with (D-8). A case table
+that shares no column with a facts table is not compared with it.
+
+| Case row | Holds against the table of §6.1? |
+|---|---|
+| `country: DE`, `→ provider: stripe` | yes: `DE`, `Stripe` |
+| `country: FR`, `→ provider: Manual` | yes: the `*` row |
+| `country: RS`, `→ provider: Stripe` | **no**: `RS` is `Paypal`, and `*` is `Manual` |
+| `country: DE`, `cutoff: 17:00` | **no**: `DE` is `18:00`; `AT` is `17:00` |
+| `status: paid`, `→ response: 200` | not compared: no shared column |
+
+**A combination the table does not have is a warning, never a refusal** (D-12). `plan
+validate` prints it for a draft and still passes, and `plan approve` prints it at the gate
+before the approval (`plan-header.md` §6.8). The table may not yet hold a fact the ticket
+itself introduces, and the developer, who knows, decides. The warning names the case
+(`AC2.R3`), its line in the Plan, the shared values, and the line of the facts table's
+header in this file:
+
+```
+.invar/plans/SHOP-214-cancel-order/spec.md:31: warning: `AC2.R3` has `country: RS`, `provider: Stripe`, a combination the facts table at BUSINESS_CONTEXT.md:24 does not have; correct the row, or ask the developer whether the table is out of date (business-context.md §6)
+```
+
+### 6.4 Problems
+
+A facts table whose structure cannot be read honestly is a **problem**, checked by `plan
+validate` and `plan approve` with the other problems of the file (§5.2), each at its line
+of this file (D-11):
+
+- **a missing delimiter row**: the second row is not one, or the table has only a header;
+- **a row with another number of cells than the header**, the delimiter row included;
+- **an empty header cell**;
+- **two columns with one name**, after comparing (§6.2): `Country` and ` country`.
+
+A row with the wrong number of cells cannot say which value is in which column, and an
+empty or repeated name cannot say which case column it meets. Matching anyway would warn
+about rows that are right, or let through rows that are wrong.
+
+### 6.5 Without facts tables
+
+**A file without a facts table behaves as before this version**, and so does a Plan whose
+case tables share no column with one, or that has no case table (D-13). An absent,
+unrecognized or empty file has no facts tables. A table with no data row is no table
+(D-10).
+
+**An approved Plan is not held to the facts again** (`plan-header.md` D-22, D-28). The
+facts are checked for a draft and for every new approval, `--reapprove` included, and
+never for a Plan already approved: the file is the team's to change after an approval,
+and the body is frozen.
+
+*Code:* `core/src/context/facts/mod.rs` (`parse`, `Facts`); the comparison in
+`core/src/gate/facts/mod.rs`.
+
+## 7. The binding limit
 
 `invar context show --binding` prints both context files with their labels, and refuses
 output longer than `context.binding_limit` characters (`invar-yaml.md` §3.4; default 9,000,
@@ -158,9 +307,9 @@ characters into a file the agent is not asked to read. Ids add a few characters 
 invariant and count like any other text. *Code:* `core/src/context/mod.rs`
 (`render_as_within`).
 
-## 7. Examples
+## 8. Examples
 
-### 7.1 Valid — ids with a gap, out of order, one wrapped
+### 8.1 Valid — ids with a gap, out of order, one wrapped
 
 ```markdown
 <!-- invar-context: v1 -->
@@ -184,7 +333,7 @@ invariant and count like any other text. *Code:* `core/src/context/mod.rs`
 
 `INV-2` was removed, and its number stays unused.
 
-### 7.2 Valid — no ids, as before 1.0.0
+### 8.2 Valid — no ids, as before 1.0.0
 
 ```markdown
 <!-- invar-context: v1 -->
@@ -196,7 +345,7 @@ invariant and count like any other text. *Code:* `core/src/context/mod.rs`
 
 `plan approve` warns once that coverage cannot be shown.
 
-### 7.3 Invalid — a duplicate, a malformed id, an item without one
+### 8.3 Invalid — a duplicate, a malformed id, an item without one
 
 ```markdown
 <!-- invar-context: v1 -->
@@ -211,7 +360,49 @@ invariant and count like any other text. *Code:* `core/src/context/mod.rs`
 Line 5 repeats `INV-1`; line 6's `inv-2:` is not an id; line 7 has none while the others
 do. `plan validate` names all three.
 
-## 8. Decisions and their reasons
+### 8.4 Valid — two facts tables, a wildcard and prose
+
+```markdown
+<!-- invar-context: v1 -->
+## Regional / parameterized facts
+
+Ask which country applies when a ticket does not say.
+
+| country | provider |
+|---------|----------|
+| DE      | Stripe   |
+| RS      | Paypal   |
+| *       | Manual   |
+
+| Country | time zone     |
+|---------|---------------|
+| DE      | Europe/Berlin |
+| RS      | Europe/Belgrade |
+
+| region | note |
+|--------|------|
+```
+
+Two tables. A case row with `country` and `→ provider` is held to the first; one with
+`country` alone to both, so `RS` passes and `FR` holds against the first (`*`) and not
+the second. The third table has no data row, so it is no table. The sentence is not read.
+
+### 8.5 Invalid — four problems in one table
+
+```markdown
+<!-- invar-context: v1 -->
+## Regional / parameterized facts
+
+| country | Country |  | cutoff |
+| DE      | Stripe  | x | 18:00 |
+| RS      | Paypal  |
+```
+
+Line 4 has an empty header cell and two columns named `country`; line 5 is not a
+delimiter row; line 6 has two cells and the header four. `plan validate` names each, at
+its line of `BUSINESS_CONTEXT.md`, for every draft.
+
+## 9. Decisions and their reasons
 
 **D-1 — Ids are names, not positions.** Criterion ids (`plan-header.md` D-18) are
 contiguous because they live and die with one Plan. Invariant ids outlive every Plan that
@@ -231,12 +422,30 @@ words without covering anything. With ids, "the Plan names `INV-2`" and "`AC3` c
 facts, and the judgement left — does `AC3` really catch a broken `INV-2`? — stays the
 developer's at the gate.
 
-## 9. Open questions
+## 10. Open questions
 
 - **Ids for regional / parameterized facts**, for the mandatory clarifying question (§5).
   Later, as a separate step (#158).
 
-## 10. Version history
+## 11. Version history
+
+**1.1.0 — facts tables (#179).** §6 is new: the tables under `## Regional / parameterized
+facts`, how a name and a value are compared, `*`, how a case row of a Plan is held to
+them, and the problems of a table. The scaffold (§4) gains a comment with the form of a
+table. §6 to §10 of 1.0.0 are now §7 to §11.
+
+**Why:** the facts that differ by region were prose the planner was asked to respect, and
+a case row contradicting one reached the gate unnoticed. With case tables in a Plan
+(`plan-header.md` 1.11.0), a table of facts can be held to them mechanically (D-5).
+
+**Compatibility:** a file without a table under the heading, and a Plan whose case tables
+share no column with one, behave as before (§6.5). A combination a table lacks is a
+warning, never a refusal (D-12). A malformed table is a new problem: a file that already
+held a table in that section with a row missing a cell, or with a repeated column name,
+now has every draft refused until the table is fixed (D-11). The scaffold's new comment is
+not content (§3), so a freshly scaffolded file is still empty; an existing file is never
+touched.
+
 
 **1.0.0 — first version (#158).** §2 to §4 and §6 write down what the core already did:
 the marker, the empty-file rule, the scaffold (with the new comment under
