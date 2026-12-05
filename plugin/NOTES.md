@@ -201,6 +201,15 @@ it is not project-local.
 **Decided in M1-17: option 1, `bin/invar`.** The reasons and what it takes are
 in §13.
 
+**Since Claude Code 2.1.336 the validator says so.** `claude plugin validate`
+warns: *claude.ai refuses a plugin with files in its bin/ folder, though Claude
+Code loads it.* Checked on 2026-12-05: 2.1.335 does not warn, 2.1.336 and
+2.1.337 do. With `--strict` that one warning failed CI on every branch. It is
+the trade-off above, already made, so the `plugin` job in `ci.yml` allows that
+warning and only that one: it runs the validator once without `--strict`, so
+any error fails, and once with `--strict --json`, failing on every other
+warning. If the decision above changes, remove the exception with it.
+
 ## 7. What a hook receives and returns
 
 ### On stdin
