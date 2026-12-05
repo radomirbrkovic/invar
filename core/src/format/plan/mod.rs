@@ -450,6 +450,10 @@ pub struct Checked {
     /// Where the Plan names and cites invariants, when its header could be read:
     /// for `plan validate`, which holds them to `BUSINESS_CONTEXT.md`.
     pub invariant_refs: Option<InvariantRefs>,
+    /// The criteria with their cases, when its header could be read: for `plan
+    /// validate`, which holds the cases to the facts tables of `BUSINESS_CONTEXT.md`
+    /// (§6.8).
+    pub criteria: Option<Vec<Criterion>>,
 }
 
 struct Analysis {
@@ -471,6 +475,7 @@ fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
             module: None,
             approval_values: Vec::new(),
             invariant_refs: None,
+            criteria: None,
         },
     };
 
@@ -577,10 +582,12 @@ fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
         mode,
     });
     let invariant_refs = plan.as_ref().map(Plan::invariant_refs);
+    let criteria = plan.as_ref().map(Plan::criteria);
     Analysis {
         plan,
         checked: Checked {
             invariant_refs,
+            criteria,
             problems: found,
             ticket: parsed.ticket,
             status: parsed.status,

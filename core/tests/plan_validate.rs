@@ -856,3 +856,147 @@ fn a_malformed_inv_cell_is_refused_at_the_row_and_cites_nothing() {
         "{out}"
     );
 }
+
+// --- case rows against the facts tables (plan-header.md §6.8, #179) ----------------
+
+const PROVIDERS: &str =
+    "\n| country | provider |\n|---|---|\n| DE | Stripe |\n| RS | Paypal |\n| * | Manual |\n";
+
+/// A criterion with a case table; its rows `R1` and `R2` are on lines 30 and 31 of
+/// `plan_with`.
+fn checkout(r1: &str, r2: &str) -> String {
+    format!(
+        "- AC1: Given an order, when it is paid, then:\n\n  \
+         | case | country | → provider | → response |\n  |---|---|---|---|\n  \
+         | R1 | {r1} | 200 |\n  | R2 | {r2} | 200 |\n"
+    )
+}
+
+#[test]
+fn a_row_the_facts_table_lacks_is_a_warning_and_the_plan_stays_valid() {
+    let project = Project::new("");
+    // The table's header is on line 9.
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("DE | stripe", " rs | Stripe"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["SHOP-214"]).success());
+    assert_eq!(
+        out,
+        format!(
+            "{SPEC_214}:31: warning: `AC1.R2` has `country: rs`, `provider: Stripe`, a \
+             combination the facts table at BUSINESS_CONTEXT.md:9 does not have; correct the \
+             row, or ask the developer whether the table is out of date \
+             (business-context.md §6)\nok: {SPEC_214}\n"
+        )
+    );
+}
+
+const SPEC_214: &str = ".invar/plans/SHOP-214-cancel-unpaid-order/spec.md";
+
+#[test]
+fn a_warning_is_printed_with_the_problems_of_an_invalid_plan() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-2: team scope.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("RS | Stripe", "FR | Manual"),
+            "- AI_CONTEXT: thin\n- BUSINESS_CONTEXT INV-2: scoped.\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["SHOP-214"]).failure());
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 2, "{out}");
+    assert!(
+        lines[0].contains("no criterion or case row cites it"),
+        "{out}"
+    );
+    assert!(lines[1].contains("spec.md:30: warning: `AC1.R1`"), "{out}");
+}
+
+#[test]
+fn rows_that_hold_or_share_no_column_print_nothing_but_ok() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("DE | Stripe", "FR | Manual"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["SHOP-214"]).success());
+    assert_eq!(out, format!("ok: {SPEC_214}\n"));
+
+    let unrelated = Project::new("");
+    unrelated.business_with_facts(
+        "- INV-1: paid orders stay.\n",
+        "\n| region | vat |\n|---|---|\n| EU | 20% |\n",
+    );
+    unrelated.plan(
+        NAME,
+        &plan_with(
+            &checkout("RS | Stripe", "FR | Stripe"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&unrelated.validate(&["SHOP-214"]).success());
+    assert_eq!(out, format!("ok: {SPEC_214}\n"));
+}
+
+#[test]
+fn without_a_facts_table_nothing_is_warned() {
+    let plan = plan_with(
+        &checkout("RS | Stripe", "FR | Stripe"),
+        "- AI_CONTEXT: thin\n",
+    );
+    let prose = Project::new("");
+    prose.business_with_facts("- INV-1: paid orders stay.\n", "- VAT: 19% in DE.\n");
+    prose.plan(NAME, &plan);
+    assert_eq!(
+        out_of(&prose.validate(&["SHOP-214"]).success()),
+        format!("ok: {SPEC_214}\n")
+    );
+
+    let absent = Project::new("");
+    absent.plan(NAME, &plan);
+    assert_eq!(
+        out_of(&absent.validate(&["SHOP-214"]).success()),
+        format!("ok: {SPEC_214}\n")
+    );
+}
+
+#[test]
+fn an_approved_plan_is_not_warned_about() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    let approved = plan_with(
+        &checkout("RS | Stripe", "FR | Stripe"),
+        "- AI_CONTEXT: thin\n",
+    )
+    .replace("Status: draft", "Status: approved");
+    project.plan(NAME, &approved);
+    let out = out_of(&project.validate(&["SHOP-214"]).success());
+    assert!(!out.contains("warning"), "{out}");
+}
+
+#[test]
+fn every_draft_is_warned_about_with_all_drafts() {
+    let project = Project::new("");
+    project.business_with_facts("- INV-1: paid orders stay.\n", PROVIDERS);
+    project.plan(
+        NAME,
+        &plan_with(
+            &checkout("RS | Stripe", "FR | Manual"),
+            "- AI_CONTEXT: thin\n",
+        ),
+    );
+    let out = out_of(&project.validate(&["--all-drafts"]).success());
+    assert!(out.contains("spec.md:30: warning: `AC1.R1`"), "{out}");
+    assert!(out.contains("ok: "), "{out}");
+}

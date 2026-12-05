@@ -21,6 +21,7 @@ use crate::diagnostics::Diagnostics;
 use crate::format::plan::{InvariantRefs, Mode, Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{self, LookupError, SPEC_FILE};
+use crate::gate::facts as gate_facts;
 use crate::gate::invariants;
 
 #[cfg(test)]
@@ -35,9 +36,22 @@ pub struct Report {
     pub status: Option<Status>,
     /// Every problem found; empty for a valid Plan.
     pub problems: Diagnostics,
+    /// What is printed and refuses nothing: the case rows the facts tables of
+    /// `BUSINESS_CONTEXT.md` do not have (plan-header.md §6.8).
+    pub warnings: Diagnostics,
 }
 
 impl Report {
+    /// A report of `problems` alone, for a command that refuses a Plan on them.
+    pub fn refused(spec: &Path, status: Option<Status>, problems: Diagnostics) -> Self {
+        Self {
+            spec: spec.to_owned(),
+            status,
+            problems,
+            warnings: Diagnostics::new(),
+        }
+    }
+
     pub fn is_valid(&self) -> bool {
         self.problems.is_empty()
     }
@@ -60,6 +74,7 @@ pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
     });
 
     let mut status = None;
+    let mut warnings = Diagnostics::new();
     match read_text(spec) {
         Err(problem) => problems.general(problem),
         Ok(text) => {
@@ -72,6 +87,9 @@ pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
                 && let Some(refs) = &checked.invariant_refs
             {
                 problems.extend(business_context_problems(root, refs));
+                if let (Ok(found), Some(criteria)) = (facts::load(root), &checked.criteria) {
+                    warnings = gate_facts::warnings(&gate_facts::check(&found, criteria));
+                }
             }
             if let (Some(name), Some(dir_ticket), Some((ticket, line))) =
                 (&dir_name, &dir_ticket, &checked.ticket)
@@ -86,6 +104,7 @@ pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
         spec: spec.to_owned(),
         status,
         problems,
+        warnings,
     }
 }
 

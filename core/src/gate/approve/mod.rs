@@ -276,13 +276,8 @@ pub fn prepare(
     }
     let original = read(spec)?;
     // Validation just passed; this fails only if the file changed since.
-    let plan = Plan::parse(&original, mode).map_err(|problems| {
-        ApproveError::Invalid(Report {
-            spec: spec.to_owned(),
-            status: None,
-            problems,
-        })
-    })?;
+    let plan = Plan::parse(&original, mode)
+        .map_err(|problems| ApproveError::Invalid(Report::refused(spec, None, problems)))?;
     let current = approval::current_digest(&plan);
     let recorded = plan.header().recorded_acceptance();
     let differing_flag = flag.filter(|value| *value != recorded);
@@ -308,21 +303,21 @@ pub fn prepare(
             }
             let problems = Plan::problems_as_draft(&original, mode);
             if !problems.is_empty() {
-                return Err(ApproveError::Unnumbered(Report {
-                    spec: spec.to_owned(),
-                    status: Some(Status::Approved),
+                return Err(ApproveError::Unnumbered(Report::refused(
+                    spec,
+                    Some(Status::Approved),
                     problems,
-                }));
+                )));
             }
             // A new approval holds the Plan to BUSINESS_CONTEXT.md as it is now, as
             // `plan validate` holds a draft (#158, #179).
             let problems = validate::business_context_problems(root, &plan.invariant_refs());
             if !problems.is_empty() {
-                return Err(ApproveError::Invalid(Report {
-                    spec: spec.to_owned(),
-                    status: Some(Status::Approved),
+                return Err(ApproveError::Invalid(Report::refused(
+                    spec,
+                    Some(Status::Approved),
                     problems,
-                }));
+                )));
             }
             Some(prior)
         }
@@ -558,11 +553,7 @@ fn read(spec: &Path) -> Result<String, ApproveError> {
             "not valid UTF-8 (first invalid byte at offset {}); save the Plan as UTF-8",
             err.utf8_error().valid_up_to()
         ));
-        ApproveError::Invalid(Report {
-            spec: spec.to_owned(),
-            status: None,
-            problems,
-        })
+        ApproveError::Invalid(Report::refused(spec, None, problems))
     })
 }
 
