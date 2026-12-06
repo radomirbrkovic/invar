@@ -21,6 +21,11 @@ mod tests;
 /// The most combinations listed for one table; the rest are counted.
 pub const LIMIT: usize = 50;
 
+/// The most combinations enumerated for one table. Past it, the table is one line
+/// with the number, and nothing is enumerated: every combination is held against
+/// every row, and ten values in each of eight columns would take half a minute.
+pub const MOST: u128 = 1_000_000;
+
 /// The line the list starts with when the facts tables cannot be read.
 const FACTS_UNREADABLE: &str = "the facts tables of BUSINESS_CONTEXT.md cannot be read, so no \
                                 combination is left out for them";
@@ -39,6 +44,9 @@ pub struct Uncovered {
     pub listed: Vec<Vec<String>>,
     /// Every uncovered combination the facts tables leave in.
     pub total: usize,
+    /// The number of combinations, when it is past [`MOST`] and none was enumerated;
+    /// `listed` is then empty and `total` zero.
+    pub too_many: Option<u128>,
 }
 
 /// The list `plan audit input` and `plan audit report` print: one block per table
@@ -104,6 +112,25 @@ fn table(criterion: &str, rows: &[Case], facts: &[Table]) -> Option<Uncovered> {
     if columns.is_empty() {
         return None;
     }
+    let inputs = || {
+        columns
+            .iter()
+            .map(|column| column.name.to_owned())
+            .collect()
+    };
+    let product = columns.iter().fold(1u128, |product, column| {
+        product.saturating_mul(column.values.len() as u128)
+    });
+    if product > MOST {
+        return Some(Uncovered {
+            criterion: criterion.to_owned(),
+            line: first.table,
+            inputs: inputs(),
+            listed: Vec::new(),
+            total: 0,
+            too_many: Some(product),
+        });
+    }
     // Each row's cells in those columns, as compared: `None` for an empty one.
     let cells: Vec<Vec<Option<String>>> = rows
         .iter()
@@ -155,12 +182,10 @@ fn table(criterion: &str, rows: &[Case], facts: &[Table]) -> Option<Uncovered> {
     (total > 0).then(|| Uncovered {
         criterion: criterion.to_owned(),
         line: first.table,
-        inputs: columns
-            .iter()
-            .map(|column| column.name.to_owned())
-            .collect(),
+        inputs: inputs(),
         listed,
         total,
+        too_many: None,
     })
 }
 
@@ -186,13 +211,17 @@ pub fn render(uncovered: &[Uncovered], facts_unreadable: bool) -> String {
         let _ = writeln!(out, "  {FACTS_UNREADABLE}");
     }
     for table in uncovered {
-        let _ = writeln!(
-            out,
-            "  {}, table at line {} ({}):",
+        let heading = format!(
+            "  {}, table at line {} ({})",
             table.criterion,
             table.line,
             table.inputs.join(", ")
         );
+        if let Some(product) = table.too_many {
+            let _ = writeln!(out, "{heading}: {product} combinations, too many to list");
+            continue;
+        }
+        let _ = writeln!(out, "{heading}:");
         for combination in &table.listed {
             let values: Vec<String> = table
                 .inputs

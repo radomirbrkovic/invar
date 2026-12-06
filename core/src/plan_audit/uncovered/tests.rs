@@ -330,3 +330,44 @@ fn the_same_plan_and_facts_give_the_same_bytes() {
         "{first}"
     );
 }
+
+#[test]
+fn past_a_million_combinations_nothing_is_enumerated_and_one_line_says_so() {
+    // 8 values in each of 7 columns: 2,097,152 combinations, more than MOST.
+    let mut table = "| case | c0 | c1 | c2 | c3 | c4 | c5 | c6 | → r |\n\
+                     |---|---|---|---|---|---|---|---|---|\n"
+        .to_owned();
+    for n in 1..=8 {
+        table.push_str(&format!("| R{n} |"));
+        for column in 0..7 {
+            table.push_str(&format!(" v{column}{n} |"));
+        }
+        table.push_str(" x |\n");
+    }
+    let plan = one_table(&table);
+    let started = std::time::Instant::now();
+    let found = compute(&plan, &[]);
+    assert!(started.elapsed().as_secs() < 1, "{:?}", started.elapsed());
+    assert_eq!(found[0].too_many, Some(2_097_152));
+    assert_eq!((found[0].listed.len(), found[0].total), (0, 0));
+    let line = plan[0].cases[0].table;
+    assert_eq!(
+        list(&plan, Some(&Facts::None)),
+        format!(
+            "  AC1, table at line {line} (c0, c1, c2, c3, c4, c5, c6): 2097152 combinations, \
+             too many to list\n"
+        )
+    );
+}
+
+#[test]
+fn a_table_within_the_bound_is_enumerated_as_before() {
+    // 4 values in each of 4 columns: 256 combinations, far under MOST.
+    let mut table = "| case | a | b | c | d | → r |\n|---|---|---|---|---|---|\n".to_owned();
+    for n in 1..=4 {
+        table.push_str(&format!("| R{n} | a{n} | b{n} | c{n} | d{n} | x |\n"));
+    }
+    let found = compute(&one_table(&table), &[]);
+    assert_eq!(found[0].too_many, None);
+    assert_eq!(found[0].total, 256 - 4);
+}

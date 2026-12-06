@@ -281,7 +281,8 @@ table with two input columns or more, Invar takes the values each input column
 already has and lists the combinations no row covers. An empty cell means "any
 value", so it covers them all. Combinations the facts tables of
 `BUSINESS_CONTEXT.md` rule out are left out, and so is anything past 50 per table,
-which is counted instead. The list is computed, not judged: most tables leave
+which is counted instead. A table with more than 1,000,000 combinations is not
+enumerated at all: it gets one line with the number, `… too many to list`. The list is computed, not judged: most tables leave
 combinations out on purpose. The auditor sees the same list and reports as a note
 only the ones that matter, saying why.
 

@@ -60,7 +60,9 @@
   covers every value of its column. Combinations the facts tables of
   `BUSINESS_CONTEXT.md` rule out on input columns are left out; if a facts table
   cannot be read, nothing is left out and the list says so. At most 50 are listed
-  per table, then `… and <n> more (<total> uncovered)`. The report prints the list
+  per table, then `… and <n> more (<total> uncovered)`. A table with more than
+  1,000,000 combinations is not enumerated: one line gives the number, `AC4, table
+  at line 54 (c0, c1, …): <n> combinations, too many to list`. The report prints the list
   before the findings, and a Plan without such a table prints nothing new. The
   list is computed, never judged: it does not change the verdict. Plan audit
   contract 1.1.0.

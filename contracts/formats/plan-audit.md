@@ -242,7 +242,8 @@ it shares a column with. Results, `case` and `inv` are not compared. When
 `BUSINESS_CONTEXT.md` has a facts table that cannot be read (`business-context.md` §6.4),
 or the file cannot be read, nothing is left out, and the list says so (below).
 
-**The form.** One block per table with at least one uncovered combination left:
+**The form.** One block per table with at least one uncovered combination left, or with
+too many combinations to enumerate (below):
 
 ```
   <criterion>, table at line <n> (<input>, <input>, …):
@@ -258,11 +259,18 @@ or the file cannot be read, nothing is left out, and the list says so (below).
 - **At most 50 lines per table.** When more are uncovered, the 50 first are listed, then
   `    … and <m> more (<total> uncovered)`, where `<m>` is `<total>` minus 50 and
   `<total>` counts every uncovered combination of the table that the facts tables leave in.
+- **At most 1,000,000 combinations are enumerated per table.** Before it enumerates a
+  table, the core multiplies the numbers of values of its input columns that have values.
+  When that product exceeds 1,000,000, it enumerates nothing for the table, and its block
+  is one line instead of the heading and the combinations:
+  `  <criterion>, table at line <n> (<input>, <input>, …): <product> combinations, too
+  many to list` (on one line), `<product>` in decimal digits with no separator.
 - When the facts tables cannot be read, the list starts with the line
   `  the facts tables of BUSINESS_CONTEXT.md cannot be read, so no combination is left out
   for them` (on one line), before the first block, provided there is a block.
 
-When no table has an uncovered combination, there is **no list**: `input` prints no part
+When no table has an uncovered combination, or too many to enumerate, there is **no
+list**: `input` prints no part
 for it (§5.1), and the report no `uncovered combinations:` line (§7.1). The same Plan and
 the same `BUSINESS_CONTEXT.md` give the same bytes.
 
@@ -446,7 +454,12 @@ of them matter is a judgement, so it is the auditor's, as a note with its reason
 a verdict of the core: most tables leave combinations out on purpose. The facts tables rule
 out on input columns only, because a result is what the case predicts, not part of the
 combination; a combination the business does not have is not a gap. The list stops at 50 a
-table so that a wide table does not bury the findings, and says how many it left out. A
+table so that a wide table does not bury the findings, and says how many it left out. The
+computation stops too: every combination is held against every row, so its cost grows
+with the product of the columns' values, about 0.3 s for six columns of ten values, 3 s
+for seven and 30 s for eight. Past 1,000,000 combinations the core enumerates nothing
+and says how many there are, so that an audit never waits on a table that wide; a table
+that wide is one the developer reads by its rules, not by its gaps. A
 facts table that cannot be read rules out nothing, and the list says so rather than
 refusing: the audit is advisory (D-4), and `plan validate` reports the table.
 
@@ -476,7 +489,7 @@ named (§4.1): `combination-uncovered`, `actor-uncovered`, `existing-data-unhand
 `term-misused`. A blind-spot finding's text starts with the id it concerns and may end with
 `propose:` (§3.2), unparsed. `plan audit input` and `plan audit report` print the input
 combinations no case row covers, per table, computed by the core and filtered by the facts
-tables (§5.3, §5.1, §7.1).
+tables, and not enumerated past 1,000,000 a table (§5.3, §5.1, §7.1).
 *Why:* the Plans that came back for re-approval failed on what they did not say, and the
 audit only checked what they did (D-5 to D-8).
 *Compatibility:* the grammar of `findings.md` is unchanged, and every `findings.md` valid
