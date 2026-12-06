@@ -45,9 +45,11 @@ invar plan render <TICKET | PATH> --json [--results <REPORT>... [--report-root <
   (`test-results.md` §3.1), and needs `--results`.
 
 On success it prints the document on stdout and exits 0, whatever the Plan's state and
-whatever its problems (D-4). It is **refused**, non-zero with nothing on stdout, only when
-the Plan cannot be found or read, or when its header cannot be read as a Plan header, as
-`plan validate` reports it.
+whatever its problems (D-4). It is **refused**, non-zero and with no JSON, only when the
+Plan cannot be found or read, when its header cannot be read as a Plan header, or when the
+reports cannot be read. A header that cannot be read is refused as `plan check` refuses an
+invalid Plan: `plan validate`'s problems on stdout, each at its line, and the reason on
+stderr. Every other refusal is on stderr alone.
 
 ## 3. The document
 

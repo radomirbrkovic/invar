@@ -1,0 +1,86 @@
+{
+  "render": "1.0.0",
+  "ticket": "SHOP-214",
+  "path": ".invar/plans/SHOP-214-cancel-order/spec.md",
+  "state": "changed after approval",
+  "checksum": {
+    "recorded": "sha256:8d33786e7b821ae2aa9fa7e3dcf3ccd0c1150a9de2e2e2cfb8612ab01b5d6c02",
+    "current": "sha256:26faa038c565033c509104d542170cf148c92de26e700cd0f32a5ef80b609e64"
+  },
+  "approved_by": "rade",
+  "approved_at": "2026-10-05",
+  "acceptance": "required",
+  "problems": [],
+  "sections": [
+    {
+      "heading": "Ticket",
+      "text": "SHOP-214 — Cancel an unpaid order.\n\n"
+    },
+    {
+      "heading": "Intent",
+      "text": "A customer can cancel an order they have not paid for.\n\n"
+    },
+    {
+      "heading": "Scope",
+      "text": "- app/Actions/CancelOrder.php\n\n"
+    },
+    {
+      "heading": "Open questions / answers",
+      "text": "None.\n\n"
+    },
+    {
+      "heading": "Rejected alternatives",
+      "text": "None.\n\n"
+    },
+    {
+      "heading": "Acceptance criteria",
+      "text": "\n- AC1: Given an unpaid order, when its owner cancels it, then it is cancelled at once.\n- AC2 (INV-1): Given a paid order, when its owner cancels it, then it is refused.\n\n"
+    },
+    {
+      "heading": "Implementation context",
+      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "Given an unpaid order, when its owner cancels it, then it is cancelled at once.",
+      "invariants": [],
+      "cases": [],
+      "transitions": [],
+      "diagrams": [],
+      "tests": [],
+      "result": null
+    },
+    {
+      "id": "AC2",
+      "text": "Given a paid order, when its owner cancels it, then it is refused.",
+      "invariants": [
+        "INV-1"
+      ],
+      "cases": [],
+      "transitions": [],
+      "diagrams": [],
+      "tests": [],
+      "result": null
+    }
+  ],
+  "invariants": [
+    {
+      "id": "INV-1",
+      "text": "A paid order is never cancelled; it goes through the refund flow.",
+      "named": true,
+      "cited_by": [
+        "AC2"
+      ]
+    },
+    {
+      "id": "INV-2",
+      "text": "Every query on team data is scoped to the current team.",
+      "named": false,
+      "cited_by": []
+    }
+  ],
+  "audit": null,
+  "tests_without_ids": []
+}

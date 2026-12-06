@@ -1,0 +1,158 @@
+{
+  "render": "1.0.0",
+  "ticket": "SHOP-214",
+  "path": ".invar/plans/SHOP-214-cancel-order/spec.md",
+  "state": "approved",
+  "checksum": {
+    "recorded": "sha256:19b17b218d85e5876a0a21b3d7023aee5038ed778bcc90e3ddac1c2259aefd8e",
+    "current": "sha256:19b17b218d85e5876a0a21b3d7023aee5038ed778bcc90e3ddac1c2259aefd8e"
+  },
+  "approved_by": "rade",
+  "approved_at": "2026-10-05",
+  "acceptance": "required",
+  "problems": [],
+  "sections": [
+    {
+      "heading": "Ticket",
+      "text": "SHOP-214 — Cancel an order.\n\n"
+    },
+    {
+      "heading": "Intent",
+      "text": "A customer can cancel an order while it is unpaid.\n\n"
+    },
+    {
+      "heading": "Scope",
+      "text": "- app/Actions/CancelOrder.php\n\n"
+    },
+    {
+      "heading": "Open questions / answers",
+      "text": "None.\n\n"
+    },
+    {
+      "heading": "Rejected alternatives",
+      "text": "None.\n\n"
+    },
+    {
+      "heading": "Acceptance criteria",
+      "text": "\n- AC1: Given a cancelled order, when its owner opens it, then it shows when it was cancelled.\n- AC2: Given an order, when its owner cancels it, then the response depends on its status:\n\n  | case | status  | inv   | → response |\n  |------|---------|-------|------------|\n  | R1   | pending |       | 200        |\n  | R2   | paid    | INV-1 | 403        |\n\n- AC3: Given an order, when its owner cancels it, then its status changes only as drawn:\n\n  ```mermaid\n  stateDiagram-v2\n      [*] --> pending\n      pending --> cancelled: T1 cancel, unpaid\n  ```\n\n"
+    },
+    {
+      "heading": "Implementation context",
+      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "Given a cancelled order, when its owner opens it, then it shows when it was cancelled.",
+      "invariants": [],
+      "cases": [],
+      "transitions": [],
+      "diagrams": [],
+      "tests": [
+        "tests/Acceptance/show_test.php"
+      ],
+      "result": "passed"
+    },
+    {
+      "id": "AC2",
+      "text": "Given an order, when its owner cancels it, then the response depends on its status:",
+      "invariants": [],
+      "cases": [
+        {
+          "id": "AC2.R1",
+          "line": 33,
+          "inputs": [
+            {
+              "column": "status",
+              "value": "pending"
+            }
+          ],
+          "results": [
+            {
+              "column": "response",
+              "value": "200"
+            }
+          ],
+          "inv": [],
+          "tests": [
+            "tests/Acceptance/cancel_test.php"
+          ],
+          "result": "passed"
+        },
+        {
+          "id": "AC2.R2",
+          "line": 34,
+          "inputs": [
+            {
+              "column": "status",
+              "value": "paid"
+            }
+          ],
+          "results": [
+            {
+              "column": "response",
+              "value": "403"
+            }
+          ],
+          "inv": [
+            "INV-1"
+          ],
+          "tests": [
+            "tests/Acceptance/cancel_test.php"
+          ],
+          "result": "not passed"
+        }
+      ],
+      "transitions": [],
+      "diagrams": [],
+      "tests": [],
+      "result": null
+    },
+    {
+      "id": "AC3",
+      "text": "Given an order, when its owner cancels it, then its status changes only as drawn:",
+      "invariants": [],
+      "cases": [],
+      "transitions": [
+        {
+          "id": "AC3.T1",
+          "line": 41,
+          "from": "pending",
+          "to": "cancelled",
+          "text": "cancel, unpaid",
+          "tests": [
+            "tests/Acceptance/cancel_test.php"
+          ],
+          "result": "not run"
+        }
+      ],
+      "diagrams": [
+        {
+          "line": 38,
+          "source": "stateDiagram-v2\n    [*] --> pending\n    pending --> cancelled: T1 cancel, unpaid"
+        }
+      ],
+      "tests": [],
+      "result": null
+    }
+  ],
+  "invariants": [
+    {
+      "id": "INV-1",
+      "text": "A paid order is never cancelled; it goes through the refund flow.",
+      "named": true,
+      "cited_by": [
+        "AC2.R2"
+      ]
+    },
+    {
+      "id": "INV-2",
+      "text": "Every query on team data is scoped to the current team.",
+      "named": false,
+      "cited_by": []
+    }
+  ],
+  "audit": null,
+  "tests_without_ids": []
+}
