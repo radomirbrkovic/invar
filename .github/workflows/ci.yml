@@ -145,3 +145,44 @@ jobs:
           cp plugin/marketplace.json /tmp/marketplace/.claude-plugin/marketplace.json
           cp -R plugin/.claude-plugin plugin/hooks plugin/bin /tmp/marketplace/invar/
           claude plugin validate /tmp/marketplace --strict
+
+  # The VS Code extension in editors/vscode: a shell over `invar plan render
+  # --json`, so its tests read the render snapshots of core/tests/snapshots in
+  # place. The .vsix is the one a `vscode-v*` tag would publish.
+  vscode:
+    name: vscode extension
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: editors/vscode
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Package
+        run: npm run package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: invar-vscode
+          path: editors/vscode/invar.vsix
+          if-no-files-found: error
