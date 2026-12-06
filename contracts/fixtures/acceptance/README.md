@@ -33,7 +33,9 @@ Every entry has `path`, `bytes` and `note`. `bytes` is recorded so that a corrup
 fixture is reported as a size difference, not as a mysterious wrong result.
 
 `digest` covers the `ac=` list when the line has one (`acceptance-lock.md` §4 step 4), so
-`criteria-by-hand.py`, a list added after the digest, does not match.
+`criteria-by-hand.py`, a list added after the digest, does not match. From 1.7.0 a list
+may hold cases and transitions (`criteria-cases.py`, `criteria-cases-by-number.py`), and
+the `error/criteria-case-*` files hold what its order and its ids refuse.
 
 `same_digest` lists groups of files that must produce one digest. Line endings, a
 BOM, trailing whitespace, the comment prefix, trailing text and the state of the line
