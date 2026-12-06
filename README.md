@@ -73,10 +73,12 @@ agent writes the code:
   does not name, so approving says out loud that it does not apply.
 - **Locked tests.** The test-writer turns each criterion into a test that must
   fail before the code exists. `invar acceptance lock` then writes a digest,
-  and the criteria the file covers (`ac=AC1,AC2`), into the file's lock line.
-  A locked test that changes is refused by `plan check` and `done`, and
-  `invar acceptance run` says per criterion whether the ticket's locked tests
-  pass, before the coder answers `DONE` and again after.
+  and what the file covers (`ac=AC1,AC2.R1,AC2.R2`), into the file's lock
+  line: its criteria, and each case and transition of a criterion that has
+  them, every one with a test of its own. A locked test that changes is refused by `plan check` and `done`,
+  and `invar acceptance run` says per criterion, case and transition whether
+  the ticket's locked tests pass, before the coder answers `DONE` and again
+  after.
 - **The guard.** A hook on every `Write`, `Edit` and `Bash` call stops an agent
   editing an approved Plan or a locked test, writing approval values into a
   draft, weakening `invar.yaml`, removing the deny rule from
