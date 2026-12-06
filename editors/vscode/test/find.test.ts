@@ -103,3 +103,39 @@ test("an installation whose launcher is gone, or an unreadable file, finds nothi
   assert.deepEqual(findInvar(environment({ [INSTALLED]: "{ not json" })), { kind: "none" });
   assert.deepEqual(findInvar(environment({})), { kind: "none" });
 });
+
+test("installed_plugins.json of another shape is 'not found', never an error", () => {
+  const valid = { "invar@invar": [{ scope: "user", installPath: "/c/user" }] };
+  const shapes = [
+    "",
+    "null",
+    "[]",
+    '"plugins"',
+    JSON.stringify({ plugins: valid }),
+    JSON.stringify({ version: 3, plugins: valid }),
+    JSON.stringify({ version: "2", plugins: valid }),
+    JSON.stringify({ version: 2 }),
+    JSON.stringify({ version: 2, plugins: [] }),
+    JSON.stringify({ version: 2, plugins: { "invar@invar": "/c/user" } }),
+    JSON.stringify({ version: 2, plugins: { "invar@invar": { scope: "user", installPath: "/c/user" } } }),
+    JSON.stringify({
+      version: 2,
+      plugins: { "invar@invar": [null, 3, "x", [], { scope: "user" }, { scope: "user", installPath: 5 }, { installPath: "/c/user" }] },
+    }),
+  ];
+  for (const text of shapes) {
+    const env = environment({ [INSTALLED]: text, "/c/user/bin/invar": true });
+    assert.deepEqual(findInvar(env), { kind: "none" }, text);
+  }
+});
+
+test("an entry of another shape is skipped, and a good one after it is used", () => {
+  const env = environment({
+    [INSTALLED]: JSON.stringify({
+      version: 2,
+      plugins: { "invar@invar": [null, { scope: "user", installPath: 5 }, { scope: "user", installPath: "/c/user" }] },
+    }),
+    "/c/user/bin/invar": true,
+  });
+  assert.deepEqual(findInvar(env), { kind: "found", binary: "/c/user/bin/invar", via: "plugin" });
+});

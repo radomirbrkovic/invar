@@ -3039,6 +3039,14 @@ workspace before the user's, then `installPath/bin/invar` if it is executable. T
 launcher picks the platform's binary, as it does for a hook. `CLAUDE_CONFIG_DIR`, when set,
 replaces `~/.claude`.
 
+**It is Claude Code's internal file, not a contract,** so the extension reads exactly the
+shape above, as checked on Claude Code **2.1.309**, and treats anything else as "not found",
+never as an error: a missing or unreadable file, text that is not JSON, a `version` other
+than `2`, `plugins` that is not an object keyed by id, or an id whose value is not a list.
+An installation without a string `scope` and `installPath` is skipped. When a later Claude
+Code changes the file, the extension stops finding the plugin's binary and says so, and
+`invar` on `PATH` or `invar.path` still works; check the new shape and record it here.
+
 **Not checked:** a project-scope or local-scope installation. The extension takes its
 workspace from a `projectPath` key, which no installation here has; if Claude Code records
 it under another name, such an installation is skipped and the user's is used, or none.
