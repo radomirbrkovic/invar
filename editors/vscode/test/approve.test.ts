@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import {
   claudeCodeUri,
@@ -14,6 +15,37 @@ import {
 } from "../src/approve";
 
 const flags = (change: Partial<Flags>): Flags => ({ ...DEFAULT_FLAGS, ...change });
+
+/** A commit message with every character a URI or a shell would read as its own. */
+const MESSAGE = `chore: it's "SHOP-214" & $HOME + c=d; \`id\` #1 %20 é`;
+const QUOTED = `'chore: it'\\''s "SHOP-214" & $HOME + c=d; \`id\` #1 %20 é'`;
+
+/** What a POSIX shell makes of the words: each argument on its own line. */
+function shellWords(words: string): string[] {
+  return execFileSync("sh", ["-c", `printf '%s\\n' ${words}`], { encoding: "utf8" }).split("\n").slice(0, -1);
+}
+
+test("the --commit message is URL-encoded in the Claude Code URI", () => {
+  const prompt = skillCommand("SHOP-214", flags({ commit: "message", message: MESSAGE }));
+  assert.equal(prompt, `/invar:approve SHOP-214 --commit ${QUOTED}`);
+  const uri = claudeCodeUri("cursor", prompt);
+  assert.equal(uri.query, `prompt=${encodeURIComponent(prompt)}`);
+  assert.equal(
+    uriString(uri),
+    "cursor://anthropic.claude-code/open?prompt=%2Finvar%3Aapprove%20SHOP-214%20--commit%20" +
+      "'chore%3A%20it'%5C''s%20%22SHOP-214%22%20%26%20%24HOME%20%2B%20c%3Dd%3B%20%60id%60%20%231%20%2520%20%C3%A9'",
+  );
+  assert.equal(new URLSearchParams(uri.query).get("prompt"), prompt);
+});
+
+test("the --commit message is shell-quoted: the skill's shell and a terminal read it back whole", () => {
+  const prompt = skillCommand("SHOP-214", flags({ commit: "message", message: MESSAGE }));
+  // The skill runs its arguments in a shell, after its own command.
+  assert.deepEqual(shellWords(prompt.slice("/invar:approve ".length)), ["SHOP-214", "--commit", MESSAGE]);
+  const terminal = cliCommand("/opt/My Tools/invar", "SHOP-214", flags({ commit: "message", message: MESSAGE }));
+  assert.ok(terminal.endsWith(` SHOP-214 --commit ${QUOTED}`));
+  assert.deepEqual(shellWords(terminal), ["/opt/My Tools/invar", "plan", "approve", "SHOP-214", "--commit", MESSAGE]);
+});
 
 test("the issue's own example: /invar:approve SHOP-214, pre-filled in Claude Code", () => {
   const uri = claudeCodeUri("vscode", skillCommand("SHOP-214", DEFAULT_FLAGS));
