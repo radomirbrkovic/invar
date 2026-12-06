@@ -567,3 +567,26 @@ fn results_has_help_of_its_own_and_refuses_nothing_for_what_it_says() {
     let verify = stdout(&project.invar(&["acceptance", "verify", "--help"]).success());
     assert!(verify.contains("must have passed"), "{verify}");
 }
+
+#[test]
+fn the_contracts_example_is_the_results_snapshot_byte_for_byte() {
+    let contract = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/plan-render.md"),
+    )
+    .unwrap();
+    let example = contract
+        .split_once("## 10. Example")
+        .unwrap()
+        .1
+        .split_once("```json\n")
+        .unwrap()
+        .1
+        .split_once("```\n")
+        .unwrap()
+        .0;
+    let snapshot = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/plan-render-results.json"),
+    )
+    .unwrap();
+    assert_eq!(example, snapshot);
+}

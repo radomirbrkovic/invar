@@ -320,28 +320,61 @@ type, before a major version. A viewer ignores keys it does not know.
 
 ## 10. Example
 
-A draft with a criterion on its own, one with a case table citing an invariant, and one with a
-diagram; one locked file per kind of id; rendered with a report in which `AC2.R2` failed.
+An approved Plan with a criterion on its own, one with a case table whose `R2` cites `INV-1`,
+and one with a diagram. Its two test files were locked by `invar acceptance lock`, and it is
+rendered with a report in which `AC2.R2` failed and `AC3.T1` did not run. This is the real
+output, byte for byte: `core/tests/snapshots/plan-render-results.json`, which a test compares
+with this block.
 
 ```json
 {
   "render": "1.0.0",
   "ticket": "SHOP-214",
   "path": ".invar/plans/SHOP-214-cancel-order/spec.md",
-  "state": "draft",
+  "state": "approved",
   "checksum": {
-    "recorded": null,
-    "current": "sha256:4f1c0a9e0d6b7c2a1e3f5d7b9c8a6e4f2d0b1a3c5e7f9d8b6a4c2e0f1d3b5a79"
+    "recorded": "sha256:19b17b218d85e5876a0a21b3d7023aee5038ed778bcc90e3ddac1c2259aefd8e",
+    "current": "sha256:19b17b218d85e5876a0a21b3d7023aee5038ed778bcc90e3ddac1c2259aefd8e"
   },
-  "approved_by": null,
-  "approved_at": null,
-  "acceptance": null,
+  "approved_by": "rade",
+  "approved_at": "2026-10-05",
+  "acceptance": "required",
   "problems": [],
   "preamble": "",
   "sections": [
     {
       "heading": "Ticket",
       "text": "SHOP-214 — Cancel an order.\n\n",
+      "after": ""
+    },
+    {
+      "heading": "Intent",
+      "text": "A customer can cancel an order while it is unpaid.\n\n",
+      "after": ""
+    },
+    {
+      "heading": "Scope",
+      "text": "- app/Actions/CancelOrder.php\n\n",
+      "after": ""
+    },
+    {
+      "heading": "Open questions / answers",
+      "text": "None.\n\n",
+      "after": ""
+    },
+    {
+      "heading": "Rejected alternatives",
+      "text": "None.\n\n",
+      "after": ""
+    },
+    {
+      "heading": "Acceptance criteria",
+      "text": "\n- AC1: Given a cancelled order, when its owner opens it, then it shows when it was cancelled.\n- AC2: Given an order, when its owner cancels it, then the response depends on its status:\n\n  | case | status  | inv   | → response |\n  |------|---------|-------|------------|\n  | R1   | pending |       | 200        |\n  | R2   | paid    | INV-1 | 403        |\n\n- AC3: Given an order, when its owner cancels it, then its status changes only as drawn:\n\n  ```mermaid\n  stateDiagram-v2\n      [*] --> pending\n      pending --> cancelled: T1 cancel, unpaid\n  ```\n\n",
+      "after": ""
+    },
+    {
+      "heading": "Implementation context",
+      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n",
       "after": ""
     }
   ],
@@ -365,7 +398,7 @@ diagram; one locked file per kind of id; rendered with a report in which `AC2.R2
       "cases": [
         {
           "id": "AC2.R1",
-          "line": 29,
+          "line": 33,
           "inputs": [
             {
               "column": "status",
@@ -386,7 +419,7 @@ diagram; one locked file per kind of id; rendered with a report in which `AC2.R2
         },
         {
           "id": "AC2.R2",
-          "line": 30,
+          "line": 34,
           "inputs": [
             {
               "column": "status",
@@ -421,19 +454,19 @@ diagram; one locked file per kind of id; rendered with a report in which `AC2.R2
       "transitions": [
         {
           "id": "AC3.T1",
-          "line": 36,
+          "line": 41,
           "from": "pending",
           "to": "cancelled",
           "text": "cancel, unpaid",
           "tests": [
             "tests/Acceptance/cancel_test.php"
           ],
-          "result": "passed"
+          "result": "not run"
         }
       ],
       "diagrams": [
         {
-          "line": 34,
+          "line": 38,
           "source": "stateDiagram-v2\n    [*] --> pending\n    pending --> cancelled: T1 cancel, unpaid"
         }
       ],
@@ -449,12 +482,15 @@ diagram; one locked file per kind of id; rendered with a report in which `AC2.R2
       "cited_by": [
         "AC2.R2"
       ]
+    },
+    {
+      "id": "INV-2",
+      "text": "Every query on team data is scoped to the current team.",
+      "named": false,
+      "cited_by": []
     }
   ],
   "audit": null,
   "tests_without_ids": []
 }
 ```
-
-The example shows one section of seven, with a made-up digest and line numbers; the snapshots under
-`core/tests/snapshots/plan-render-*.json` are real output.
