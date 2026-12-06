@@ -3,15 +3,18 @@
 
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { ClaudeTerminals } from "./approval";
 import { Previews } from "./preview";
 import { PlansTree, type Node } from "./tree";
 import { Workspace } from "./workspace";
 
 export function activate(context: vscode.ExtensionContext): void {
   const workspace = new Workspace();
-  const previews = new Previews(context.extensionUri, workspace);
+  const claude = new ClaudeTerminals();
+  const previews = new Previews(context.extensionUri, workspace, claude);
   context.subscriptions.push(
     workspace,
+    claude,
     previews,
     vscode.window.registerTreeDataProvider("invar.plans", new PlansTree(workspace)),
     vscode.commands.registerCommand("invar.refresh", () => refresh(workspace, previews)),

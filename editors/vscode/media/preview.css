@@ -88,3 +88,23 @@ ul.tests { margin: 0; padding-left: 18px; }
 .mermaid-drawn svg { max-width: 100%; height: auto; }
 .diagram-error { color: var(--vscode-editorWarning-foreground, #bf8803); font-size: 0.9em; }
 .message pre { white-space: pre-wrap; }
+
+.approve fieldset { border: none; padding: 0; margin: 8px 0; }
+.approve legend { font-weight: bold; padding: 0; }
+.approve label { margin-right: 16px; white-space: nowrap; }
+.approve input[type="text"] {
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, transparent);
+  padding: 2px 6px;
+  min-width: 260px;
+}
+.approve button {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border: none;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.approve button:hover { background: var(--vscode-button-hoverBackground); }
+.approve .note { color: var(--vscode-descriptionForeground); }

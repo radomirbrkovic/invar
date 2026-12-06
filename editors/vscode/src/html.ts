@@ -4,6 +4,7 @@
 // preview's script to draw.
 
 import MarkdownIt from "markdown-it";
+import { DEFAULT_FLAGS, skillCommand } from "./approve";
 import type { Case, Criterion, Render, Result } from "./render";
 
 const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false });
@@ -200,6 +201,33 @@ function audit(render: Render): string {
   );
 }
 
+/**
+ * The Approve button and the flags `/invar:approve` takes. The command line
+ * under them is what will be typed; the extension builds it again from the
+ * render's ticket and the flags, never from the page.
+ */
+function approveForm(render: Render): string {
+  const radio = (name: string, value: string, label: string, checked = false) =>
+    `<label><input type="radio" name="${name}" value="${value}"${checked ? " checked" : ""}> ${label}</label>`;
+  return (
+    `<section class="approve"><h2 class="part">Approve</h2><form id="approve-form">` +
+    `<fieldset><legend>Acceptance tests</legend>` +
+    radio("acceptance", "default", "as <code>invar.yaml</code> says", true) +
+    radio("acceptance", "required", "<code>--acceptance</code>") +
+    radio("acceptance", "skipped", "<code>--no-acceptance</code>") +
+    `</fieldset><fieldset><legend>Commit the approval</legend>` +
+    radio("commit", "default", "as <code>invar.yaml</code> says", true) +
+    radio("commit", "none", "<code>--no-commit</code>") +
+    radio("commit", "message", "<code>--commit</code>") +
+    ` <input type="text" name="message" aria-label="commit message" placeholder="message">` +
+    `</fieldset><label><input type="checkbox" name="noStart"> <code>--no-start</code>: do not start Phase 2</label>` +
+    `<pre id="approve-command" data-ticket="${escapeHtml(render.ticket)}">${escapeHtml(skillCommand(render.ticket, DEFAULT_FLAGS))}</pre>` +
+    `<button type="submit">${render.state === "approved" ? "Approve again" : "Approve"}…</button>` +
+    `<p class="note">Typed into Claude Code's prompt, or a terminal you pick, and not sent: you read it and press Enter.</p>` +
+    `</form></section>`
+  );
+}
+
 /** The preview of a render: everything but the page around it. */
 export function renderBody(render: Render): string {
   return [
@@ -209,6 +237,7 @@ export function renderBody(render: Render): string {
     criteria(render),
     invariants(render),
     audit(render),
+    approveForm(render),
   ].join("\n");
 }
 

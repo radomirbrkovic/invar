@@ -2,6 +2,8 @@
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { approve, type ClaudeTerminals } from "./approval";
+import { readFlags } from "./approve";
 import { messageBody, page, renderBody } from "./html";
 import { lockedFiles } from "./render";
 import { runRender, type Outcome } from "./run";
@@ -24,6 +26,7 @@ export class Previews implements vscode.Disposable {
   constructor(
     private readonly extension: vscode.Uri,
     private readonly workspace: Workspace,
+    private readonly claude: ClaudeTerminals,
   ) {}
 
   /** Every open preview, with what it shows. */
@@ -115,11 +118,17 @@ export class Previews implements vscode.Disposable {
     });
   }
 
-  /** Opens a file the preview links to: the Plan, or a test the render lists. Nothing else. */
   private async receive(preview: Preview, message: unknown): Promise<void> {
-    const m = message as { type?: unknown; path?: unknown; line?: unknown };
-    if (m.type !== "open" || typeof m.path !== "string" || preview.outcome?.kind !== "render") return;
+    const m = message as { type?: unknown; path?: unknown; line?: unknown; flags?: unknown };
+    if (preview.outcome?.kind !== "render") return;
     const render = preview.outcome.render;
+    if (m.type === "approve") {
+      // The ticket is the render's, never the page's.
+      const found = this.workspace.find(preview.folder);
+      return approve(preview.folder, render.ticket, readFlags(m.flags), found, this.claude);
+    }
+    // Opens a file the preview links to: the Plan, or a test the render lists. Nothing else.
+    if (m.type !== "open" || typeof m.path !== "string") return;
     if (m.path !== render.path && !lockedFiles(render).includes(m.path)) return;
     const uri = vscode.Uri.joinPath(preview.folder.uri, ...m.path.split("/"));
     const line = typeof m.line === "number" && m.line >= 1 ? m.line - 1 : 0;

@@ -208,3 +208,17 @@ test("a message is escaped, with the CLI's report as written", () => {
   assert.match(html, /error: &lt;no header&gt;/);
   assert.match(html, /<pre>spec.md:3: Status is missing<\/pre>/);
 });
+
+test("the Approve form shows the command it will type, and says it is not sent", () => {
+  const html = part(renderBody(snapshot("draft")), "approve");
+  assert.match(html, /<pre id="approve-command" data-ticket="SHOP-214">\/invar:approve SHOP-214<\/pre>/);
+  for (const value of ["default", "required", "skipped"]) {
+    assert.match(html, new RegExp(`name="acceptance" value="${value}"`));
+  }
+  for (const value of ["default", "none", "message"]) assert.match(html, new RegExp(`name="commit" value="${value}"`));
+  assert.match(html, /name="noStart"/);
+  assert.match(html, /<button type="submit">Approve…<\/button>/);
+  assert.match(html, /not sent: you read it and press Enter/);
+  assert.match(part(renderBody(snapshot("approved")), "approve"), /<button type="submit">Approve again…<\/button>/);
+  assert.match(part(renderBody(snapshot("changed")), "approve"), /<button type="submit">Approve…<\/button>/);
+});
