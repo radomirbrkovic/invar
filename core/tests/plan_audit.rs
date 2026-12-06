@@ -366,6 +366,37 @@ fn one_blocking_finding_is_not_ready_and_notes_follow_it() {
 }
 
 #[test]
+fn a_blocking_blind_spot_counts_like_any_blocking_finding() {
+    let project = audited(
+        &draft(),
+        "finding: error-path-missing | blocking | Acceptance criteria | ticket | AC1: a second \
+         cancel is not stated; propose: - AC2: Given a cancelled order, when it is cancelled \
+         again, then the request is refused.\n\
+         finding: actor-uncovered | note | Acceptance criteria | ticket | an admin\n\
+         finding: criterion-cannot-pass | blocking | Acceptance criteria | ticket | AC1 cannot\n",
+    );
+    let out = stdout(&project.audit(&["report", "SHOP-214"]).success());
+    assert!(
+        out.contains(
+            "blocking findings:\n\
+             \x20 error-path-missing (Acceptance criteria, ticket): AC1: a second cancel is not \
+             stated; propose: - AC2: Given a cancelled order, when it is cancelled again, then \
+             the request is refused.\n\
+             \x20 criterion-cannot-pass (Acceptance criteria, ticket): AC1 cannot\n\
+             notes:\n\
+             \x20 actor-uncovered (Acceptance criteria, ticket): an admin\n"
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("plan audit SHOP-214: NOT READY — 2 blocking finding(s)\n"),
+        "{out}"
+    );
+    // The Plan is unchanged: the proposal stays in the finding.
+    assert_eq!(project.read(SPEC).unwrap(), draft());
+}
+
+#[test]
 fn the_report_is_byte_identical_for_the_same_files() {
     let project = audited(&corrected(), TWO_EDITS);
     let first = stdout(&project.audit(&["report", "SHOP-214"]).success());

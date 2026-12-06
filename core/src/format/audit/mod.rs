@@ -33,8 +33,22 @@ pub const SECTIONS: [&str; 7] = [
     "Implementation context",
 ];
 
-/// The closed list of blocking kinds, with what each means (§4).
-pub const BLOCKING_KINDS: [(&str, &str); 6] = [
+/// The closed list of blocking kinds, with what each means (§4): the blind spots
+/// first (#180, D-7), then feasibility, in the order of the auditor's two passes.
+pub const BLOCKING_KINDS: [(&str, &str); 9] = [
+    (
+        "error-path-missing",
+        "no criterion or case for an error path the ticket implies: a validation error, not \
+         found, a conflict, a double submit, or idempotency",
+    ),
+    (
+        "transition-missing",
+        "a state with no way out, or a refused transition the Plan does not state",
+    ),
+    (
+        "row-contradicts-invariant",
+        "a case row whose expected result contradicts the meaning of an invariant",
+    ),
     (
         "criterion-cannot-pass",
         "a criterion cannot pass as written, against the code",
