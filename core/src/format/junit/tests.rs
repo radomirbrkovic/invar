@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{Criterion, JunitError, Outcome, TestCase, criterion, read, read_mapped};
+use super::{
+    Criterion, JunitError, Outcome, TestCase, criterion, criterion_ids, criterion_of, ids, read,
+    read_mapped,
+};
 
 const ROOT: &str = "/project";
 
@@ -439,6 +442,74 @@ fn the_name_of_a_data_set_counts_as_part_of_the_name() {
 fn a_number_too_long_for_any_integer_is_still_a_token() {
     let long = format!("AC{}", "9".repeat(40));
     assert_eq!(criterion(&long), one(&long));
+}
+
+// --- a case or a transition (§4.1, 1.3.0) ----------------------------------------
+
+#[test]
+fn a_case_or_a_transition_is_one_whole_token() {
+    for (name, id) in [
+        ("AC2.R3", "AC2.R3"),
+        ("ac2.r3", "AC2.R3"),
+        ("it AC2.R3: refuses a paid order", "AC2.R3"),
+        ("test_ac2_r3_rejects", "AC2.R3"),
+        ("it AC-2-R3: refuses", "AC2.R3"),
+        ("AC_2_R3", "AC2.R3"),
+        ("ac_4.t1", "AC4.T1"),
+        ("AC4-t1", "AC4.T1"),
+        ("AC12_T10", "AC12.T10"),
+        ("[AC2.R3]", "AC2.R3"),
+        ("AC2.R3.", "AC2.R3"),
+        ("AC2.R3.R4", "AC2.R3"),
+    ] {
+        assert_eq!(criterion(name), one(id), "{name}");
+    }
+}
+
+#[test]
+fn a_case_part_that_is_no_token_leaves_the_criterion_as_before() {
+    // `AC2` before a `.` is a token of §4, as it was under 1.2.0.
+    for name in [
+        "AC2.R03", "AC2..R3", "AC2.R3x", "AC2.R0", "AC2. R3", "AC2.X3", "AC2._R3", "AC2.R",
+        "AC2.Rx3", "AC2_R3é",
+    ] {
+        assert_eq!(criterion(name), one("AC2"), "{name}");
+    }
+    // `AC2` followed by a letter is no token either.
+    for name in ["ac2r3", "AC2R3", "AC2T1", "vac2.r3"] {
+        assert_eq!(criterion(name), Criterion::None, "{name}");
+    }
+}
+
+#[test]
+fn the_longest_token_wins_and_a_name_names_one_id() {
+    // The `AC2` inside `test_ac2_r3` is not a token of its own (D-12).
+    assert_eq!(criterion("test_ac2_r3"), one("AC2.R3"));
+    assert_eq!(criterion("AC2.R3 and ac2_r3"), one("AC2.R3"));
+    for (name, several) in [
+        ("AC2.R3 and AC2.R4", &["AC2.R3", "AC2.R4"][..]),
+        ("AC2.R3 and AC5", &["AC2.R3", "AC5"]),
+        ("AC2.R3 and AC2", &["AC2.R3", "AC2"]),
+        ("AC2 then AC2.T1", &["AC2", "AC2.T1"]),
+        ("AC2.R1 AC2.T1", &["AC2.R1", "AC2.T1"]),
+    ] {
+        let several: Vec<String> = several.iter().map(|id| (*id).to_owned()).collect();
+        assert_eq!(criterion(name), Criterion::Several(several), "{name}");
+    }
+}
+
+#[test]
+fn criterion_ids_reads_a_case_as_its_criterion_as_before() {
+    // What a whole file names, for the PR description: unchanged by 1.3.0.
+    assert_eq!(
+        ids("test_ac2_r3 test_ac2_r4 AC1"),
+        ["AC2.R3", "AC2.R4", "AC1"]
+    );
+    assert_eq!(criterion_ids("test_ac2_r3 test_ac2_r4 AC1"), ["AC2", "AC1"]);
+    assert_eq!(criterion_ids("ac2r3 AC2.R03"), ["AC2"]);
+    assert_eq!(criterion_of("AC2.R3"), "AC2");
+    assert_eq!(criterion_of("AC4.T1"), "AC4");
+    assert_eq!(criterion_of("AC2"), "AC2");
 }
 
 // --- messages -----------------------------------------------------------------

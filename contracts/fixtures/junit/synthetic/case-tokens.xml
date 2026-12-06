@@ -1,0 +1,20 @@
+<testsuite>
+  <testcase name="AC2.R3" file="tests/A.php"/>
+  <testcase name="it AC2.R3: refuses a paid order" file="tests/A.php"/>
+  <testcase name="test_ac2_r3_rejects" file="tests/A.php"/>
+  <testcase name="it AC-2-R3: refuses" file="tests/A.php"/>
+  <testcase name="ac_4.t1" file="tests/A.php"/>
+  <testcase name="AC12-T10" file="tests/A.php"/>
+  <testcase name="AC2.R03" file="tests/A.php"/>
+  <testcase name="AC2..R3" file="tests/A.php"/>
+  <testcase name="AC2.R3x" file="tests/A.php"/>
+  <testcase name="AC2.R0" file="tests/A.php"/>
+  <testcase name="AC2. R3" file="tests/A.php"/>
+  <testcase name="ac2r3" file="tests/A.php"/>
+  <testcase name="AC2R3" file="tests/A.php"/>
+  <testcase name="AC2.R3 and ac2_r3" file="tests/A.php"/>
+  <testcase name="AC2.R3 and AC2.R4" file="tests/A.php"/>
+  <testcase name="AC2.R3 and AC5" file="tests/A.php"/>
+  <testcase name="AC2.R3 and AC2" file="tests/A.php"/>
+  <testcase name="AC2.X3" file="tests/A.php"/>
+</testsuite>
