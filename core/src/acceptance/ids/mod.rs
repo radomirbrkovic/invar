@@ -34,9 +34,23 @@ pub fn finest(criteria: &[Criterion]) -> Vec<PlanId> {
             continue;
         }
         for case in &criterion.cases {
+            let mut what = format!("{}  →  {}", cells(&case.inputs), cells(&case.results));
+            // The invariants the row protects, when its table has the column (D-29).
+            if case.inv_column {
+                let cited: Vec<String> = case
+                    .invariants
+                    .iter()
+                    .map(|number| format!("INV-{number}"))
+                    .collect();
+                if cited.is_empty() {
+                    what.push_str("; inv: (empty)");
+                } else {
+                    what.push_str(&format!("; inv: {}", cited.join(", ")));
+                }
+            }
             ids.push(PlanId {
                 id: format!("{}.{}", criterion.id, case.id),
-                what: format!("{}  →  {}", cells(&case.inputs), cells(&case.results)),
+                what,
             });
         }
         for transition in &criterion.transitions {

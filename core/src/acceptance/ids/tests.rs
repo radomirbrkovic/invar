@@ -77,3 +77,28 @@ fn an_id_is_finest_plain_of_no_such_kind_or_unknown() {
         assert_eq!(named(&plan, id), Named::Unknown, "{id}");
     }
 }
+
+#[test]
+fn a_case_line_shows_the_inv_column_when_its_table_has_one() {
+    let plan = criteria(
+        "- AC1: Given an order, when someone cancels it, then:\n\n  \
+         | case | status  | inv          | → response |\n  \
+         |------|---------|--------------|------------|\n  \
+         | R1   | pending |              | 200        |\n  \
+         | R2   | paid    | INV-1, INV-3 | 403        |\n",
+    );
+    let found = finest(&plan);
+    assert_eq!(
+        found[0].what,
+        "status: pending  →  response: 200; inv: (empty)"
+    );
+    assert_eq!(
+        found[1].what,
+        "status: paid  →  response: 403; inv: INV-1, INV-3"
+    );
+    // Without the column, nothing is added (the PLAN of the other tests).
+    assert_eq!(
+        finest(&criteria(PLAN))[1].what,
+        "status: pending  →  response: 200"
+    );
+}

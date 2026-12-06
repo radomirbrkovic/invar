@@ -76,6 +76,8 @@ fn the_conventions_are_the_fixed_text_of_the_style() {
         "Every id below has at least one test",
         "empty cell means the value does not matter",
         "word for word",
+        "A test of a case or a transition also holds its line as listed below, word for word",
+        "`AC2.R1: status: pending  →  response: 200`",
         "real database",
         "Fake only what `fakes_allowed` lists",
         "control probe",

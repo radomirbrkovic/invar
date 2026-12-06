@@ -36,6 +36,9 @@ pub struct Case {
     /// 1-based line of its table's header in the file: which table of the
     /// criterion it belongs to.
     pub table: usize,
+    /// Whether its table has an `inv` column (D-29), so that an empty cell there can
+    /// be told from no column at all.
+    pub inv_column: bool,
 }
 
 /// A cell of a case row, with the name of its column.
@@ -513,6 +516,7 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
             invariants: Vec::new(),
             line: *line,
             table: header_line,
+            inv_column: invariant_columns == 1,
         };
         let mut cited = true;
         for (column, value) in columns.iter().zip(&cells[1..]) {

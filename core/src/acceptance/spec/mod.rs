@@ -55,7 +55,9 @@ transitions, the id of one of them, `AC2.R3` or `AC4.T1`, never the criterion's 
 function name, write `test_ac2_r3`: one `_`, `-` or `.` between the criterion and the case.
 - Every id below has at least one test: each criterion listed alone, and each case and \
 transition. A case's empty cell means the value does not matter to that case.
-- The criterion's text is in the test's docblock or comment, word for word.
+- The criterion's text is in the test's docblock or comment, word for word. A test of a \
+case or a transition also holds its line as listed below, word for word, such as \
+`AC2.R1: status: pending  →  response: 200`.
 - Use the real database and the application's own scopes, policies and middleware. Fake only \
 what `fakes_allowed` lists.
 - A negative criterion (refused, 403, 404, not found, not changed) gets a control probe in the \

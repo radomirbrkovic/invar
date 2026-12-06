@@ -130,6 +130,7 @@ fn the_contracts_example_with_a_table_is_valid_and_its_cases_are_read() {
             invariants: Vec::new(),
             line: line_of(&text, "| R3 "),
             table: line_of(&text, "| case "),
+            inv_column: false,
         }
     );
     assert!(criteria[1].cases.is_empty());
