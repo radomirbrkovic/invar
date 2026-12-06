@@ -30,7 +30,7 @@ and the same files give the same bytes (§7).
 ## 2. The command
 
 ```
-invar plan render <TICKET | PATH> --json [--results <REPORT>...]
+invar plan render <TICKET | PATH> --json [--results <REPORT>... [--report-root <DIR>]]
 ```
 
 - **`<TICKET | PATH>`** names the Plan as `invar plan check` does, and a missing or
@@ -41,6 +41,8 @@ invar plan render <TICKET | PATH> --json [--results <REPORT>...]
   then has a result (§5.4). A report that is missing, empty or cannot be read is refused,
   naming it, as for `invar acceptance verify --results`, and so is `--results` when
   `invar.yaml` has no `acceptance:` section (`acceptance-lock.md` D-41).
+- **`--report-root <DIR>`** maps the paths in the reports as for `verify --results`
+  (`test-results.md` §3.1), and needs `--results`.
 
 On success it prints the document on stdout and exits 0, whatever the Plan's state and
 whatever its problems (D-4). It is **refused**, non-zero with nothing on stdout, only when

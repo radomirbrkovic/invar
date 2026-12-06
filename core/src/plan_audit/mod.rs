@@ -232,7 +232,7 @@ One entry per line; blank lines and `#` comments are ignored:
 ";
 
 /// `path` relative to the project root, with `/`: the same text in every clone.
-fn shown(root: &ProjectRoot, path: &Path) -> String {
+pub(crate) fn shown(root: &ProjectRoot, path: &Path) -> String {
     match root.relative_path(path) {
         Ok(Some(relative)) => relative
             .components()

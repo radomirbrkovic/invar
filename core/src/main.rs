@@ -28,6 +28,7 @@ mod git;
 mod init;
 mod plan_audit;
 mod pr_body;
+mod render;
 mod review_input;
 mod signature;
 

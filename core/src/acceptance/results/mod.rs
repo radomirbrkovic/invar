@@ -231,6 +231,15 @@ fn name(outcome: Outcome) -> &'static str {
     }
 }
 
+/// What the reports say of one id of the Plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Passed,
+    NotPassed,
+    /// No test of it ran.
+    NotRun,
+}
+
 /// What the reports say of the locked files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Results {
@@ -369,6 +378,20 @@ impl Results {
                 .all(|plan| self.ran(&plan.id) > 0)
     }
 
+    /// Whether the Plan's id `id` passed (§10.5): a test of it ran, every one passed in
+    /// every occurrence, and no file listing it ran without a test of it. `acceptance run`
+    /// prints `passed` for [`Status::Passed`] and `not passed` otherwise; the render tells
+    /// an id no test of which ran apart (`plan-render.md` §5.4).
+    pub fn status(&self, id: &str) -> Status {
+        if self.ran(id) == 0 {
+            Status::NotRun
+        } else if self.of(id).all(Test::passed) && self.missing_for(id).next().is_none() {
+            Status::Passed
+        } else {
+            Status::NotPassed
+        }
+    }
+
     /// The tests of the Plan's id `id` (D-43: [`counts_for`]).
     fn of<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Test> + 'a {
         self.tests
@@ -426,21 +449,18 @@ impl Results {
             .map(|plan| plan.id)
             .collect();
         for id in &finest {
-            let ran = self.ran(id);
-            let failed: Vec<&Test> = self.of(id).filter(|test| !test.passed()).collect();
-            let missing: Vec<&String> = self.missing_for(id).collect();
-            if ran > 0 && failed.is_empty() && missing.is_empty() {
+            if self.status(id) == Status::Passed {
                 let _ = writeln!(out, "{id}: passed");
                 continue;
             }
             let _ = writeln!(out, "{id}: not passed");
-            if ran == 0 {
+            if self.ran(id) == 0 {
                 let _ = writeln!(out, "  no test of {id} ran");
             }
-            for file in missing {
+            for file in self.missing_for(id) {
                 let _ = writeln!(out, "  {}", missing_problem(file, id));
             }
-            for test in failed {
+            for test in self.of(id).filter(|test| !test.passed()) {
                 let _ = writeln!(out, "  {}", test.describe());
             }
         }
