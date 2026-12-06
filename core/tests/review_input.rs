@@ -615,3 +615,88 @@ fn ids_with_problems_are_not_marked_and_stderr_says_why() {
     let err = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
     assert!(err.contains("`invar plan validate` lists them"), "{err}");
 }
+
+// --- per case and transition (#183) -----------------------------------------------
+
+/// Example 9.1 with AC2 as a case table and AC4 with a diagram, approved with
+/// `--acceptance`, and current.
+fn required_with_cases() -> String {
+    let draft = draft_plan().replacen(
+        "- AC2: Given a paid order of mine, when I try to cancel it, then the request is\n  \
+         refused with 403 and the order is unchanged.\n",
+        "- AC2: Given an order of mine, when I try to cancel it, then:\n\n  \
+         | case | status  | → response |\n  \
+         |------|---------|------------|\n  \
+         | R1   | pending | 200        |\n  \
+         | R2   | paid    | 403        |\n\n",
+        1,
+    );
+    let draft = draft.replacen(
+        "  listed with status `cancelled`.\n",
+        "  listed with status `cancelled`:\n\n  \
+         ```mermaid\n  stateDiagram-v2\n      pending --> cancelled: T1 cancel\n  ```\n",
+        1,
+    );
+    assert_ne!(draft, draft_plan(), "the example changed");
+    let body = draft.split_once("\n---\n").unwrap().1;
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("covered.md");
+    fs::write(
+        &file,
+        format!("Acceptance: required\n{}", body.trim_start_matches('\n')),
+    )
+    .unwrap();
+    let output = Command::cargo_bin("invar")
+        .unwrap()
+        .arg("hash")
+        .arg(&file)
+        .output()
+        .unwrap();
+    let checksum = String::from_utf8(output.stdout).unwrap();
+    let header = contract_example("9.10")
+        .lines()
+        .map(|line| match line.strip_prefix("Approved-checksum:") {
+            Some(_) => format!("Approved-checksum: {}\n", checksum.trim()),
+            None => format!("{line}\n"),
+        })
+        .collect::<String>();
+    header + body
+}
+
+#[test]
+fn required_lists_the_files_per_case_and_transition_and_those_no_file_names() {
+    let repo = Repo::new(&required_with_cases());
+    repo.write("invar.yaml", ACCEPTANCE_CONFIG);
+    repo.write_locked(
+        "tests/Acceptance/Shop214CancelTest.php",
+        "SHOP-214",
+        "/** AC1, AC2: the criteria, word for word. */\n\
+         it('AC1: cancels and releases the stock', fn () => ...);\n\
+         it('AC2.R1: a pending order is cancelled', fn () => ...);\n\
+         test('test_ac4_t1_cancels', fn () => ...);\n",
+    );
+    repo.write_locked(
+        "tests/Acceptance/Shop214OtherTeamTest.php",
+        "SHOP-214",
+        "it('ac_3: another team gets 404', fn () => ...);\n\
+         it('AC-2-R1: again, from the history', fn () => ...);\n",
+    );
+    let out = stdout_of(&repo.review_input().success());
+    assert!(
+        out.contains(
+            "- AC1: tests/Acceptance/Shop214CancelTest.php\n\
+             - AC2.R1: tests/Acceptance/Shop214CancelTest.php, \
+             tests/Acceptance/Shop214OtherTeamTest.php\n\
+             - AC2.R2: named by no locked file\n\
+             - AC3: tests/Acceptance/Shop214OtherTeamTest.php\n\
+             - AC4.T1: tests/Acceptance/Shop214CancelTest.php\n"
+        ),
+        "{out}"
+    );
+    // A criterion with cases has no line of its own in the listing.
+    let listing = out.split_once("=== Acceptance tests ===").unwrap().1;
+    let listing = listing.split_once("=== Plan:").unwrap().0;
+    assert!(!listing.contains("- AC2:"), "{listing}");
+    assert!(!listing.contains("- AC4:"), "{listing}");
+    assert_snapshot("review-input-shop-214-cases.txt", &out);
+}

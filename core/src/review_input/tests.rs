@@ -361,10 +361,12 @@ fn required_lists_per_criterion_the_files_that_name_it() {
             LockedFile {
                 path: "tests/Acceptance/A.php".to_owned(),
                 criteria: vec!["AC1".to_owned()],
+                ids: vec!["AC1".to_owned()],
             },
             LockedFile {
                 path: "tests/Acceptance/Helpers.php".to_owned(),
                 criteria: Vec::new(),
+                ids: Vec::new(),
             },
         ],
         unlocked: vec!["unlocked by the developer: tests/Acceptance/A.php (round 1)".to_owned()],

@@ -16,8 +16,9 @@
 //!    explain how the Plan came about, and a reviewer reading them starts to
 //!    weigh the planner's reasons instead of the result;
 //! 2. the **acceptance tests**, right after them: the Plan's `Acceptance`, and
-//!    for `required` the files locked for the ticket that name each criterion,
-//!    the criteria none names, and what the developer unlocked — read by
+//!    for `required` the files locked for the ticket that name each criterion, or
+//!    each case and transition of one that has them (#183), the ids none names, and
+//!    what the developer unlocked — read by
 //!    [`pr_body::acceptance::gather`], the same reading the PR description
 //!    shows. File paths, not test names: names are known only by running the
 //!    tests, and nothing here runs anything. The reviewer reads the tests in
@@ -39,13 +40,14 @@
 
 use std::fmt::Write as _;
 
+use crate::acceptance::ids;
 use crate::acceptance::verify::no_section_warning;
 use crate::context::Binding;
 use crate::context::invariants::Invariants;
 use crate::format::plan::{ACCEPTANCE_TESTS_TO_CHANGE, Plan};
 use crate::fs::ProjectRoot;
 use crate::git::{self, GitError};
-use crate::pr_body::acceptance::Tests;
+use crate::pr_body::acceptance::{LockedFile, Tests};
 use crate::pr_body::strip_blank_edges;
 
 #[cfg(test)]
@@ -292,23 +294,34 @@ fn write_acceptance(out: &mut String, plan: &Plan, tests: &Tests) {
     let _ = writeln!(out);
     let _ = writeln!(
         out,
-        "Per criterion, the files locked for {ticket} under `{}` whose text names it. Test \
-         names are not listed, since only a run knows them: read the tests in each file, and \
-         judge whether each asserts its criterion — `asserts`, `weaker` or `unrelated`.",
+        "Per criterion, or per case and transition of a criterion that has them, the files \
+         locked for {ticket} under `{}` whose text names it. Test names are not listed, since \
+         only a run knows them: read the tests in each file, and judge whether each asserts its \
+         criterion, or its case or transition — `asserts`, `weaker` or `unrelated`.",
         locked.dir
     );
     let _ = writeln!(out);
-    for criterion in plan.criteria() {
+    for plan_id in ids::finest(&plan.criteria()) {
+        let id = &plan_id.id;
+        // A criterion with neither cases nor transitions is named by its own token, or
+        // by one of a case, in a file locked before 1.7.0 (acceptance-lock.md D-43).
+        let names = |file: &&LockedFile| {
+            if id.contains('.') {
+                file.ids.contains(id)
+            } else {
+                file.criteria.contains(id)
+            }
+        };
         let files: Vec<&str> = locked
             .files
             .iter()
-            .filter(|file| file.criteria.contains(&criterion.id))
+            .filter(names)
             .map(|file| file.path.as_str())
             .collect();
         if files.is_empty() {
-            let _ = writeln!(out, "- {}: named by no locked file", criterion.id);
+            let _ = writeln!(out, "- {id}: named by no locked file");
         } else {
-            let _ = writeln!(out, "- {}: {}", criterion.id, files.join(", "));
+            let _ = writeln!(out, "- {id}: {}", files.join(", "));
         }
     }
 

@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::acceptance::lock::find::{self, FindError, Scan};
 use crate::acceptance::unlock;
 use crate::format::config::Config;
-use crate::format::junit::criterion_ids;
+use crate::format::junit::{criterion_ids, ids};
 use crate::format::plan::{Acceptance, Plan};
 use crate::fs::ProjectRoot;
 
@@ -47,6 +47,9 @@ pub struct LockedFile {
     pub path: String,
     /// The criterion ids its text names (test-results.md §4), in numeric order.
     pub criteria: Vec<String>,
+    /// Every id its text names, a case or a transition as itself (test-results.md
+    /// §4.1), in the order first found: what `review-input` lists per case (#183).
+    pub ids: Vec<String>,
 }
 
 /// What the PR description of `plan` shows about acceptance tests, and any
@@ -97,11 +100,13 @@ fn locked_files(root: &ProjectRoot, dir: &str, ticket: &str) -> Result<Vec<Locke
                 .is_ok_and(|line| line.ticket == ticket && line.recorded.is_some())
         })
         .map(|file| {
-            let mut criteria = criterion_ids(&String::from_utf8_lossy(&file.bytes));
+            let text = String::from_utf8_lossy(&file.bytes);
+            let mut criteria = criterion_ids(&text);
             criteria.sort_by_key(|id| (id.len(), id.clone()));
             LockedFile {
                 path: file.path,
                 criteria,
+                ids: ids(&text),
             }
         })
         .collect();
