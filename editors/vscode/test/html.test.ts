@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageBody, page, renderBody } from "../src/html";
+import { isHttps, messageBody, page, renderBody } from "../src/html";
+import { mermaidConfig } from "../src/mermaid";
+import { opens } from "../src/render";
 import type { Render } from "../src/render";
 import { NAMES, snapshot } from "./snapshots";
 
@@ -221,4 +223,67 @@ test("the Approve form shows the command it will type, and says it is not sent",
   assert.match(html, /not sent: you read it and press Enter/);
   assert.match(part(renderBody(snapshot("approved")), "approve"), /<button type="submit">Approve again…<\/button>/);
   assert.match(part(renderBody(snapshot("changed")), "approve"), /<button type="submit">Approve…<\/button>/);
+});
+
+/** A Plan an agent wrote to run something in the preview. */
+function hostile(): Render {
+  const render = snapshot("cases");
+  render.preamble = "<img src=x onerror=alert(1)>\n\n";
+  render.sections[1].text =
+    "Open [a terminal](command:workbench.action.terminal.new) or <command:workbench.action.reloadWindow>.\n" +
+    "See [the docs](https://example.com/docs), [plain http](http://example.com), " +
+    "[a file](file:///etc/passwd), [the code](app/Actions/CancelOrder.php) and ![a pixel](https://example.com/p.png).\n" +
+    'Inline <a href="command:x">html</a> and <script>alert(1)</script>.\n\n' +
+    "```mermaid\nflowchart LR\n  A --> B\n  click A href \"javascript:alert(1)\"\n  click B call alert(1)\n```\n\n";
+  render.criteria[0].text = "Given [x](command:workbench.action.terminal.new), then <img src=x onerror=alert(1)>";
+  render.criteria[2].diagrams = [{ line: 1, source: 'flowchart LR\n  A --> B\n  click A href "command:x"' }];
+  return render;
+}
+
+test("a Plan's raw HTML, command: links and mermaid click directives render nothing live", () => {
+  const html = renderBody(hostile());
+  // No element from the Plan's text: every tag below is one the extension writes.
+  assert.doesNotMatch(html, /<img|<script|<a href="command|<[^>]*onerror=/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /&lt;a href=&quot;command:x&quot;&gt;html&lt;\/a&gt;/);
+  // Every link in the page is the extension's, and navigates nowhere itself.
+  for (const anchor of html.match(/<a [^>]*>/g) ?? []) {
+    assert.match(anchor, /^<a href="#" class="(file|external)" data-(open|external)=/, anchor);
+  }
+  assert.doesNotMatch(html, /data-external="(?!https:)/);
+  // Links that are not https are shown as text, with their target.
+  assert.match(html, /<span class="link-text">a terminal<\/span> <span class="link-target">\(command:workbench.action.terminal.new\)<\/span>/);
+  assert.match(html, /<span class="link-text">command:workbench.action.reloadWindow<\/span>/);
+  assert.match(html, /<span class="link-text">plain http<\/span> <span class="link-target">\(http:\/\/example.com\)<\/span>/);
+  // markdown-it itself refuses file: (and javascript:) as a link, and leaves it as written.
+  assert.match(html, /\[a file\]\(file:\/\/\/etc\/passwd\)/);
+  assert.match(html, /<span class="link-text">the code<\/span> <span class="link-target">\(app\/Actions\/CancelOrder.php\)<\/span>/);
+  assert.match(html, /<span class="image-text">\[image: a pixel\]<\/span> <span class="link-target">\(https:\/\/example.com\/p.png\)<\/span>/);
+  // An https link is live, opened by the extension.
+  assert.match(html, /<a href="#" class="external" data-external="https:\/\/example.com\/docs" title="https:\/\/example.com\/docs">the docs<\/a>/);
+  // Mermaid's click directives stay source, for mermaid in strict mode.
+  assert.match(html, /<pre class="mermaid-source">flowchart LR\n {2}A --&gt; B\n {2}click A href &quot;javascript:alert\(1\)&quot;/);
+  assert.match(html, /<pre class="mermaid-source">flowchart LR\n {2}A --&gt; B\n {2}click A href &quot;command:x&quot;<\/pre>/);
+});
+
+test("mermaid draws in strict mode, which runs no click directive", () => {
+  for (const dark of [true, false]) assert.equal(mermaidConfig(dark).securityLevel, "strict");
+  assert.equal(mermaidConfig(false).startOnLoad, false);
+});
+
+test("only https opens outside the editor", () => {
+  assert.ok(isHttps("https://example.com/docs"));
+  for (const href of ["http://example.com", "command:x", "javascript:alert(1)", "file:///etc/passwd", "vscode://x", "app/x.php", "", "https:"]) {
+    assert.ok(!isHttps(href), href);
+  }
+});
+
+test("only the Plan and the test files the render lists as locked are opened", () => {
+  const render = snapshot("results");
+  assert.ok(opens(render, render.path));
+  assert.ok(opens(render, "tests/Acceptance/show_test.php"));
+  assert.ok(opens(render, "tests/Acceptance/cancel_test.php"));
+  for (const file of ["app/Actions/CancelOrder.php", "invar.yaml", "../secret", "/etc/passwd", "tests/Acceptance"]) {
+    assert.ok(!opens(render, file), file);
+  }
 });

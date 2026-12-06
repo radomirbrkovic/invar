@@ -7,6 +7,10 @@ import MarkdownIt from "markdown-it";
 import { DEFAULT_FLAGS, skillCommand } from "./approve";
 import type { Case, Criterion, Render, Result } from "./render";
 
+// A Plan is written by an agent, so nothing in its text runs: `html: false`
+// escapes raw HTML, a link is live only when it is https (and then the
+// extension opens it, after checking it again), and an image is shown as text,
+// since the preview loads nothing from outside.
 const markdown = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
 const defaultFence = markdown.renderer.rules.fence;
@@ -15,6 +19,46 @@ markdown.renderer.rules.fence = (tokens, index, options, env, self) => {
   if (token.info.trim().split(/\s+/)[0] === "mermaid") return diagram(token.content);
   return defaultFence(tokens, index, options, env, self);
 };
+
+/** Whether a link may open, outside the editor: https and nothing else. */
+export function isHttps(href: string): boolean {
+  try {
+    return new URL(href).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** The target of a link shown as text, for its `link_close` (links do not nest). */
+interface Env {
+  textLink?: string;
+}
+
+markdown.renderer.rules.link_open = (tokens, index, _options, env) => {
+  const href = String(tokens[index].attrGet("href") ?? "");
+  if (isHttps(href)) return externalLink(href);
+  (env as Env).textLink = href;
+  return `<span class="link-text">`;
+};
+markdown.renderer.rules.link_close = (_tokens, _index, _options, env) => {
+  const state = env as Env;
+  if (state.textLink === undefined) return "</a>";
+  const target = state.textLink;
+  state.textLink = undefined;
+  return `</span> <span class="link-target">(${escapeHtml(target)})</span>`;
+};
+markdown.renderer.rules.image = (tokens, index) => {
+  const token = tokens[index];
+  return (
+    `<span class="image-text">[image: ${escapeHtml(token.content)}]</span> ` +
+    `<span class="link-target">(${escapeHtml(String(token.attrGet("src") ?? ""))})</span>`
+  );
+};
+
+/** An https link, opened by the extension: the page itself navigates nowhere. */
+function externalLink(href: string): string {
+  return `<a href="#" class="external" data-external="${escapeHtml(href)}" title="${escapeHtml(href)}">`;
+}
 
 export function escapeHtml(text: string): string {
   return text
@@ -252,7 +296,7 @@ export function messageBody(
     `<header class="banner state-none"><h1>${escapeHtml(title)}</h1></header>` +
     `<section class="message"><p>${escapeHtml(detail).replace(/\n/g, "<br>")}</p>` +
     (report === "" ? "" : `<pre>${escapeHtml(report)}</pre>`) +
-    (link === undefined ? "" : `<p><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`) +
+    (link === undefined ? "" : `<p>${externalLink(link.href)}${escapeHtml(link.label)}</a></p>`) +
     `</section>`
   );
 }

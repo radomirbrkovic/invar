@@ -114,3 +114,11 @@ export function lockedFiles(render: Render): string[] {
   render.tests_without_ids.forEach((f) => files.add(f));
   return [...files];
 }
+
+/**
+ * Whether the preview may open a file: the Plan's own `spec.md`, or a test file
+ * the render lists as locked. Never a path written in the Plan's text.
+ */
+export function opens(render: Render, file: string): boolean {
+  return file === render.path || lockedFiles(render).includes(file);
+}

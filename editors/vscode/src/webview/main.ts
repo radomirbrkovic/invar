@@ -3,6 +3,7 @@
 // what to show is in the page already.
 
 import { readFlags, skillCommand, type Flags } from "../approve";
+import { mermaidConfig } from "../mermaid";
 
 interface Mermaid {
   initialize(config: Record<string, unknown>): void;
@@ -25,7 +26,7 @@ function dark(): boolean {
 
 /** Draws each block; one that mermaid cannot draw stays as its source, with why. */
 async function drawDiagrams(): Promise<void> {
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark() ? "dark" : "default" });
+  mermaid.initialize(mermaidConfig(dark()));
   const blocks = Array.from(document.querySelectorAll<HTMLPreElement>("pre.mermaid-source"));
   for (const [index, block] of blocks.entries()) {
     const id = `diagram-${index}`;
@@ -45,12 +46,19 @@ async function drawDiagrams(): Promise<void> {
   }
 }
 
+// No link navigates by itself, a drawn diagram's included: the extension opens
+// a file the render lists, or an https link, and nothing else.
 document.addEventListener("click", (event) => {
-  const link = (event.target as Element | null)?.closest<HTMLAnchorElement>("a[data-open]");
+  const link = (event.target as Element | null)?.closest("a");
   if (link === null || link === undefined) return;
   event.preventDefault();
-  const line = link.dataset.line;
-  vscode.postMessage({ type: "open", path: link.dataset.open, line: line === undefined ? undefined : Number(line) });
+  const data = (link as HTMLElement).dataset;
+  if (data.open !== undefined) {
+    const line = data.line;
+    vscode.postMessage({ type: "open", path: data.open, line: line === undefined ? undefined : Number(line) });
+  } else if (data.external !== undefined) {
+    vscode.postMessage({ type: "external", href: data.external });
+  }
 });
 
 const form = document.querySelector<HTMLFormElement>("#approve-form");

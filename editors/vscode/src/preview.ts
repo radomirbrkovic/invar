@@ -4,8 +4,8 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { approve, type ClaudeTerminals } from "./approval";
 import { readFlags } from "./approve";
-import { messageBody, page, renderBody } from "./html";
-import { lockedFiles } from "./render";
+import { isHttps, messageBody, page, renderBody } from "./html";
+import { opens } from "./render";
 import { runRender, type Outcome } from "./run";
 import { INSTALL, results, type Workspace } from "./workspace";
 
@@ -119,7 +119,12 @@ export class Previews implements vscode.Disposable {
   }
 
   private async receive(preview: Preview, message: unknown): Promise<void> {
-    const m = message as { type?: unknown; path?: unknown; line?: unknown; flags?: unknown };
+    const m = message as { type?: unknown; path?: unknown; line?: unknown; flags?: unknown; href?: unknown };
+    // An https link, checked again here: the page is not trusted to have.
+    if (m.type === "external") {
+      if (typeof m.href === "string" && isHttps(m.href)) await vscode.env.openExternal(vscode.Uri.parse(m.href, true));
+      return;
+    }
     if (preview.outcome?.kind !== "render") return;
     const render = preview.outcome.render;
     if (m.type === "approve") {
@@ -128,8 +133,7 @@ export class Previews implements vscode.Disposable {
       return approve(preview.folder, render.ticket, readFlags(m.flags), found, this.claude);
     }
     // Opens a file the preview links to: the Plan, or a test the render lists. Nothing else.
-    if (m.type !== "open" || typeof m.path !== "string") return;
-    if (m.path !== render.path && !lockedFiles(render).includes(m.path)) return;
+    if (m.type !== "open" || typeof m.path !== "string" || !opens(render, m.path)) return;
     const uri = vscode.Uri.joinPath(preview.folder.uri, ...m.path.split("/"));
     const line = typeof m.line === "number" && m.line >= 1 ? m.line - 1 : 0;
     const position = new vscode.Position(line, 0);

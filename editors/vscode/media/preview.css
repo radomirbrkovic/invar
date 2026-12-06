@@ -108,3 +108,4 @@ ul.tests { margin: 0; padding-left: 18px; }
 }
 .approve button:hover { background: var(--vscode-button-hoverBackground); }
 .approve .note { color: var(--vscode-descriptionForeground); }
+.link-target { color: var(--vscode-descriptionForeground); font-size: 0.9em; word-break: break-all; }
