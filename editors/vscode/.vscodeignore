@@ -3,6 +3,7 @@
 !dist/extension.js
 !dist/preview.js
 !dist/mermaid.min.js
+!dist/preview.css
 !package.json
 !README.md
 !LICENSE

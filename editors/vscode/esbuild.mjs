@@ -26,8 +26,10 @@ if (args.has("--tests")) {
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
-// Mermaid is loaded by the preview as its own script, next to ours.
+// Mermaid is loaded by the preview as its own script, next to ours, and the
+// stylesheet is ours as written.
 copyFileSync("node_modules/mermaid/dist/mermaid.min.js", "dist/mermaid.min.js");
+copyFileSync("media/preview.css", "dist/preview.css");
 
 const common = {
   bundle: true,

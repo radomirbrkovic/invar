@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { messageBody, page, renderBody } from "../src/html";
+import type { Render } from "../src/render";
+import { NAMES, snapshot } from "./snapshots";
+
+/** The text a reader sees: tags dropped, entities decoded. */
+function visible(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function words(text: string): string[] {
+  return text.match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function part(html: string, name: string): string {
+  const start = html.indexOf(`<section class="${name}">`);
+  assert.notEqual(start, -1, `no ${name} part`);
+  return html.slice(start, html.indexOf("</section>", start));
+}
+
+/**
+ * Every word the checksum covers is shown, in order, in the Plan as written:
+ * all but a fence's language, which is shown by drawing the block as one.
+ */
+function assertWholeText(render: Render): void {
+  const shown = words(visible(part(renderBody(render), "plan")));
+  const written = words(
+    (render.preamble + render.sections.map((s) => `## ${s.heading}\n${s.text}${s.after}`).join("")).replace(
+      /^(\s*```)\w+/gm,
+      "$1",
+    ),
+  );
+  let at = 0;
+  for (const word of written) {
+    const found = shown.indexOf(word, at);
+    assert.notEqual(found, -1, `"${word}" is not shown after word ${at}`);
+    at = found + 1;
+  }
+}
+
+test("each snapshot shows every word of the Plan as written", () => {
+  for (const name of NAMES) assertWholeText(snapshot(name));
+});
+
+test("a preamble and text after a level-1 heading are shown too", () => {
+  const render = snapshot("draft");
+  render.preamble = "# Cancel an order\n\nA note before the first section.\n\n";
+  render.sections[0].after = "# Appendix\n\nUnder the appendix.\n";
+  const html = renderBody(render);
+  assert.match(html, /<h1>Cancel an order<\/h1>/);
+  assert.match(html, /<h1>Appendix<\/h1>\n<p>Under the appendix.<\/p>/);
+  assertWholeText(render);
+});
+
+test("the banner shows the state as the render gives it", () => {
+  const draft = renderBody(snapshot("draft"));
+  assert.match(draft, /<header class="banner state-draft"><h1>SHOP-214 <span class="state">draft<\/span>/);
+  assert.doesNotMatch(draft, /Approved by/);
+
+  const approved = renderBody(snapshot("approved"));
+  assert.match(approved, /state-approved/);
+  assert.match(approved, /Approved by rade on 2026-\d\d-\d\d\. What is shown is the approved text/);
+  assert.match(approved, /Acceptance: <strong>required<\/strong>/);
+  assert.doesNotMatch(approved, /class="checksums"/);
+
+  const changed = snapshot("changed");
+  const html = renderBody(changed);
+  assert.match(html, /<span class="state">changed after approval<\/span>/);
+  assert.doesNotMatch(html, /approved text/);
+  assert.ok(html.includes(`<dt>recorded</dt><dd><code>${changed.checksum.recorded}</code>`));
+  assert.ok(html.includes(`<dt>now</dt><dd><code>${changed.checksum.current}</code>`));
+});
+
+test("a state a later version announces is shown as given", () => {
+  const render = snapshot("draft");
+  render.state = "withdrawn";
+  assert.match(renderBody(render), /<span class="state">withdrawn<\/span>/);
+});
+
+test("problems are listed under the banner, each at its line", () => {
+  const render = snapshot("draft");
+  render.problems = [
+    { line: 28, message: "AC2: R3 has 3 cells; the table has 4 columns" },
+    { line: null, message: "## Scope is missing" },
+  ];
+  const html = renderBody(render);
+  assert.ok(html.indexOf('<section class="problems">') < html.indexOf('<section class="plan">'));
+  assert.ok(
+    html.includes(
+      `<li><a href="#" class="file" data-open="${render.path}" data-line="28">line 28</a>: ` +
+        "AC2: R3 has 3 cells; the table has 4 columns</li>",
+    ),
+  );
+  assert.ok(html.includes("<li>## Scope is missing</li>"));
+  assert.doesNotMatch(renderBody(snapshot("draft")), /class="problems"/);
+});
+
+test("case tables and mermaid are drawn from the Plan's text, and from the criteria", () => {
+  const html = renderBody(snapshot("cases"));
+  const plan = part(html, "plan");
+  assert.match(plan, /<table>\n<thead>\n<tr>\n<th>case<\/th>/);
+  assert.match(plan, /<pre class="mermaid-source">stateDiagram-v2\n {4}\[\*\] --&gt; pending/);
+  const criteria = part(html, "criteria");
+  assert.match(
+    criteria,
+    /<thead><tr><th>case<\/th><th>status<\/th><th>→ response<\/th><th>inv<\/th><th>locked tests<\/th><\/tr><\/thead>/,
+  );
+  assert.match(criteria, /<th scope="row" id="AC2.R2">AC2.R2<\/th><td>paid<\/td><td>403<\/td><td>INV-1<\/td>/);
+  assert.match(criteria, /<th scope="row" id="AC3.T1">AC3.T1<\/th><td>pending → cancelled<\/td><td>cancel, unpaid<\/td>/);
+  assert.match(criteria, /<pre class="mermaid-source">stateDiagram-v2/);
+  assert.doesNotMatch(criteria, /<th>result<\/th>/);
+});
+
+test("an id with no locked test says so, and no result is shown without reports", () => {
+  const html = renderBody(snapshot("cases"));
+  assert.equal(html.match(/no locked test/g)?.length, 6);
+  assert.doesNotMatch(html, /class="result /);
+});
+
+test("locked tests are links, and results are shown per finest id", () => {
+  const html = part(renderBody(snapshot("results")), "criteria");
+  assert.match(
+    html,
+    /<h3 id="AC1">AC1 <span class="result result-passed">passed<\/span><\/h3>.*Locked tests: <ul class="tests"><li><a href="#" class="file" data-open="tests\/Acceptance\/show_test.php">tests\/Acceptance\/show_test.php<\/a>/s,
+  );
+  assert.match(html, /id="AC2.R1">.*<span class="result result-passed">passed<\/span>/);
+  assert.match(html, /id="AC2.R2">.*<span class="result result-not-passed">not passed<\/span>/);
+  assert.match(html, /id="AC3.T1">.*<span class="result result-not-run">not run<\/span>/);
+  assert.match(html, /<h3 id="AC2">AC2 <\/h3>/);
+});
+
+test("cases with other columns are another table", () => {
+  const render = snapshot("cases");
+  const [first, second] = render.criteria[1].cases;
+  second.inputs = [{ column: "role", value: "guest" }];
+  second.inv = null;
+  const html = part(renderBody(render), "criteria");
+  assert.equal(html.match(/<table class="cases">/g)?.length, 2);
+  assert.ok(first.id === "AC2.R1");
+  assert.match(html, /<th>case<\/th><th>role<\/th><th>→ response<\/th><th>locked tests<\/th>/);
+});
+
+test("files locked without ids are listed apart", () => {
+  const render = snapshot("draft");
+  render.tests_without_ids = ["tests/old_test.php"];
+  assert.match(renderBody(render), /Locked without ids.*data-open="tests\/old_test.php"/s);
+});
+
+test("invariants are named or NOT NAMED, with what cites each", () => {
+  const html = part(renderBody(snapshot("results")), "invariants");
+  assert.match(html, /<th scope="row">INV-1<\/th><td><span class="named">named<\/span><\/td><td>A paid order is never cancelled; it goes through the refund flow.<\/td><td>AC2.R2<\/td>/);
+  assert.match(html, /<th scope="row">INV-2<\/th><td><span class="not-named">NOT NAMED<\/span><\/td>/);
+  const none = snapshot("draft");
+  none.invariants = null;
+  assert.doesNotMatch(renderBody(none), /class="invariants"/);
+});
+
+test("the audit lines are shown as given, and not at all when not run", () => {
+  assert.doesNotMatch(renderBody(snapshot("draft")), /class="audit"/);
+  const render = snapshot("draft");
+  render.audit = ["plan audit: READY for this version of the Plan", "  Scope changed since the audit began"];
+  assert.ok(
+    renderBody(render).includes(
+      "<pre>plan audit: READY for this version of the Plan\n  Scope changed since the audit began</pre>",
+    ),
+  );
+});
+
+test("text from the Plan is escaped, and raw HTML in it is not rendered", () => {
+  const render = snapshot("draft");
+  render.ticket = "<b>SHOP-214</b>";
+  render.sections[1].text = "<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n";
+  render.criteria[0].text = "Given <i>x</i>, then `code`";
+  const html = renderBody(render);
+  assert.doesNotMatch(html, /<script>|<img|<b>SHOP|<i>x/);
+  assert.match(html, /&lt;b&gt;SHOP-214&lt;\/b&gt;/);
+  assert.match(html, /<code>code<\/code>/);
+});
+
+test("the page allows scripts by nonce only, and nothing from outside", () => {
+  const html = page(messageBody("t", "d"), {
+    cspSource: "vscode-resource:",
+    nonce: "abc",
+    script: "s.js",
+    mermaid: "m.js",
+    style: "p.css",
+  });
+  assert.ok(
+    html.includes(
+      `content="default-src 'none'; img-src vscode-resource: data:; font-src vscode-resource:; ` +
+        `style-src vscode-resource: 'unsafe-inline'; script-src 'nonce-abc'"`,
+    ),
+  );
+  assert.equal(html.match(/<script /g)?.length, 2);
+  assert.equal(html.match(/<script nonce="abc" src=/g)?.length, 2);
+  assert.doesNotMatch(html, /https?:/);
+});
+
+test("a message is escaped, with the CLI's report as written", () => {
+  const html = messageBody("invar refused this Plan", "error: <no header>", "spec.md:3: Status is missing");
+  assert.match(html, /error: &lt;no header&gt;/);
+  assert.match(html, /<pre>spec.md:3: Status is missing<\/pre>/);
+});

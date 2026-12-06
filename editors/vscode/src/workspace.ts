@@ -1,0 +1,104 @@
+// The Plans of the open workspace folders, each with what invar rendered for
+// it. The tree and the preview read from here; nothing here reads a Plan.
+
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import * as vscode from "vscode";
+import { findInvar, type Environment, type Found } from "./find";
+import { listPlans } from "./plans";
+import { runRender, type Outcome } from "./run";
+
+export interface Plan {
+  folder: vscode.WorkspaceFolder;
+  /** Its `spec.md`, relative to the folder, with `/`. */
+  spec: string;
+  /** Rendered without reports: the tree shows the state, which needs none. */
+  outcome: Outcome;
+}
+
+export interface Folder {
+  folder: vscode.WorkspaceFolder;
+  found: Found;
+  plans: Plan[];
+}
+
+export const INSTALL = "https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#vs-code-extension";
+
+function environment(folder: vscode.WorkspaceFolder): Environment {
+  return {
+    setting: vscode.workspace.getConfiguration("invar").get<string>("path", ""),
+    pathVariable: process.env.PATH,
+    platform: process.platform,
+    home: homedir(),
+    claudeConfigDir: process.env.CLAUDE_CONFIG_DIR,
+    workspace: folder.uri.fsPath,
+    isExecutable: (file) => {
+      try {
+        accessSync(file, constants.X_OK);
+        return statSync(file).isFile();
+      } catch {
+        return false;
+      }
+    },
+    readFile: (file) => {
+      try {
+        return readFileSync(file, "utf8");
+      } catch {
+        return undefined;
+      }
+    },
+  };
+}
+
+/** The reports of `invar.results` for a folder, as written, relative to it. */
+export function results(folder: vscode.WorkspaceFolder): string[] {
+  return vscode.workspace.getConfiguration("invar", folder.uri).get<string[]>("results", []);
+}
+
+export class Workspace implements vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChange = this.changed.event;
+  /** The folders that have Plans, in workspace order. */
+  folders: Folder[] = [];
+  private generation = 0;
+  private lastBadSetting: string | undefined;
+
+  find(folder: vscode.WorkspaceFolder): Found {
+    return findInvar(environment(folder));
+  }
+
+  async refresh(): Promise<void> {
+    const generation = ++this.generation;
+    const loaded = await Promise.all((vscode.workspace.workspaceFolders ?? []).map((f) => this.load(f)));
+    if (generation !== this.generation) return;
+    this.folders = loaded.filter((f): f is Folder => f !== undefined);
+    const missing = this.folders.find((f) => f.found.kind !== "found");
+    await vscode.commands.executeCommand("setContext", "invar.notFound", missing !== undefined);
+    this.warnBadSetting(missing?.found);
+    this.changed.fire();
+  }
+
+  private async load(folder: vscode.WorkspaceFolder): Promise<Folder | undefined> {
+    const specs = listPlans(folder.uri.fsPath);
+    if (specs.length === 0) return undefined;
+    const found = this.find(folder);
+    if (found.kind !== "found") return { folder, found, plans: [] };
+    const plans = await Promise.all(
+      specs.map(async (spec) => ({ folder, spec, outcome: await runRender(found.binary, folder.uri.fsPath, spec, []) })),
+    );
+    return { folder, found, plans };
+  }
+
+  /** Says once, not at every refresh, that `invar.path` names nothing to run. */
+  private warnBadSetting(found: Found | undefined): void {
+    const bad = found?.kind === "bad setting" ? found.binary : undefined;
+    if (bad !== undefined && bad !== this.lastBadSetting) {
+      void vscode.window.showWarningMessage(`invar.path is set to ${bad}, which is not an executable file.`);
+    }
+    this.lastBadSetting = bad;
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}
