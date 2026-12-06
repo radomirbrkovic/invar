@@ -24,7 +24,7 @@ use crate::gate::approval;
 use crate::gate::validate;
 
 use super::diff::{self, Hunk};
-use super::{AuditError, Files, read, shown};
+use super::{AuditError, Files, read, shown, uncovered_in};
 
 /// What `report` computed: the text it printed and wrote to `report.txt`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,6 +84,11 @@ pub fn report(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Report, Aud
         for line in validation.problems.render(Path::new(&shown_spec)).lines() {
             out.push_str(&format!("  {line}\n"));
         }
+    }
+    let uncovered = uncovered_in(root, &now.criteria());
+    if !uncovered.is_empty() {
+        out.push_str("uncovered combinations:\n");
+        out.push_str(&uncovered);
     }
     let (blocking, notes): (Vec<&Finding>, Vec<&Finding>) = findings
         .findings

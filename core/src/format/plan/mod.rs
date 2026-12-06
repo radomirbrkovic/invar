@@ -47,7 +47,7 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-pub use cases::{Cell, cells as row_cells, is_delimiter};
+pub use cases::{Case, Cell, cells as row_cells, is_delimiter};
 pub use criteria::{Criterion, InvariantRefs, Shown, TestAction, TestToChange};
 pub use header::{APPROVAL_KEYS, Acceptance, Header, Status};
 pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
