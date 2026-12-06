@@ -11,6 +11,7 @@ mod approve;
 mod audit;
 mod check;
 mod guard;
+mod render;
 mod subagent_stop;
 // The same check `plan check` makes, for `pr-body` and `done`, which sit
 // outside `plan` and must not stand on lighter ground.
@@ -126,6 +127,17 @@ pub enum Command {
     /// READY (`contracts/formats/plan-audit.md`). Advisory: nothing waits for it.
     #[command(subcommand)]
     Audit(audit::Command),
+
+    /// Describe a Plan as JSON, for a viewer: its state and checksums, its sections,
+    /// its criteria with their cases, transitions and diagrams, the invariants and the
+    /// audit lines as the gate shows them, and the locked test files per criterion,
+    /// case and transition (contracts/formats/plan-render.md).
+    ///
+    /// Computes nothing a second way: the state is `plan check`'s, the problems `plan
+    /// validate`'s, the results `acceptance run`'s. A Plan with problems is rendered
+    /// with them. With `--results`, each criterion, case and transition is `passed`,
+    /// `not passed` or `not run`. The same files print the same bytes.
+    Render(render::Args),
 }
 
 pub fn run(command: Command) -> Result<ExitCode> {
@@ -137,6 +149,7 @@ pub fn run(command: Command) -> Result<ExitCode> {
         Command::Validate(args) => done(validate::run(args)),
         Command::Approve(args) => done(approve::run(args)),
         Command::Check(args) => done(check::run(args)),
+        Command::Render(args) => done(render::run(args)),
         Command::Guard(args) => guard::run(args),
         Command::Audit(command) => done(audit::run(command)),
     }

@@ -63,6 +63,18 @@ pub struct Transition {
     /// shows (§5.3 step 4).
     pub from_as_written: String,
     pub to_as_written: String,
+    /// 1-based line of the transition in the file.
+    pub line: usize,
+}
+
+/// A criterion's mermaid block as written: what a viewer renders (`plan-render.md`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagram {
+    /// 1-based line of its opening fence in the file.
+    pub line: usize,
+    /// The lines between its fences, without the indentation of the opening fence,
+    /// joined by `\n`. Never read for meaning (D-26).
+    pub source: String,
 }
 
 /// What a run of lines under a criterion is.
@@ -85,6 +97,9 @@ pub(super) struct Block {
     pub(super) indent: String,
     /// A table's rows, or the lines between a diagram's fences, each with its line.
     rows: Vec<(usize, String)>,
+    /// A diagram's lines between its fences, without the fence's indentation, as
+    /// written; empty for a table.
+    source: Vec<String>,
     /// Whether a diagram's closing fence was found. A table is always closed.
     closed: bool,
 }
@@ -136,6 +151,10 @@ impl Blocks {
                         self.state = State::Prose;
                     } else {
                         block.rows.push((line, trimmed.to_owned()));
+                        let unindented = visible.strip_prefix(block.indent.as_str());
+                        block
+                            .source
+                            .push(unindented.unwrap_or(visible.trim_start()).to_owned());
                     }
                 }
                 return true;
@@ -164,6 +183,7 @@ impl Blocks {
                     owner,
                     indent: indent(visible),
                     rows: Vec::new(),
+                    source: Vec::new(),
                     closed: false,
                 });
                 return true;
@@ -181,6 +201,7 @@ impl Blocks {
             owner,
             indent: indent(visible),
             rows: vec![(line, trimmed.to_owned())],
+            source: Vec::new(),
             closed: true,
         });
         true
@@ -199,6 +220,18 @@ impl Blocks {
 
 fn indent(visible: &str) -> String {
     visible[..visible.len() - visible.trim_start().len()].to_owned()
+}
+
+/// The diagrams among `blocks`, in file order, as written.
+pub(super) fn diagrams(blocks: &[&Block]) -> Vec<Diagram> {
+    blocks
+        .iter()
+        .filter(|block| block.kind == Kind::Diagram)
+        .map(|block| Diagram {
+            line: block.line,
+            source: block.source.join("\n"),
+        })
+        .collect()
 }
 
 /// The problem of a table or a diagram that belongs to no criterion.
@@ -868,6 +901,7 @@ fn read_diagram(block: &Block, read: &mut Examples, ids: &mut Ids, found: &mut D
                     text: text.to_owned(),
                     from_as_written: as_written.0.to_owned(),
                     to_as_written: as_written.1.to_owned(),
+                    line: *line,
                 });
             }
             Label::NoText(number) => {

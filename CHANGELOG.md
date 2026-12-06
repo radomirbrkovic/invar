@@ -82,6 +82,25 @@
   ones no file names. A criterion with neither is handled as before.
   Test-results contract 1.3.0, acceptance-lock contract 1.7.0.
 
+- **`invar plan render <TICKET> --json`: a Plan described for viewers** (#181). One
+  JSON document, the same bytes for the same files, built only from what the other
+  commands compute:
+  - the state (`draft`, `approved`, `changed after approval` or `approved without its
+    values`), with the recorded and the current checksum, and who approved and when;
+  - the sections as written and `plan validate`'s problems, each with its line. A draft
+    with problems is rendered, not refused;
+  - the criteria with their cases (inputs, results, `inv`, line) and transitions (from,
+    to, text, line), and each mermaid block as source;
+  - the invariants named or not, with what cites each, and the audit lines as
+    `/invar:approve` prints them;
+  - the locked test files per criterion, case and transition. A file locked before
+    cases were recorded is shown under its criterion.
+  - With `--results <report>…`, each criterion, case and transition is `passed`,
+    `not passed` or `not run`, by the rule of `invar acceptance run`.
+
+  A ticket is resolved and refused as `plan check` does. No decision draft, and no
+  HTML: viewers render. New contract `plan-render.md` 1.0.0.
+
 ### Changed
 
 - **A test name holding a case token reads as the case** (#183). Under the new

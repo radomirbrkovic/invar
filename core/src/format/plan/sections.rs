@@ -58,6 +58,8 @@ pub struct Section {
     /// Byte range of the content within the Plan's text after the closing
     /// delimiter.
     pub(super) content: Range<usize>,
+    /// Byte offset of its heading line within the same text.
+    pub(super) start: usize,
 }
 
 /// Any line that starts like a heading, for spotting misspellings.
@@ -123,6 +125,7 @@ pub(super) fn scan(
                 heading: text.get(3..).unwrap_or("").trim_end().to_owned(),
                 line,
                 content: offset..usize::MAX,
+                start: line_start,
             });
         } else if unindented.starts_with('#') {
             heading_like.push(HeadingLike {

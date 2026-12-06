@@ -57,6 +57,18 @@ use crate::format::config::Config;
 
 use header::HeaderLine;
 
+/// One section of [`Plan::body_parts`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BodySection<'a> {
+    /// The heading after `## `, trailing whitespace trimmed.
+    pub heading: &'a str,
+    /// The text under it, as [`Plan::section_texts`] gives it.
+    pub text: &'a str,
+    /// What follows it up to the next section: empty, unless a level-1 heading ended
+    /// it before the next `## `.
+    pub after: &'a str,
+}
+
 /// Exactly this, and nothing else, opens and closes the header (§4.1).
 const DELIMITER: &str = "---";
 
@@ -253,6 +265,38 @@ impl Plan {
                 )
             })
             .collect()
+    }
+
+    /// The body in parts, in file order: what comes before the first section, then
+    /// each section's heading, the text under it, and the text after it up to the next
+    /// section, which a level-1 heading puts in no section. The text before, each
+    /// `## <heading>` line and those two texts are the whole body: with the heading
+    /// lines written `## <heading>\n`, the body after canonicalization (§4d), byte for
+    /// byte (`plan-render.md` §4.4).
+    pub fn body_parts(&self) -> (&str, Vec<BodySection<'_>>) {
+        let end_of = |index: usize| {
+            self.sections
+                .get(index + 1)
+                .map_or(self.rest.len(), |next| next.start)
+        };
+        let preamble_end = self
+            .sections
+            .first()
+            .map_or(self.rest.len(), |first| first.start);
+        let parts = self
+            .sections
+            .iter()
+            .enumerate()
+            .map(|(index, section)| {
+                let content = section.content.clone();
+                BodySection {
+                    heading: &section.heading,
+                    text: &self.rest[content.clone()],
+                    after: &self.rest[content.end..end_of(index)],
+                }
+            })
+            .collect();
+        (&self.rest[self.body_start..preamble_end], parts)
     }
 
     /// The body without the text under each section: the headings, and whatever is
