@@ -36,7 +36,8 @@ pub enum Command {
         skill: bool,
     },
     /// Print what the plan-auditor reads: the Plan, the binding context, the invariant
-    /// ids, what it may change, the form of its findings and the blocking kinds.
+    /// ids, the input combinations no case row covers, what it may change, the form of
+    /// its findings and the blocking kinds.
     ///
     /// Nothing from the decision log. Refused before `begin`.
     Input {
@@ -44,7 +45,8 @@ pub enum Command {
         target: String,
     },
     /// Report the audit: the Plan's changes since `begin`, with the auditor's reasons,
-    /// `plan validate`, the findings, and READY or NOT READY computed from them.
+    /// `plan validate`, the input combinations no case row covers, the findings, and
+    /// READY or NOT READY computed from the findings.
     ///
     /// Refused, naming each, when anything but the text under `## Implementation
     /// context` and `## Scope` changed, or the Plan is no longer a draft; nothing is
