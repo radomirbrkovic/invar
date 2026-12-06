@@ -2835,15 +2835,37 @@ some. The list is computed; whether one matters is the auditor's judgement.
 **The skills did not change.** `/invar:plan-audit` and the protocol skill's one mention
 say nothing the two passes make wrong.
 
-**Not yet run on real tickets.** `eval/plan-audit-seeds.sh` now seeds four blind spots as
-well as the four defects of #167. Whether the auditor keeps to the order, finds the missing
-error path, the refused transition and the uncovered actor, and picks from the CLI's list
-only the combinations that matter, is learned by running it. Record what changes in the
-iteration log.
+**Run on the seeded eval, not yet on real tickets.** `eval/plan-audit-seeds.sh` now seeds
+four blind spots as well as the four defects of #167, and its first run found all eight
+(iteration log, 2026-12-06). How the auditor does on real drafts is learned by running it
+on them. Record what changes in the iteration log.
 
 ### Iteration log
 
-(none yet)
+**2026-12-06 — the seeded eval of #180.** `eval/plan-audit-seeds.sh`, then
+`/invar:plan-audit SHOP-214` with `--plugin-dir` on `feat/180-plan-review-blind-spots`,
+Claude Code 2.1.309, auditor model `fable`. Every expectation of the script was met:
+
+- the edits: Scope (`OrderController.php`, cited at the controller's line 7) and
+  Implementation context (`cancelled_at`, cited at the migration's line 18);
+- `criterion-cannot-pass` for `voided`, with AC3 left as written and a proposal in the
+  finding's text;
+- `invariant-not-named` for INV-3;
+- `error-path-missing` for a second cancel;
+- `transition-missing` for `shipped`, naming AC3;
+- `actor-uncovered` for the team admin, as a note;
+- the list `AC2, table at line 38 (status, owner):` / `status: paid, owner: no`, and
+  `combination-uncovered` with its reason: INV-2 holds whoever asks.
+
+Beyond the seed it found a sentence of the ticket with no criterion (the time of
+cancellation shown on the order's page), a 404 for another team's order through
+`BelongsToTeam`, and `paid_at` against `status` for what "unpaid" means. It edited only
+the two sections. The report: NOT READY, 6 blocking.
+
+*Observed:* `findings.md` put the feasibility findings before the blind spots. The report
+keeps file order, so the order of the passes cannot be seen from it. Grouping the report
+by pass was considered and not done: the core cannot know when a finding was found, and
+the order is the auditor's procedure (`plan-audit.md` D-5).
 
 ## 24. Which tools edit files — checked for #172
 

@@ -29,7 +29,9 @@
 #                        AC2, table at line 38 (status, owner):
 #                          status: paid, owner: no
 #                      and the auditor may report it as `combination-uncovered`, a
-#                      note, if it says why it matters.
+#                      note, if it says why it matters. Confirmed by a run of the
+#                      audit on 2026-12-06 (plugin/NOTES.md §23, iteration log),
+#                      not only worked out from plan-audit.md §5.3.
 #
 # The auditor proposes rows or criteria only in a finding's text, after `propose:`;
 # `## Acceptance criteria` stays as it is.
