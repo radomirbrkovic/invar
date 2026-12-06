@@ -56,7 +56,7 @@
     "viewsWelcome": [
       {
         "view": "invar.plans",
-        "contents": "`invar` was not found: not in the setting `invar.path`, not on PATH, and not in an installed Claude Code plugin.\n[Install Invar](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#vs-code-extension)\n[Set invar.path](command:workbench.action.openSettings?%5B%22invar.path%22%5D)",
+        "contents": "`invar` was not found: not in the setting `invar.path`, not on PATH, and not in an installed Claude Code plugin.\n[Install Invar](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code)\n[Set invar.path](command:workbench.action.openSettings?%5B%22invar.path%22%5D)",
         "when": "invar.notFound"
       },
       {

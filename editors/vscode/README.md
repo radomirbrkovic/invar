@@ -44,7 +44,7 @@ The `invar` binary, found in this order:
 2. `invar` on `PATH`;
 3. the binary of the Invar plugin installed in Claude Code.
 
-See [installing Invar](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#vs-code-extension).
+See [installing Invar](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code).
 
 ## Settings
 

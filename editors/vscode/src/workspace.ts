@@ -22,7 +22,7 @@ export interface Folder {
   plans: Plan[];
 }
 
-export const INSTALL = "https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#vs-code-extension";
+export const INSTALL = "https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code";
 
 function environment(folder: vscode.WorkspaceFolder): Environment {
   return {

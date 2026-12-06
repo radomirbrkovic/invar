@@ -160,6 +160,37 @@ claude plugin update invar@invar
 Or, in a session, turn on **Enable auto-update** for the `invar` marketplace
 under `/plugin` → **Marketplaces**.
 
+## Optional: the Plan preview in VS Code
+
+The **Invar** extension shows a Plan as the gate needs it read: its state, its
+criteria with case tables and state diagrams drawn, the invariants, the Plan audit,
+and the acceptance tests locked for each criterion, case and transition. It decides
+nothing and writes nothing: every value comes from `invar plan render --json`.
+
+Install it from either marketplace, publisher `webzards`:
+
+- **VS Code**: search for *Invar* in the Extensions view, or
+  `code --install-extension webzards.invar`.
+- **Cursor and other VS Code forks**: the same, from
+  [Open VSX](https://open-vsx.org/extension/webzards/invar).
+
+It needs the `invar` binary, and looks for it in this order:
+
+1. the setting `invar.path`, in your user settings (a workspace cannot set it);
+2. `invar` on your `PATH` ([the CLI in your terminal](#optional-the-cli-in-your-terminal));
+3. the binary of the Invar plugin installed in Claude Code, as above. Nothing more
+   to install.
+
+When none is found, the **Invar Plans** view says so. To show test results in the
+preview, list your JUnit reports, relative to the workspace folder, in the setting
+`invar.results`.
+
+**Approve** in the preview types `/invar:approve <TICKET>`, with the flags you
+ticked, into Claude Code's prompt box, and does not send it: you press Enter. That
+needs Claude Code's VS Code extension.
+Without it, you pick a terminal running Claude Code, or a new terminal gets
+`invar plan approve <TICKET>`, again typed and not run.
+
 ## Optional: the CLI in your terminal
 
 Not required: the plugin brings its own binary. You need the CLI in a terminal

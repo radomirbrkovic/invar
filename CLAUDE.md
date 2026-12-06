@@ -64,6 +64,8 @@ contracts/   public formats (plan-header, invar-yaml, decision-entry,
              acceptance-lock, test-results, feature-metadata) and fixtures
 core/        Rust CLI: every check and verdict
 plugin/      hooks, agents, skills, launcher; NOTES.md is the engineering log
+editors/     editor extensions, shells over `invar plan render --json`:
+             vscode/ (TypeScript; lint, typecheck, tests, package: npm run check)
 eval/        seeded branches for checking the reviewer
 docs/        user documentation (INSTALL, USAGE) and DESIGN
 adapters/, mcp/, conformance/, e2e/   placeholders for later work
