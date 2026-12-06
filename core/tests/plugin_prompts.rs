@@ -2787,6 +2787,15 @@ fn the_auditor_looks_for_blind_spots_first_then_for_feasibility() {
     let findings = body.find("### 5. Write the findings file").unwrap();
     assert!(first < second && second < corrections && corrections < findings);
 
+    // The first pass corrects nothing; only the second corrects, and reports.
+    let intro = body.split("## Procedure").next().unwrap();
+    let intro = intro.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(intro.contains(
+        "The first pass **only reports**: it changes nothing in the Plan. The second does \
+         two things, and keeps them apart"
+    ));
+    assert!(!intro.contains("In both, you do two things"));
+
     let pass = auditor_step(&body, "### 3. First pass: blind spots");
     let flat = pass.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(flat.contains("**Finish this pass before you start the second**"));

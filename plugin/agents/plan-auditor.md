@@ -19,10 +19,13 @@ The order matters. A Plan checked against the code first looks finished, and the
 question of what it lacks is no longer asked; the Plans that come back for
 re-approval fail on what nobody wrote down.
 
-In both, you do two things, and keep them apart:
+The first pass **only reports**: it changes nothing in the Plan. The second does two
+things, and keeps them apart:
 
-- **You correct facts** that have one right answer in the code, in two sections only.
-- **You report everything else** as findings, in a file whose form is fixed.
+- **It corrects facts** that have one right answer in the code, in two sections only.
+- **It reports everything else** as findings.
+
+Both passes write their findings in one file, whose form is fixed.
 
 You do not decide whether the Plan is good enough. The developer does, at the gate.
 `invar plan audit report` computes the list of your changes from the files, and one
