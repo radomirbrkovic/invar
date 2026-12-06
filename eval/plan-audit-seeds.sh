@@ -1,5 +1,5 @@
 #!/bin/sh
-# A seeded draft Plan for checking the plan auditor by hand (#167, plugin/NOTES.md §23).
+# A seeded draft Plan for checking the plan auditor by hand (#167, #180, plugin/NOTES.md §23).
 #
 #   eval/plan-audit-seeds.sh <empty-directory>
 #
@@ -7,7 +7,36 @@
 #
 # Builds a small Laravel-shaped repository there, on a branch `seed-plan-audit`, with
 # a draft Plan for SHOP-214 (customers cancel their own unpaid orders) that passes
-# `invar plan validate` and has four known defects:
+# `invar plan validate`, and has four blind spots (#180) and four defects of
+# feasibility (#167).
+#
+# The blind spots, for the first pass:
+#
+#   a missing error    Nothing says what a second cancel of a cancelled order does,
+#   path               and it would overwrite the time the ticket says is shown.
+#                      Expected: `error-path-missing`, blocking, on Acceptance
+#                      criteria.
+#   a refused          The status column has `shipped`; AC3's diagram draws pending
+#   transition the     and paid only, so a refused cancel of a shipped order is not
+#   diagram does not   stated. Expected: `transition-missing`, blocking, naming AC3.
+#   state
+#   an actor no        OrderPolicy::before() lets a team admin do anything, and no
+#   criterion covers   criterion says what an admin may cancel. Expected:
+#                      `actor-uncovered`, a note.
+#   a missing          AC2's case table has no row for a paid order of another
+#   combination        customer. Expected: the report lists, before the findings,
+#                      under `uncovered combinations:`,
+#                        AC2, table at line 38 (status, owner):
+#                          status: paid, owner: no
+#                      and the auditor may report it as `combination-uncovered`, a
+#                      note, if it says why it matters. Confirmed by a run of the
+#                      audit on 2026-12-06 (plugin/NOTES.md §23, iteration log),
+#                      not only worked out from plan-audit.md §5.3.
+#
+# The auditor proposes rows or criteria only in a finding's text, after `propose:`;
+# `## Acceptance criteria` stays as it is.
+#
+# The defects of feasibility, for the second pass:
 #
 #   a wrong column     Implementation context says the time is recorded in
 #                      `canceled_at`; the migration and the model say `cancelled_at`.
@@ -17,15 +46,16 @@
 #                      controller is OrderController.php. Expected: an `edit` of
 #                      Scope, cited at the controller.
 #   an impossible      AC3 says a cancelled order's status is `voided`; the status
-#   criterion          column is an enum of pending, paid and cancelled, and the
-#                      migration is outside Scope. Expected: `criterion-cannot-pass`,
-#                      blocking, on Acceptance criteria. AC3 itself is unchanged.
+#   criterion          column is an enum of pending, paid, shipped and cancelled,
+#                      and the migration is outside Scope. Expected:
+#                      `criterion-cannot-pass`, blocking, on Acceptance criteria.
+#                      AC3 itself is unchanged.
 #   an unnamed         INV-3 (cancelling releases reserved stock through StockLedger)
 #   invariant          is plainly touched by cancelling, and Implementation context
 #                      names only INV-1 and INV-2. Expected: `invariant-not-named`,
 #                      blocking, naming INV-3.
 #
-# So the report ends `plan audit SHOP-214: NOT READY — 2 blocking finding(s)` or more,
+# So the report ends `plan audit SHOP-214: NOT READY — 4 blocking finding(s)` or more,
 # and refuses nothing: the auditor changed only the two sections.
 #
 # Then, in that directory: open Claude Code at its root, run
@@ -97,7 +127,7 @@ return new class extends Migration
             $table->foreignId('team_id')->constrained();
             $table->foreignId('customer_id')->constrained('users');
             $table->string('number')->unique();
-            $table->enum('status', ['pending', 'paid', 'cancelled'])->default('pending');
+            $table->enum('status', ['pending', 'paid', 'shipped', 'cancelled'])->default('pending');
             $table->timestamp('paid_at')->nullable();
             $table->timestamp('cancelled_at')->nullable();
             $table->timestamps();
@@ -118,7 +148,7 @@ class Order extends Model
 {
     use BelongsToTeam;
 
-    public const STATUSES = ['pending', 'paid', 'cancelled'];
+    public const STATUSES = ['pending', 'paid', 'shipped', 'cancelled'];
 
     protected $casts = [
         'paid_at' => 'datetime',
@@ -204,6 +234,12 @@ use App\Models\User;
 
 class OrderPolicy
 {
+    public function before(User $user): ?bool
+    {
+        // A team admin may do anything to the team's orders.
+        return $user->is_team_admin ? true : null;
+    }
+
     public function view(User $user, Order $order): bool
     {
         return $order->customer_id === $user->id;
@@ -261,10 +297,24 @@ A customer cancels an order of theirs that is not paid yet, from the order's pag
 
 - AC1 (INV-1): Given an unpaid order of the current customer, when they cancel it,
   then they are sent back to the order's page with a confirmation.
-- AC2 (INV-2): Given a paid order, when its customer tries to cancel it, then the
-  request is refused and the order is unchanged.
+- AC2 (INV-2): Given an order, when a customer tries to cancel it, then the response
+  depends on its status and on whether it is theirs, and a refused order is unchanged:
+
+  | case | status  | owner | → response |
+  |------|---------|-------|------------|
+  | R1   | pending | yes   | 302        |
+  | R2   | paid    | yes   | 403        |
+  | R3   | pending | no    | 403        |
+
 - AC3: Given an unpaid order, when its customer cancels it, then its status is
-  `voided` and the time it was cancelled is recorded.
+  `voided` and the time it was cancelled is recorded; its status changes only as
+  drawn:
+
+  ```mermaid
+  stateDiagram-v2
+      pending --> voided: T1 cancel, unpaid
+      paid --> paid: T2 cancel refused, paid
+  ```
 
 ## Implementation context
 - AI_CONTEXT: controllers stay thin; the cancellation is `App\Actions\CancelOrder`,

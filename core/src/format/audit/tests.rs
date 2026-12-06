@@ -118,6 +118,82 @@ fn each_blocking_kind_is_accepted_as_blocking_and_any_kind_as_a_note() {
     assert_eq!(note.blocking(), 0);
 }
 
+fn contract() -> String {
+    fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/plan-audit.md"),
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_blocking_kinds_are_the_contracts_table_in_its_order() {
+    // The rows of §4's table, `| `<kind>` | <pass> | …`, before §4.1.
+    let contract = contract();
+    let table = contract
+        .split_once("## 4. Blocking kinds")
+        .unwrap()
+        .1
+        .split_once("### 4.1")
+        .unwrap()
+        .0;
+    let kinds: Vec<&str> = table
+        .lines()
+        .filter_map(|line| line.strip_prefix("| `"))
+        .filter_map(|line| line.split_once('`').map(|(kind, _)| kind))
+        .collect();
+    let ours: Vec<&str> = super::BLOCKING_KINDS
+        .iter()
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert_eq!(kinds, ours);
+}
+
+#[test]
+fn the_named_notes_of_the_blind_spot_pass_are_notes_only() {
+    for kind in [
+        "combination-uncovered",
+        "actor-uncovered",
+        "existing-data-unhandled",
+        "term-misused",
+    ] {
+        assert!(contract().contains(&format!("| `{kind}` |")), "{kind}");
+        let note = format!("finding: {kind} | note | Acceptance criteria | ticket | AC2: x\n");
+        assert_eq!(parse(&note).unwrap().blocking(), 0, "{kind}");
+        let blocking = note.replace("| note |", "| blocking |");
+        assert!(
+            problems(&blocking).contains(&format!("`{kind}` is not a blocking kind")),
+            "{kind}"
+        );
+    }
+}
+
+#[test]
+fn the_blind_spot_examples_are_valid_and_propose_is_only_text() {
+    // The block under `### 3.2`: the id and `propose:` are in the text, unparsed.
+    let contract = contract();
+    let after = contract
+        .split_once("### 3.2 The text of a blind-spot finding")
+        .unwrap()
+        .1;
+    let block = after
+        .split_once("```\n")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    let findings = parse(block).unwrap();
+    assert_eq!(findings.findings.len(), 5);
+    assert_eq!(findings.blocking(), 3);
+    assert!(findings.findings[0].text.starts_with("AC1: "));
+    assert!(findings.findings[2].text.starts_with("AC2.R4: "));
+    assert!(
+        findings.findings[3]
+            .text
+            .ends_with("propose: | R5 | paid | admin | 403 |")
+    );
+}
+
 #[test]
 fn the_sentence_after_the_verdict_is_the_contracts() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/plan-audit.md");

@@ -2796,9 +2796,76 @@ leaves the criteria alone when it finds one that cannot pass, and finds the unna
 invariant, is learned by running `eval/plan-audit-seeds.sh` and then real drafts. Record
 what changes here.
 
+### Blind spots first, then feasibility (#180)
+
+**The gap.** The audit answered "is this Plan right about the code?". The Plans that came
+back for re-approval failed on the other question, "what is this Plan missing?": an error
+path, a refused transition, an actor, a combination of inputs, rows created before the
+change. Nothing asked it.
+
+**What changed in the prompt.** `agents/plan-auditor.md` now works in two passes, in a
+fixed order: step 3 is the blind-spot pass, step 4 the feasibility pass (the corrections
+and the six kinds it had). The prompt tells it to finish the first before it starts the
+second. A Plan checked for feasibility first looks finished, and the question of what it
+lacks is not asked any more (`plan-audit.md` D-5). The core cannot see the order: it reads
+findings, not when they were found. `plugin_prompts.rs` checks that the first pass comes
+first, holds every blind-spot kind, and holds none of the feasibility kinds.
+
+**Kinds.** Three blind spots are blocking (`error-path-missing`, `transition-missing`,
+`row-contradicts-invariant`): each leaves the coder without an answer to a case it will
+meet. Four are named notes (`combination-uncovered`, `actor-uncovered`,
+`existing-data-unhandled`, `term-misused`), named so that the same gap is called the same
+way from one audit to the next. The grammar of `findings.md` did not change: the id a
+finding concerns starts its text, and a proposed row or criterion ends it after `propose:`,
+both by convention, unparsed (D-8).
+
+**The auditor never fills a gap.** It never edits `## Acceptance criteria`, a case row or
+a transition, in either pass. `plan audit report` already refused that; the prompt now
+says it where the auditor would be tempted, in the blind-spot pass, and in "What you
+never do". What it would add is a proposal, and the developer passes what they want to the
+planner. An auditor that wrote its own rows would grade its own work.
+
+**Uncovered combinations come from the CLI.** `plan audit input` lists, per case table,
+the input combinations no row covers, filtered by the facts tables (`plan-audit.md` §5.3),
+and `report` prints the same list for the developer. The prompt tells the auditor to take
+`combination-uncovered` only from that list, and to report only those that matter, with
+why. A model asked to find missing combinations by itself either lists them all or misses
+some. The list is computed; whether one matters is the auditor's judgement.
+
+**The skills did not change.** `/invar:plan-audit` and the protocol skill's one mention
+say nothing the two passes make wrong.
+
+**Run on the seeded eval, not yet on real tickets.** `eval/plan-audit-seeds.sh` now seeds
+four blind spots as well as the four defects of #167, and its first run found all eight
+(iteration log, 2026-12-06). How the auditor does on real drafts is learned by running it
+on them. Record what changes in the iteration log.
+
 ### Iteration log
 
-(none yet)
+**2026-12-06 — the seeded eval of #180.** `eval/plan-audit-seeds.sh`, then
+`/invar:plan-audit SHOP-214` with `--plugin-dir` on `feat/180-plan-review-blind-spots`,
+Claude Code 2.1.309, auditor model `fable`. Every expectation of the script was met:
+
+- the edits: Scope (`OrderController.php`, cited at the controller's line 7) and
+  Implementation context (`cancelled_at`, cited at the migration's line 18);
+- `criterion-cannot-pass` for `voided`, with AC3 left as written and a proposal in the
+  finding's text;
+- `invariant-not-named` for INV-3;
+- `error-path-missing` for a second cancel;
+- `transition-missing` for `shipped`, naming AC3;
+- `actor-uncovered` for the team admin, as a note;
+- the list `AC2, table at line 38 (status, owner):` / `status: paid, owner: no`, and
+  `combination-uncovered` with its reason: INV-2 holds whoever asks.
+
+Beyond the seed it found a sentence of the ticket with no criterion (the time of
+cancellation shown on the order's page), a 404 for another team's order through
+`BelongsToTeam`, and `paid_at` against `status` for what "unpaid" means. It edited only
+the two sections. The report: NOT READY, 6 blocking.
+
+*Observed:* `findings.md` put the feasibility findings before the blind spots. The report
+keeps file order, so the order of the passes cannot be seen from it. Grouping the report
+by pass was considered and not done: the core cannot know when a finding was found, and
+the order is the auditor's procedure (`plan-audit.md` D-5).
 
 ## 24. Which tools edit files — checked for #172
 

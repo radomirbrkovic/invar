@@ -1,10 +1,12 @@
 # Contract: the Plan audit
 
-**Version:** 1.0.0 — initial version; see §10
+**Version:** 1.1.0 — blind spots first, then feasibility; see §10
 **Status:** stable
 **Implements:** #167 (an agent corrects a draft Plan's facts against the code, and reports
-what it cannot correct); builds on `plan-header.md` (sections, criterion and invariant ids)
-and `business-context.md` (invariant ids)
+what it cannot correct); #180 (the audit looks first for what the Plan does not say, and
+the core lists the input combinations no case row covers); builds on `plan-header.md`
+(sections, criterion and invariant ids, case tables §6.7) and `business-context.md`
+(invariant ids, facts tables §6)
 **Read by:** the core (`invar plan audit begin | input | report`; `invar plan approve`,
 which computes the audit line; `invar plan guard`, which keeps an agent's `Write` and `Edit`
 off the files only commands write); the plan-auditor agent (as prose); any later
@@ -28,6 +30,11 @@ changes stayed where they may, and one line from the findings.
 **Validity is mechanical; quality is a judgement** (D-1). The audit helps with the second.
 It is advisory: no hook runs it, and `plan approve` and `done` neither wait for it nor
 refuse because of it.
+
+*New in 1.1.0.* The audit asks two questions, in a fixed order (§4.2, D-5): first **what
+the Plan does not say and should** (its blind spots), then **whether what it says is right
+about the code** (its feasibility). For a case table the core computes one part of the
+first question itself: the combinations of input values no row covers (§5.3, D-6).
 
 This contract defines the files (§2), the findings the agent writes (§3, §4), the commands
 (§5 to §7), and the line `plan approve` prints (§8).
@@ -94,21 +101,78 @@ finding: invariant-not-named | blocking | Implementation context | BUSINESS_CONT
 finding: wording | note | Intent | ticket | "own orders" could also mean the team's orders
 ```
 
+### 3.2 The text of a blind-spot finding
+
+*New in 1.1.0.* The grammar above does not change (D-8). A finding of the first pass (§4.2)
+writes its text in a conventional form, which the auditor is asked for and **the core
+does not parse**:
+
+- it **starts with the id it concerns**, when there is one: a criterion `AC2`, a case
+  `AC2.R3`, a transition `AC3.T1` (`plan-header.md` §6.4, §6.7);
+- it **may end with a proposal**, after `propose:`: a case row or a criterion the developer
+  may pass to the planner. The auditor never adds it to the Plan itself (§5.2).
+
+```
+finding: error-path-missing | blocking | Acceptance criteria | ticket | AC1: the ticket says "cancel", and no criterion says what a second cancel of the same order returns; propose: - AC4: Given a cancelled order, when its customer cancels it again, then the request is refused and the order is unchanged.
+finding: transition-missing | blocking | Acceptance criteria | app/Models/Order.php:12 | AC3: the status `paid` is in the code and the diagram has no transition from it, so a refused cancel of a paid order is not stated; propose: paid --> paid: T3 cancel refused, paid
+finding: row-contradicts-invariant | blocking | Acceptance criteria | BUSINESS_CONTEXT.md:9 | AC2.R4: expects `200` for a paid order, and INV-2 says a paid order is never cancelled
+finding: combination-uncovered | note | Acceptance criteria | ticket | AC2: `status: paid, actor: admin` is not covered, and the ticket says an admin may cancel any order; propose: | R5 | paid | admin | 403 |
+finding: actor-uncovered | note | Acceptance criteria | app/Policies/OrderPolicy.php:9 | the policy knows a team admin, and no criterion says what an admin may cancel
+```
+
+A finding that does not follow the convention is still valid: only §3 is checked.
+
 ## 4. Blocking kinds
 
 A closed list. Any other kind is a note, and `blocking` on it is an error (§3).
 
-| Kind | Meaning |
-|---|---|
-| `criterion-cannot-pass` | a criterion cannot pass as written, against the code |
-| `criteria-contradict` | two criteria cannot both pass |
-| `ticket-sentence-uncovered` | a sentence of the ticket that no criterion covers |
-| `criterion-without-ground` | a criterion with no ground in the ticket |
-| `invariant-not-named` | an invariant the ticket plainly touches, not named in Implementation context; its `INV-<n>` in the text when `BUSINESS_CONTEXT.md` has ids |
-| `fact-contradicted` | a fact in Implementation context the code contradicts, which the auditor could not correct |
+| Kind | Pass | Meaning |
+|---|---|---|
+| `error-path-missing` | blind spots | no criterion or case for an error path the ticket implies: a validation error, not found, a conflict, a double submit, or idempotency (*new in 1.1.0*) |
+| `transition-missing` | blind spots | a state with no way out, or a refused transition the Plan does not state (*new in 1.1.0*) |
+| `row-contradicts-invariant` | blind spots | a case row whose expected result contradicts the meaning of an invariant (*new in 1.1.0*) |
+| `criterion-cannot-pass` | feasibility | a criterion cannot pass as written, against the code |
+| `criteria-contradict` | feasibility | two criteria cannot both pass |
+| `ticket-sentence-uncovered` | feasibility | a sentence of the ticket that no criterion covers |
+| `criterion-without-ground` | feasibility | a criterion with no ground in the ticket |
+| `invariant-not-named` | feasibility | an invariant the ticket plainly touches, not named in Implementation context; its `INV-<n>` in the text when `BUSINESS_CONTEXT.md` has ids |
+| `fact-contradicted` | feasibility | a fact in Implementation context the code contradicts, which the auditor could not correct |
+
+The pass is the auditor's order of work (§4.2). The core does not read it: a kind is
+blocking or not, whichever pass found it.
 
 **The verdict** is `NOT READY` when any finding has severity `blocking`, and `READY`
-otherwise. Nothing else the agent writes changes it.
+otherwise. Nothing else the agent writes changes it. A blocking blind spot counts like any
+other blocking finding (D-7).
+
+### 4.1 Named notes
+
+*New in 1.1.0.* Kinds the auditor is given for the first pass, always as `note`. They are
+named so that the same blind spot is called the same way from one audit to the next; they
+are not a closed list, and the core treats them as any other note (`blocking` on one is an
+error, §3).
+
+| Kind | Meaning |
+|---|---|
+| `combination-uncovered` | a combination of inputs no case row covers that matters, taken from the list the core prints (§5.3), with why it matters |
+| `actor-uncovered` | a kind of actor for which no criterion says what it may do |
+| `existing-data-unhandled` | rows created before the change need a migration or a backfill the Plan does not mention |
+| `term-misused` | a term used differently from how `## Terms` of `BUSINESS_CONTEXT.md` defines it |
+
+### 4.2 Two passes, in this order
+
+The auditor works in two passes, and finishes the first before it starts the second (D-5):
+
+1. **Blind spots.** What the Plan does not say and should: the first three kinds of §4,
+   the named notes of §4.1, and the uncovered combinations the core lists (§5.3), of which
+   the auditor reports only those that matter, each with why.
+2. **Feasibility.** What the Plan says, against the code: the edits of §5.2 and the last six
+   kinds of §4.
+
+In both passes the auditor **never edits `## Acceptance criteria`**, a case row or a
+transition: what it would add is a proposal in a finding's text (§3.2), and the developer
+decides what to pass to the planner. The order is of the auditor's work, not of
+`findings.md`: entries may stand in any order, and the report lists them as §7.1 says.
 
 ## 5. `invar plan audit begin <TICKET | PATH> [--restart] [--skill]`
 
@@ -129,10 +193,11 @@ With `--skill`, a refusal is printed on stdout as `error: …` and the exit code
 
 Refused without a baseline. Prints, in this order and nothing else: the Plan as it is now;
 the binding context, as `invar context show --binding` prints it; the invariant ids of
-`BUSINESS_CONTEXT.md` with their first lines, when it has ids; what the auditor may change
-(§5.2); the path and grammar of `findings.md` (§3); and the blocking kinds (§4). Nothing
-from `.invar/decisions/`, and nothing from the planner's session. The same files print the
-same bytes.
+`BUSINESS_CONTEXT.md` with their first lines, when it has ids; the uncovered input
+combinations (§5.3), under `=== Uncovered input combinations ===` and a blank line, when
+there is any (*new in 1.1.0*); what the auditor may change (§5.2); the path and grammar of
+`findings.md` (§3); and the blocking kinds (§4). Nothing from `.invar/decisions/`, and
+nothing from the planner's session. The same files print the same bytes.
 
 ### 5.2 What the auditor may change
 
@@ -142,6 +207,84 @@ config key or mechanism named differently in the code, an `INV-<n>`, a path that
 exist or is misspelled. Never `## Ticket`, `## Intent`, `## Open questions / answers`,
 `## Rejected alternatives`, `## Acceptance criteria`, what `## Scope` covers (adding or
 removing anything from it), any other section, or the header. Everything else is a finding.
+
+### 5.3 Uncovered input combinations
+
+*New in 1.1.0.* For each case table of the Plan (`plan-header.md` §6.7), the core lists the
+combinations of input values that no case row covers. It is computed, never judged (D-6):
+which of them matter is the auditor's to say, in a `combination-uncovered` note (§4.1).
+
+**Which tables.** Every case table the Plan's criteria have, criteria in Plan order and the
+tables of one criterion in file order. A criterion whose tables break a rule of §6.7 has no
+cases (`plan-header.md` D-28), and nothing is listed for it. A table with one input column
+lists nothing. A Plan with no case table lists nothing.
+
+**The values of a column.** The **inputs** of a table are its columns other than `case`,
+`inv` and the results (`→ <name>`). The values of an input column are the distinct values
+of its cells, in the order they first appear in the column, top to bottom. Two values are
+one when they compare equal by the rule of `business-context.md` §6.2: trimmed and
+case-insensitively. A value is written as it first appears. **An empty cell is not a
+value** (`plan-header.md` §6.7): it means the value does not matter to that case. An input
+column whose cells are all empty has no value, and is left out of the combinations.
+
+**The combinations.** Every combination of one value per input column that has values, in
+nested column order: the first input column varies slowest, the last fastest, each through
+its values in the order above. A case row **covers** a combination when each of its input
+cells is empty or equal to the combination's value in that column. A combination no row
+covers is **uncovered**.
+
+**What the facts tables rule out.** A combination is left out when a facts table of
+`BUSINESS_CONTEXT.md` (`business-context.md` §6) rules it out, by the rule of
+`plan-header.md` §6.8 applied to the input columns only: the combination shares a column
+with the table, by name compared as §6.2 says, and no data row of the table matches it in
+every shared column (a facts cell `*` matches any value). It must hold against every table
+it shares a column with. Results, `case` and `inv` are not compared. When
+`BUSINESS_CONTEXT.md` has a facts table that cannot be read (`business-context.md` §6.4),
+or the file cannot be read, nothing is left out, and the list says so (below).
+
+**The form.** One block per table with at least one uncovered combination left, or with
+too many combinations to enumerate (below):
+
+```
+  <criterion>, table at line <n> (<input>, <input>, …):
+    <input>: <value>, <input>: <value>, …
+    … and <m> more (<total> uncovered)
+```
+
+- `<criterion>` is the criterion's id, `AC2`; `<n>` is the 1-based line of the table's
+  header row in `spec.md`; the inputs are the input columns that have values, in table
+  order, named as the header writes them.
+- Then one line per uncovered combination, in the order above, each input as
+  `<input>: <value>`, joined by `, `.
+- **At most 50 lines per table.** When more are uncovered, the 50 first are listed, then
+  `    … and <m> more (<total> uncovered)`, where `<m>` is `<total>` minus 50 and
+  `<total>` counts every uncovered combination of the table that the facts tables leave in.
+- **At most 1,000,000 combinations are enumerated per table.** Before it enumerates a
+  table, the core multiplies the numbers of values of its input columns that have values.
+  When that product exceeds 1,000,000, it enumerates nothing for the table, and its block
+  is one line instead of the heading and the combinations:
+  `  <criterion>, table at line <n> (<input>, <input>, …): <product> combinations, too
+  many to list` (on one line), `<product>` in decimal digits with no separator.
+- When the facts tables cannot be read, the list starts with the line
+  `  the facts tables of BUSINESS_CONTEXT.md cannot be read, so no combination is left out
+  for them` (on one line), before the first block, provided there is a block.
+
+When no table has an uncovered combination, or too many to enumerate, there is **no
+list**: `input` prints no part
+for it (§5.1), and the report no `uncovered combinations:` line (§7.1). The same Plan and
+the same `BUSINESS_CONTEXT.md` give the same bytes.
+
+For the table of `plan-header.md` §6.7, with `status` (`pending`, `shipped`), `paid` (`no`,
+`yes`) and `actor` (`owner`, `other team`), eight combinations are possible and four rows
+cover four of them:
+
+```
+  AC2, table at line 31 (status, paid, actor):
+    status: pending, paid: yes, actor: other team
+    status: shipped, paid: no, actor: other team
+    status: shipped, paid: yes, actor: owner
+    status: shipped, paid: yes, actor: other team
+```
 
 ## 6. Comparing the Plan with its baseline
 
@@ -163,7 +306,7 @@ in every case of §6. A refusal exits non-zero and writes no `report.txt`.
 
 ### 7.1 Output
 
-In this order, each part always present:
+In this order, each part always present but `uncovered combinations:`:
 
 ```
 plan audit <TICKET>: <spec path>
@@ -174,6 +317,8 @@ changes:
     +<line now>
       reason: <reason> (<evidence>)
 plan validate: <ok, or every problem>
+uncovered combinations:
+  <the list of §5.3>
 blocking findings:
   <kind> (<section>, <evidence>): <text>
 notes:
@@ -195,6 +340,10 @@ this is an agent's assessment of the Plan, not a check; approving is yours.
 - **plan validate:** `plan validate: ok`, or `plan validate: <n> problem(s)` followed by
   each, as `plan validate` prints them. A Plan the auditor left invalid is reported, not
   refused.
+- **uncovered combinations:** the list of §5.3, computed from the Plan now and
+  `BUSINESS_CONTEXT.md` as it is, the same bytes `input` prints for them (*new in 1.1.0*).
+  The one part that is **not always present**: when there is no list, neither is the
+  `uncovered combinations:` line.
 - **Findings:** blocking first, then notes, each in file order; `  none` when there are
   none.
 - **`body:`** the §4d digest of the canonical body of the Plan now (`plan-header.md` §4.3):
@@ -290,7 +439,64 @@ audit accounts for, not the moment `report` ran, which an agent could repeat at 
 section the auditor may not edit that changed since `begin`, the acceptance criteria above
 all, gets a line of its own, so that the gate says so even when the report would refuse.
 
+**D-5 — Blind spots first, then feasibility** (1.1.0). The Plans that came back for
+re-approval failed on what nobody wrote down, not on a wrong name. A Plan checked against
+the code first looks finished, and the question of what it lacks is no longer asked. So
+the auditor looks for what is missing before it checks what is there, and finishes that
+pass before it starts the other (§4.2). It follows specification review before
+implementation (requirements inspection). The order is the auditor's procedure; the core
+cannot see it, and does not pretend to: it reads the findings, not when they were found.
+
+**D-6 — Uncovered combinations are computed, never judged** (1.1.0). Which combinations of
+a table's inputs no row covers is a fact of the table, the same for every reader, so the
+core computes it (§5.3) and prints it where both the auditor and the developer see it. Which
+of them matter is a judgement, so it is the auditor's, as a note with its reason, and never
+a verdict of the core: most tables leave combinations out on purpose. The facts tables rule
+out on input columns only, because a result is what the case predicts, not part of the
+combination; a combination the business does not have is not a gap. The list stops at 50 a
+table so that a wide table does not bury the findings, and says how many it left out. The
+computation stops too: every combination is held against every row, so its cost grows
+with the product of the columns' values, about 0.3 s for six columns of ten values, 3 s
+for seven and 30 s for eight. Past 1,000,000 combinations the core enumerates nothing
+and says how many there are, so that an audit never waits on a table that wide; a table
+that wide is one the developer reads by its rules, not by its gaps. A
+facts table that cannot be read rules out nothing, and the list says so rather than
+refusing: the audit is advisory (D-4), and `plan validate` reports the table.
+
+**D-7 — Three blind spots are blocking** (1.1.0). A missing error path, a missing or
+unstated refused transition, and a row that contradicts an invariant each leave the coder
+without the answer to a case it will meet, or with the wrong one: the coder then decides,
+or the cycle comes back. They join the closed list (§4), and count like any other blocking
+finding. An uncovered combination, an actor no criterion covers, data created before the
+change and a misused term may be deliberate, or matter little, so they are notes with
+names (§4.1). The verdict and the gate line are computed as in 1.0.0.
+
+**D-8 — No new grammar for a blind spot** (1.1.0). The id a finding concerns and a proposed
+row or criterion are written in its text, by convention (§3.2), and the core parses
+neither. A finding is read by the developer, not by a program; a field for the id would
+refuse findings about the Plan as a whole, and a field for the proposal would make the core
+judge a row it has no reason to read. A `findings.md` written under 1.0.0 is valid under
+1.1.0. The auditor never writes a proposal into the Plan: the criteria are the planner's
+proposal and the developer's decision, and an auditor that fills its own gaps would grade
+its own work.
+
 ## 10. Version history
+
+**1.1.0** — blind spots first, then feasibility (#180). The audit has two passes, blind
+spots and then feasibility, in that order (§4.2). Three blocking kinds join §4:
+`error-path-missing`, `transition-missing` and `row-contradicts-invariant`; four notes are
+named (§4.1): `combination-uncovered`, `actor-uncovered`, `existing-data-unhandled` and
+`term-misused`. A blind-spot finding's text starts with the id it concerns and may end with
+`propose:` (§3.2), unparsed. `plan audit input` and `plan audit report` print the input
+combinations no case row covers, per table, computed by the core and filtered by the facts
+tables, and not enumerated past 1,000,000 a table (§5.3, §5.1, §7.1).
+*Why:* the Plans that came back for re-approval failed on what they did not say, and the
+audit only checked what they did (D-5 to D-8).
+*Compatibility:* the grammar of `findings.md` is unchanged, and every `findings.md` valid
+under 1.0.0 is valid under 1.1.0 with the same verdict; a finding of a new blocking kind
+that was a `note` stays a note. `input` and `report` print a new part only for a Plan with
+a case table that has an uncovered combination; for every other Plan they print the same
+bytes as under 1.0.0. The line of §8 is computed as before.
 
 **1.0.0** — initial version (#167), released in 0.3.0. Amended in place before that
 release, after review: `plan guard` denies `Write` and `Edit` of `baseline.md` and

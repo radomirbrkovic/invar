@@ -51,8 +51,37 @@
   the invariants, naming the case and the table's line. An approved Plan is
   never warned about. `invar init` shows the form of a table in a comment.
   BUSINESS_CONTEXT contract 1.1.0.
+- **The Plan audit lists the input combinations no case row covers** (#180).
+  `invar plan audit input` and `invar plan audit report` print, per case table
+  with two input columns or more, the combinations of the values its input
+  columns already have that no row covers. The list is in nested column order,
+  `AC2, table at line 31 (status, paid, actor):` and then one
+  `status: shipped, paid: yes, actor: owner` line per combination. An empty cell
+  covers every value of its column. Combinations the facts tables of
+  `BUSINESS_CONTEXT.md` rule out on input columns are left out; if a facts table
+  cannot be read, nothing is left out and the list says so. At most 50 are listed
+  per table, then `… and <n> more (<total> uncovered)`. A table with more than
+  1,000,000 combinations is not enumerated: one line gives the number, `AC4, table
+  at line 54 (c0, c1, …): <n> combinations, too many to list`. The report prints the list
+  before the findings, and a Plan without such a table prints nothing new. The
+  list is computed, never judged: it does not change the verdict. Plan audit
+  contract 1.1.0.
 
 ### Changed
+
+- **The plan-auditor looks for blind spots first, then checks feasibility**
+  (#180). Its first pass reports what the Plan does not say and should. Three new
+  kinds are blocking: `error-path-missing` (no criterion or case for a validation
+  error, not found, a conflict, a double submit or idempotency the ticket
+  implies), `transition-missing` (a state with no way out, or a refused transition
+  not stated) and `row-contradicts-invariant`. Four are notes:
+  `combination-uncovered` (taken from the list above, with why it matters),
+  `actor-uncovered`, `existing-data-unhandled` and `term-misused`. A blind-spot
+  finding starts with the id it concerns (`AC2.R3`) and may end with a proposed row
+  or criterion after `propose:`; the auditor never adds it to the Plan. Its second
+  pass is the audit as before. The form of `findings.md` is unchanged, and the
+  verdict and the gate line are computed as before. A blocking blind spot counts
+  like any blocking finding. Plan audit contract 1.1.0.
 
 - **An indented `|` line or ```` ```mermaid ```` block under a criterion is no
   longer prose** in a draft: it is read as a case table or a diagram and held to

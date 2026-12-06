@@ -80,6 +80,13 @@ pub fn check(facts: &Facts, criteria: &[Criterion]) -> Vec<Mismatch> {
     found
 }
 
+/// Whether `cells` hold against every table they share a column with, by the rule a
+/// case row is held to: what the audit's uncovered combinations are filtered by,
+/// on their inputs alone (plan-audit.md §5.3).
+pub fn holds(tables: &[Table], cells: &[&Cell]) -> bool {
+    tables.iter().all(|table| lacking(table, cells).is_none())
+}
+
 /// The row's non-empty cells in the columns it shares with `table`, when no data row
 /// matches them; `None` when one does, or when no such cell is shared (D-9).
 fn lacking(table: &Table, cells: &[&Cell]) -> Option<Vec<Cell>> {

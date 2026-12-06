@@ -33,6 +33,9 @@ pub struct Case {
     pub invariants: Vec<u64>,
     /// 1-based line of the row in the file.
     pub line: usize,
+    /// 1-based line of its table's header in the file: which table of the
+    /// criterion it belongs to.
+    pub table: usize,
 }
 
 /// A cell of a case row, with the name of its column.
@@ -509,6 +512,7 @@ fn read_table(block: &Block, read: &mut Vec<Case>, ids: &mut Ids, found: &mut Di
             results: Vec::new(),
             invariants: Vec::new(),
             line: *line,
+            table: header_line,
         };
         let mut cited = true;
         for (column, value) in columns.iter().zip(&cells[1..]) {

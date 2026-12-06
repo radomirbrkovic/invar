@@ -1,7 +1,8 @@
 //! The Plan audit (#167, `contracts/formats/plan-audit.md`; section numbers below point
 //! into it): an agent reads a draft Plan against the code, corrects facts in two
 //! sections, and reports the rest. The core keeps the baseline, prints what the agent
-//! reads, and computes the report.
+//! reads, and computes the report, with the input combinations no case row covers
+//! (#180, §5.3).
 //!
 //! **Advisory** (D-4). Nothing here refuses an approval or a `done`; `plan approve` only
 //! shows a line from the report.
@@ -15,16 +16,18 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::context::facts;
 use crate::context::invariants::{self, Invariants};
 use crate::context::{self, ContextError, Kind};
 use crate::diagnostics::Diagnostics;
 use crate::format::audit::BLOCKING_KINDS;
-use crate::format::plan::{Mode, Plan, Status};
+use crate::format::plan::{Criterion, Mode, Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::gate::validate::{self, Report as Validation};
 
 mod diff;
 mod report;
+mod uncovered;
 
 pub use report::{gate_lines, report};
 
@@ -141,6 +144,7 @@ pub fn input(
     let shown = |path: &Path| shown(root, path);
     let binding = context::load_binding(root)?.render_as_within(Kind::Binding, limit)?;
     let invariants = invariants::load(root)?;
+    let uncovered = uncovered_in(root, &Plan::check(&text, mode).criteria.unwrap_or_default());
 
     let mut out = String::new();
     out.push_str(&format!("=== Plan audit input: {ticket} ===\n\n"));
@@ -164,6 +168,10 @@ pub fn input(
             out.push_str(&format!("{}: {}\n", invariant.id(), invariant.text));
         }
     }
+    if !uncovered.is_empty() {
+        out.push_str("\n=== Uncovered input combinations ===\n\n");
+        out.push_str(&uncovered);
+    }
     out.push_str(&format!(
         "\n=== What you may change ===\n\n{}\n",
         MAY_CHANGE.trim_end()
@@ -179,6 +187,14 @@ pub fn input(
     }
     out.push_str("\nAny other kind is a note; `blocking` on it is an error.\n");
     Ok(out)
+}
+
+/// The uncovered input combinations of `criteria` (§5.3), against the facts tables of
+/// `BUSINESS_CONTEXT.md` as it is now; empty when there is none. A file that cannot be
+/// read rules nothing out, as a facts table that cannot be read does: the audit is
+/// advisory, and `plan validate` reports the file.
+fn uncovered_in(root: &ProjectRoot, criteria: &[Criterion]) -> String {
+    uncovered::list(criteria, facts::load(root).ok().as_ref())
 }
 
 /// §5.2, as the auditor reads it.

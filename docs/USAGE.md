@@ -212,9 +212,10 @@ else edits it, except the auditor below, which you start yourself.
 ### Optional: audit the Plan against the code
 
 A Plan can be well-formed and still wrong: a column that does not exist, a path
-with a typo, a criterion that cannot pass. `plan validate` checks the form, not
-the facts. Before you approve, you can have another agent read the draft against
-the code:
+with a typo, a criterion that cannot pass. More often, it is incomplete: it says
+nothing about a second submit, a refused transition, or an admin. `plan validate`
+checks the form, not the facts, and not what is missing. Before you approve, you
+can have another agent read the draft against the code:
 
 ```
 /invar:plan-audit SHOP-214
@@ -225,9 +226,27 @@ touches several invariants. It is never required: nothing waits for it.
 
 The **plan-auditor** runs on a different model from the planner, so the two are
 less likely to miss the same things. It sees the Plan, the code and the binding
-context, and never the planner's session or the decision log. It may change the
-draft in two sections only, and only facts with one right answer in the code,
-each with the `file:line` it read:
+context, and never the planner's session or the decision log. It works in two
+passes, in this order:
+
+1. **Blind spots**: what the Plan does not say and should. These findings block:
+   an error path the ticket implies with no criterion or case (a validation error,
+   not found, a conflict, a double submit, idempotency); a state with no way out,
+   or a refused transition the Plan does not state; a case row whose expected
+   result contradicts an invariant. These are notes: a combination of inputs no
+   row covers that matters, a kind of actor no criterion covers, existing rows that
+   need a migration or a backfill, a term used differently from `## Terms`.
+2. **Feasibility**: what the Plan says, against the code. This is the pass that
+   corrects facts and reports criteria that cannot pass (below).
+
+The order is on purpose: a Plan checked against the code first looks finished,
+and nobody asks what it lacks. A blind-spot finding starts with the id it
+concerns (`AC2`, `AC2.R3`, `AC3.T1`) and may end with a proposed row or criterion
+after `propose:`. The auditor never adds the row itself. If you want it, ask the
+planner, as for any change.
+
+It may change the draft in two sections only, and only facts with one right
+answer in the code, each with the `file:line` it read:
 
 - *Implementation context*: a class, method, route, column, config key or
   mechanism named differently in the code, or a wrong `INV-<n>`;
@@ -243,12 +262,29 @@ not correct.
 Then Invar prints the report. Invar computes it; the agent does not write it. Each
 change is shown as a diff against the Plan as it was when the audit began, with the
 auditor's reason under it. After that come the result of `plan validate`, the
-findings, and one last line:
+uncovered combinations, the findings, and one last line:
 
 ```
+uncovered combinations:
+  AC2, table at line 31 (status, paid, actor):
+    status: pending, paid: yes, actor: other team
+    status: shipped, paid: no, actor: other team
+blocking findings:
+  error-path-missing (Acceptance criteria, ticket): AC2: nothing says what a second cancel returns; propose: …
+  ...
 plan audit SHOP-214: NOT READY — 2 blocking finding(s)
 this is an agent's assessment of the Plan, not a check; approving is yours.
 ```
+
+**Uncovered combinations** are listed only for a Plan with case tables. For each
+table with two input columns or more, Invar takes the values each input column
+already has and lists the combinations no row covers. An empty cell means "any
+value", so it covers them all. Combinations the facts tables of
+`BUSINESS_CONTEXT.md` rule out are left out, and so is anything past 50 per table,
+which is counted instead. A table with more than 1,000,000 combinations is not
+enumerated at all: it gets one line with the number, `… too many to list`. The list is computed, not judged: most tables leave
+combinations out on purpose. The auditor sees the same list and reports as a note
+only the ones that matter, saying why.
 
 `READY` means only that the auditor reported no blocking finding. **It is not a
 check**, and a `NOT READY` blocks nothing. The audit's baseline and report, in
@@ -593,7 +629,7 @@ You never need them inside Claude Code. They are useful in a shell or in CI
 | `invar plan validate <TICKET>` | Checks the Plan's form |
 | `invar plan check <TICKET>` | Checks that the Plan is approved and unchanged, and the locks |
 | `invar plan audit begin <TICKET> [--restart]` | What `/invar:plan-audit` runs: records a draft Plan as the baseline of an audit |
-| `invar plan audit report <TICKET>` | The audit's report: the changes since `begin` with their reasons, `plan validate`, the findings, READY or NOT READY |
+| `invar plan audit report <TICKET>` | The audit's report: the changes since `begin` with their reasons, `plan validate`, the input combinations no case row covers, the findings, READY or NOT READY |
 | `invar plan approve <TICKET> [--acceptance\|--no-acceptance] [--reapprove] [--commit <MESSAGE>\|--no-commit]` | The approval, as `/invar:approve` runs it; signed with `approval.signed` |
 | `invar cycle skip --reason <reason>` | What `/invar:skip` runs: a signed skip of the cycle, committed |
 | `invar config accept --reason <reason>` | What `/invar:config-accept` runs: a signed weakening of `invar.yaml`, committed |

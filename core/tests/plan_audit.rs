@@ -366,6 +366,37 @@ fn one_blocking_finding_is_not_ready_and_notes_follow_it() {
 }
 
 #[test]
+fn a_blocking_blind_spot_counts_like_any_blocking_finding() {
+    let project = audited(
+        &draft(),
+        "finding: error-path-missing | blocking | Acceptance criteria | ticket | AC1: a second \
+         cancel is not stated; propose: - AC2: Given a cancelled order, when it is cancelled \
+         again, then the request is refused.\n\
+         finding: actor-uncovered | note | Acceptance criteria | ticket | an admin\n\
+         finding: criterion-cannot-pass | blocking | Acceptance criteria | ticket | AC1 cannot\n",
+    );
+    let out = stdout(&project.audit(&["report", "SHOP-214"]).success());
+    assert!(
+        out.contains(
+            "blocking findings:\n\
+             \x20 error-path-missing (Acceptance criteria, ticket): AC1: a second cancel is not \
+             stated; propose: - AC2: Given a cancelled order, when it is cancelled again, then \
+             the request is refused.\n\
+             \x20 criterion-cannot-pass (Acceptance criteria, ticket): AC1 cannot\n\
+             notes:\n\
+             \x20 actor-uncovered (Acceptance criteria, ticket): an admin\n"
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("plan audit SHOP-214: NOT READY — 2 blocking finding(s)\n"),
+        "{out}"
+    );
+    // The Plan is unchanged: the proposal stays in the finding.
+    assert_eq!(project.read(SPEC).unwrap(), draft());
+}
+
+#[test]
 fn the_report_is_byte_identical_for_the_same_files() {
     let project = audited(&corrected(), TWO_EDITS);
     let first = stdout(&project.audit(&["report", "SHOP-214"]).success());
@@ -379,6 +410,100 @@ fn the_report_is_byte_identical_for_the_same_files() {
         .assert()
         .success();
     assert_eq!(stdout(&elsewhere), first);
+}
+
+/// The draft whose AC1 has a case table: RS is paid through Paypal and DE through
+/// Stripe, and `actor` has two values no row pairs with `paid: yes` in DE.
+fn with_a_table() -> String {
+    draft().replace(
+        "- AC1: Given an unpaid order, when its customer cancels it, then it is cancelled.\n",
+        "- AC1: Given an order, when someone cancels it, then:\n\n\
+         \x20 | case | country | provider | paid | actor | → response |\n\
+         \x20 |------|---------|----------|------|-------|------------|\n\
+         \x20 | R1   | DE      | Stripe   | no   | owner | 200        |\n\
+         \x20 | R2   | DE      | Stripe   | yes  |       | 403        |\n\
+         \x20 | R3   | RS      | Paypal   | no   | admin | 200        |\n",
+    )
+}
+
+const FACTS: &str = "\n## Regional / parameterized facts\n\n\
+    | country | provider |\n|---|---|\n| DE | Stripe |\n| RS | Paypal |\n";
+
+/// What both commands list for `with_a_table`, the facts tables applied: `DE` with
+/// `Paypal` and `RS` with `Stripe` are not combinations the business has.
+fn uncovered(spec: &str) -> String {
+    let line = spec
+        .lines()
+        .position(|line| line.contains("| case |"))
+        .unwrap()
+        + 1;
+    format!(
+        "  AC1, table at line {line} (country, provider, paid, actor):\n\
+         \x20   country: DE, provider: Stripe, paid: no, actor: admin\n\
+         \x20   country: RS, provider: Paypal, paid: no, actor: owner\n\
+         \x20   country: RS, provider: Paypal, paid: yes, actor: owner\n\
+         \x20   country: RS, provider: Paypal, paid: yes, actor: admin\n"
+    )
+}
+
+#[test]
+fn input_and_report_list_the_uncovered_combinations_alike() {
+    let project = Project::new(&with_a_table());
+    project.write("BUSINESS_CONTEXT.md", &format!("{BUSINESS}{FACTS}"));
+    project.audit(&["begin", "SHOP-214"]).success();
+    project.write(FINDINGS, "# nothing\n");
+    let list = uncovered(&with_a_table());
+
+    let input = stdout(&project.audit(&["input", "SHOP-214"]).success());
+    assert!(
+        input.contains(&format!(
+            "\n=== Uncovered input combinations ===\n\n{list}\n=== What you may change ===\n"
+        )),
+        "{input}"
+    );
+
+    let report = stdout(&project.audit(&["report", "SHOP-214"]).success());
+    assert!(
+        report.contains(&format!(
+            "plan validate: ok\nuncovered combinations:\n{list}blocking findings:\n  none\n"
+        )),
+        "{report}"
+    );
+    // Listed, never judged: the verdict is the findings'.
+    assert!(report.contains("plan audit SHOP-214: READY\n"), "{report}");
+}
+
+#[test]
+fn unreadable_facts_rule_nothing_out_and_the_list_says_so() {
+    let project = Project::new(&with_a_table());
+    project.audit(&["begin", "SHOP-214"]).success();
+    // Broken after `begin`, which takes only a Plan `plan validate` passes.
+    project.write(
+        "BUSINESS_CONTEXT.md",
+        &format!("{BUSINESS}{}", FACTS.replace("| DE | Stripe |", "| DE |")),
+    );
+    project.write(FINDINGS, "# nothing\n");
+    let report = stdout(&project.audit(&["report", "SHOP-214"]).success());
+    assert!(
+        report.contains(
+            "uncovered combinations:\n  the facts tables of BUSINESS_CONTEXT.md cannot be read, \
+             so no combination is left out for them\n  AC1, table at line "
+        ),
+        "{report}"
+    );
+    assert!(
+        report.contains("    country: DE, provider: Paypal, paid: no, actor: owner\n"),
+        "{report}"
+    );
+}
+
+#[test]
+fn a_plan_without_a_case_table_has_no_list() {
+    let project = audited(&draft(), "# nothing\n");
+    let input = stdout(&project.audit(&["input", "SHOP-214"]).success());
+    assert!(!input.contains("Uncovered input combinations"), "{input}");
+    let report = stdout(&project.audit(&["report", "SHOP-214"]).success());
+    assert!(!report.contains("uncovered combinations:"), "{report}");
 }
 
 #[test]
@@ -491,6 +616,22 @@ fn a_section_removed_added_or_moved_is_refused() {
         .audit(&["report", "SHOP-214"])
         .failure()
         .stderr(contains("moved or repeated"));
+}
+
+#[test]
+fn reports_help_says_the_gate_never_reads_report_txt() {
+    // plan-audit.md §8, D-4: the gate computes its line from the files (#171).
+    let project = Project::new(&draft());
+    let help = stdout(&project.audit(&["report", "--help"]).success());
+    let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(!flat.contains("reads its line from"), "{help}");
+    assert!(
+        flat.contains(
+            "`plan approve` never reads it, and computes its line again from the baseline, \
+             the findings and the Plan"
+        ),
+        "{help}"
+    );
 }
 
 #[test]
