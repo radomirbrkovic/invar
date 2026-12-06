@@ -1,6 +1,6 @@
 # Contract: test results (JUnit XML)
 
-**Version:** 1.2.0 — a report may be the team's own, `--report-root`, and repeated test cases; see §9
+**Version:** 1.3.0 — a test name may carry a case or transition id; see §9
 **Status:** stable
 **Implements:** §14.2, §14.3; A-2, A-4, A-5 (`docs/TASKS-AT.md`)
 **Read by:** the core (`format/junit`), any later reimplementation
@@ -136,7 +136,8 @@ as written, against the project root. Relative values do not change. So with the
 
 ## 4. The criterion, from the name
 
-The id is the token `AC<n>` (A-5), found in `name`:
+The id is the token `AC<n>` (A-5), or from 1.3.0 a case or transition id `AC<n>.R<m>` or
+`AC<n>.T<m>` (§4.1), found in `name`:
 
 - `AC` in any case, then optionally one `_` or `-`, then digits with no leading zero: the
   first digit is `1` to `9`.
@@ -147,13 +148,41 @@ The id is the token `AC<n>` (A-5), found in `name`:
 So `test_ac3_rejects`, `it AC-3: rejects` and `ac_3` give `AC3`. `ACME`, `vac3`, `AC3x`,
 `AC03`, `AC0`, `AC__3` and `AC 3` give nothing.
 
-The id is written `AC<n>` in capitals, whatever was found. The result is one of:
+### 4.1 A case or a transition
+
+*New in 1.3.0.* A Plan's criterion may have cases and transitions (`plan-header.md` §6.7),
+and a test may name one of them (D-11). The token is `AC<n>` exactly as above, then:
+
+- exactly one `.`, `_` or `-`;
+- then `R` or `T`, in any case, and digits with no leading zero;
+- and it ends as a token does: at the end, or before a character that is not a letter or
+  digit.
+
+It is written `AC<n>.R<m>` or `AC<n>.T<m>`, in capitals and with a `.`, whatever was found.
+
+| In a name | Gives |
+|---|---|
+| `AC2.R3`, `it AC2.R3: refuses a paid order` | `AC2.R3` |
+| `test_ac2_r3_rejects` | `AC2.R3` |
+| `it AC-2-R3: refuses` | `AC2.R3` |
+| `ac_4.t1` | `AC4.T1` |
+| `AC2.R03`, `AC2..R3`, `AC2.R3x`, `AC2.R0`, `AC2. R3` | `AC2`: no case token, and `AC2` before the `.` is a token of §4 |
+| `ac2r3`, `AC2R3` | nothing: `AC2` is followed by a letter, so it is not a token either |
+
+**The longest token wins** (D-12). Where a case or transition token starts, the `AC<n>`
+inside it is not a token of its own: `test_ac2_r3` gives `AC2.R3` alone, not `AC2` as
+well. Where the case part does not make a token, `AC<n>` is read by §4 alone, as before.
+
+### 4.2 What a name gives
+
+The id is written `AC<n>`, `AC<n>.R<m>` or `AC<n>.T<m>` in capitals, whatever was found.
+Two tokens are the same id when they are written the same. The result is one of:
 
 | Found | Result |
 |---|---|
 | No token | **None** |
-| One token, once or more | **One**: that id. `AC3 and ac_3` is one token |
-| Two or more different tokens | **Several**: all of them, in the order first found |
+| One id, once or more | **One**: that id. `AC3 and ac_3` is one token, and so is `AC2.R3 and ac2_r3` |
+| Two or more different ids | **Several**: all of them, in the order first found. `AC2.R3` and `AC2.R4`, `AC2.R3` and `AC5`, and `AC2.R3` and `AC2` are each several |
 
 **None** and **several** are reported, not guessed. The reader refuses neither (D-4), and
 what the caller refuses is the caller's decision (AT-8). The whole `name` is searched,
@@ -244,6 +273,20 @@ and nothing in a report says where the project root was. Matching a path by its 
 find `tests/A.php` in any directory, so the caller names the root the runner saw, and paths outside both
 roots are still reported (D-7).
 
+**D-11 — A test names a case or a transition by the same rule as a criterion** (1.3.0). A
+criterion with five cases is five things to test, and "AC2 has a test" says nothing about the
+paid order (#183). The id of a case is already written `AC2.R3` in the Plan
+(`plan-header.md` §6.7), so the token is that id, with the separators a function name needs
+(`test_ac2_r3`), as `AC<n>` has them. Exactly one separator between the criterion and the
+case, and no leading zero, for the reason of D-4: one id, one spelling.
+
+**D-12 — The longest token wins.** `test_ac2_r3` holds the letters of `AC2` as well. Read
+both ways, every case test would also name its criterion, and would be **several** by §4.2.
+So a case token is read as one id, and `AC2` is a token on its own only where no case token
+starts. A name that is not quite a case token (`AC2.R03`) still names `AC2` as before 1.3.0,
+and it is the caller that refuses a plain `AC<n>` where it wants a case
+(`acceptance-lock.md` §9.3).
+
 ## 8. Examples
 
 The real reports in `contracts/fixtures/junit/real/` are the executable form of these,
@@ -297,6 +340,18 @@ With the root `/project`, this reads as:
 
 An `error` for `AC3`, which AT-8 will not accept as red (D-2).
 
+### 8.3a Valid — a case and a transition
+
+```xml
+<testsuite>
+  <testcase name="test_ac2_r3_refuses_a_paid_order" file="tests/A.php"><failure/></testcase>
+  <testcase name="it AC-4-T1: cancels a pending order" file="tests/A.php"><failure/></testcase>
+  <testcase name="it AC2.R03 is no case" file="tests/A.php"><failure/></testcase>
+</testsuite>
+```
+
+Three `failure`s: for `AC2.R3`, for `AC4.T1`, and for `AC2` (§4.1).
+
 ### 8.4 Valid — a run that found no tests
 
 ```xml
@@ -340,6 +395,15 @@ cannot load, and exit non-zero.
 **Wrong root**, naming `html`. A file holding `this is not xml` is **Not XML**.
 
 ## 9. Version history
+
+**1.3.0** — §4.1, §4.2, D-11, D-12 and example 8.3a (#183): a test name may carry a case or
+transition id, `AC2.R3` or `AC4.T1`, as one whole token, and the longest token wins.
+*Why:* criteria may have cases and transitions (`plan-header.md` 1.11.0), and a test of a case
+must say which one, so that coverage and results can be checked per case.
+*Compatibility:* a name with no case or transition token gives what it gave under 1.2.0. A name
+that holds one, such as `test_ac2_r3`, gave `AC2` and now gives `AC2.R3`; a caller that reads
+lock lines written before this version counts such a test for `AC2` (`acceptance-lock.md`
+D-43). No report reads differently otherwise.
 
 **1.2.0** — §1, §2.3, §3.1, D-9 and D-10 (#156): a report may be the team's own, and is read by the
 same rules; a caller may give the root the runner saw, to map a container's paths; the reader returns
