@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use crate::diagnostics::Diagnostics;
 use crate::format::values::without_comments;
 
-use super::cases::{self, Blocks, Case, Transition};
+use super::cases::{self, Blocks, Case, Diagram, Transition};
 use super::sections::{is_placeholder, strip_checkbox, strip_list_marker};
 
 /// One acceptance criterion: its id and its text, with a wrapped criterion as one
@@ -35,6 +35,9 @@ pub struct Criterion {
     /// The labelled transitions of its diagrams, in order (§6.7). Empty when it
     /// has none.
     pub transitions: Vec<Transition>,
+    /// Its mermaid blocks as written, in order, whether or not they break a rule:
+    /// source text, never read for meaning (§6.7, D-26).
+    pub diagrams: Vec<Diagram>,
 }
 
 /// A list item's text, read for an id.
@@ -230,6 +233,7 @@ pub(super) fn parse_criteria(content: &str, first_line: usize) -> Vec<Criterion>
                 invariants,
                 cases: Vec::new(),
                 transitions: Vec::new(),
+                diagrams: Vec::new(),
             }),
             _ => {
                 let wrapped = visible.trim();
@@ -247,7 +251,9 @@ pub(super) fn parse_criteria(content: &str, first_line: usize) -> Vec<Criterion>
     for (index, criterion) in criteria.iter_mut().enumerate() {
         let number = criterion.id[2..].parse().ok();
         let mut problems = Diagnostics::new();
-        let read = cases::read(&owned_by(&blocks, index), number, &mut problems);
+        let owned = owned_by(&blocks, index);
+        criterion.diagrams = cases::diagrams(&owned);
+        let read = cases::read(&owned, number, &mut problems);
         // All or nothing (D-28): a criterion whose tables or diagrams break a rule,
         // which only an approved Plan can have, has no cases and no transitions, so
         // that no reader joins on ids a draft would have been refused for.

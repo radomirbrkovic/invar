@@ -498,7 +498,20 @@ fn transition(id: &str, from: &str, to: &str, text: &str) -> Transition {
         text: text.to_owned(),
         from_as_written: from.to_owned(),
         to_as_written: to.to_owned(),
+        line: 0,
     }
+}
+
+/// `transitions` with every line 0, to compare with [`transition`]: the lines have a
+/// test of their own.
+fn lineless(transitions: &[Transition]) -> Vec<Transition> {
+    transitions
+        .iter()
+        .map(|transition| Transition {
+            line: 0,
+            ..transition.clone()
+        })
+        .collect()
 }
 
 /// `lines` as a mermaid block under a criterion.
@@ -511,7 +524,7 @@ fn diagram(lines: &str) -> String {
 fn the_contracts_example_with_a_diagram_is_valid_and_its_transitions_are_read() {
     let criteria = parse(&valid()).criteria();
     assert_eq!(
-        criteria[1].transitions,
+        lineless(&criteria[1].transitions),
         [
             transition("T1", "pending", "cancelled", "cancel, unpaid"),
             transition("T2", "pending", "pending", "cancel refused, paid"),
@@ -615,7 +628,7 @@ fn a_flowchart_in_any_direction_and_a_graph_are_read() {
             "{kind}\n    pending -->|T1 cancel, unpaid| cancelled\n    pending-->|T2 refused|pending"
         )));
         assert_eq!(
-            parse(&text).criteria()[0].transitions,
+            lineless(&parse(&text).criteria()[0].transitions),
             [
                 transition("T1", "pending", "cancelled", "cancel, unpaid"),
                 transition("T2", "pending", "pending", "refused"),
@@ -634,7 +647,7 @@ fn only_the_transition_lines_are_read_and_the_rest_is_ignored() {
          shipped-->shipped:T2 refused",
     ));
     assert_eq!(
-        parse(&text).criteria()[0].transitions,
+        lineless(&parse(&text).criteria()[0].transitions),
         [
             transition("T1", "pending", "cancelled", "cancel"),
             transition("T2", "shipped", "shipped", "refused"),
@@ -664,7 +677,7 @@ fn a_flowchart_node_may_carry_a_shape_and_is_read_by_its_id() {
         ..transition(id, from, to, text)
     };
     assert_eq!(
-        parse(&text).criteria()[0].transitions,
+        lineless(&parse(&text).criteria()[0].transitions),
         [
             shaped("T1", "A", "B", "cancel", "A[Pending]", "B(Cancelled)"),
             shaped("T2", "A", "A", "refused", "A{Paid?}", "A([Pending])"),
@@ -725,7 +738,7 @@ fn a_flowchart_line_without_an_id_label_is_ignored() {
          A[Pending] --> B\n    A -->|T1 cancel| B",
     ));
     assert_eq!(
-        parse(&text).criteria()[0].transitions,
+        lineless(&parse(&text).criteria()[0].transitions),
         [transition("T1", "A", "B", "cancel")]
     );
 }
@@ -1223,5 +1236,47 @@ fn two_inv_columns_are_one_problem_not_two() {
         ),
         "| case |",
         "this case table has 2 `inv` columns",
+    );
+}
+
+#[test]
+fn a_transition_has_its_line_and_a_diagram_its_source_as_written() {
+    let text = with_criteria(
+        "- AC1: Given an order, then:\n\n  ```mermaid\n  stateDiagram-v2\n      [*] --> pending\n      \
+         pending --> cancelled: T1 cancel\n  ```\n",
+    );
+    let criterion = &parse(&text).criteria()[0];
+    let line = text
+        .lines()
+        .position(|line| line.contains("T1 cancel"))
+        .unwrap()
+        + 1;
+    assert_eq!(criterion.transitions[0].line, line);
+    let fence = text
+        .lines()
+        .position(|line| line.contains("```mermaid"))
+        .unwrap()
+        + 1;
+    assert_eq!(criterion.diagrams.len(), 1);
+    assert_eq!(criterion.diagrams[0].line, fence);
+    // The fence's indentation is removed; the diagram's own is kept.
+    assert_eq!(
+        criterion.diagrams[0].source,
+        "stateDiagram-v2\n    [*] --> pending\n    pending --> cancelled: T1 cancel"
+    );
+}
+
+#[test]
+fn a_diagram_that_breaks_a_rule_is_still_source_while_its_transitions_are_not_read() {
+    // A draft is held to every rule; its source is still what the file says.
+    let text = with_criteria(
+        "- AC1: Given an order, then:\n\n  ```mermaid\n  stateDiagram-v2\n      \
+         pending --> cancelled\n  ```\n",
+    );
+    let criterion = &Plan::read_anyway(&text, Mode::Light).unwrap().criteria()[0];
+    assert!(criterion.transitions.is_empty());
+    assert_eq!(
+        criterion.diagrams[0].source,
+        "stateDiagram-v2\n    pending --> cancelled"
     );
 }

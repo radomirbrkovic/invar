@@ -54,6 +54,7 @@ fn criteria(ids: &[&str]) -> Vec<Criterion> {
             invariants: Vec::new(),
             cases: Vec::new(),
             transitions: Vec::new(),
+            diagrams: Vec::new(),
         })
         .collect()
 }
