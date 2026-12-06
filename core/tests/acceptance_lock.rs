@@ -469,7 +469,10 @@ fn a_test_with_no_token_is_refused_by_name() {
         case(A, "it AC1 cancels", "failure"),
         case(B, "it AC2 refuses", "failure"),
     ]));
-    project.refuses(&["`it cancels`", "no `AC<n>` token"]);
+    project.refuses(&[
+        "`it cancels`",
+        "its name has no `AC<n>`, `AC<n>.R<m>` or `AC<n>.T<m>` token",
+    ]);
 }
 
 #[test]
@@ -521,7 +524,7 @@ fn every_problem_is_reported_in_one_run_grouped_by_file() {
         "`it AC1 passes` (AC1)",
         "passes before the code exists",
         "`no token at all`",
-        "no `AC<n>` token",
+        "its name has no `AC<n>`, `AC<n>.R<m>` or `AC<n>.T<m>` token",
         "fails for the wrong reason",
         "AC7",
         "a skipped test proves nothing",

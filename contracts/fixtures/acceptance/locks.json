@@ -1,6 +1,6 @@
 {
   "schema": "invar.lock-fixtures/v1",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "algorithm": "sha256",
   "digest_format": "sha256:<64 lowercase hex>",
   "contract": "contracts/formats/acceptance-lock.md. Every file must give the result listed for it, and each list in same_digest must give one digest. Expected values are regenerated deliberately, never as part of a code change.",
@@ -340,6 +340,41 @@
       "recorded": "sha256:e4f3eca2ac731142864dbe82d89865af0e8502076b19ce9c231daf6d6faada8e"
     },
     {
+      "path": "locked/criteria-cases.py",
+      "bytes": 156,
+      "note": "cases and transitions, within a criterion `R` before `T` (1.7.0)",
+      "result": "locked",
+      "ticket": "SHOP-214",
+      "line": 1,
+      "matches": true,
+      "criteria": [
+        "AC1",
+        "AC2.R1",
+        "AC2.R2",
+        "AC3.T1"
+      ],
+      "digest": "sha256:a57de6f8284e7baf3d2a8b678406f2c6230d93c8da532e35e824d774d85990c0",
+      "recorded": "sha256:a57de6f8284e7baf3d2a8b678406f2c6230d93c8da532e35e824d774d85990c0"
+    },
+    {
+      "path": "locked/criteria-cases-by-number.py",
+      "bytes": 165,
+      "note": "a plain id before its cases, cases by number, criteria by number (1.7.0)",
+      "result": "locked",
+      "ticket": "SHOP-214",
+      "line": 1,
+      "matches": true,
+      "criteria": [
+        "AC2",
+        "AC2.R2",
+        "AC2.R10",
+        "AC2.T1",
+        "AC10.T1"
+      ],
+      "digest": "sha256:c54e33bd957680025e4f1e9efb22e1704eeca3b93b4022b304a9cf75a9e84f83",
+      "recorded": "sha256:c54e33bd957680025e4f1e9efb22e1704eeca3b93b4022b304a9cf75a9e84f83"
+    },
+    {
       "path": "locked/criteria-by-hand.py",
       "bytes": 135,
       "note": "a list added by hand to a digest that does not cover it: the digest no longer matches",
@@ -659,6 +694,76 @@
       "path": "error/criteria-twice.py",
       "bytes": 142,
       "note": "one list only",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-unsorted.py",
+      "bytes": 145,
+      "note": "`R` before `T` within a criterion",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-after-criterion.py",
+      "bytes": 142,
+      "note": "a plain id before its cases",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-repeat.py",
+      "bytes": 145,
+      "note": "no repeat of a case",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-leading-zero.py",
+      "bytes": 139,
+      "note": "no leading zero in a case",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-lowercase.py",
+      "bytes": 138,
+      "note": "case ids are written `R<m>`",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-separator.py",
+      "bytes": 138,
+      "note": "a list writes a case with `.`",
+      "result": "error",
+      "kind": "criteria",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "path": "error/criteria-case-kind.py",
+      "bytes": 138,
+      "note": "a case is `R`, a transition `T`",
       "result": "error",
       "kind": "criteria",
       "lines": [

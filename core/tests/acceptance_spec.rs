@@ -391,3 +391,43 @@ fn help_says_who_runs_it_and_when() {
         .stdout(contains("right after `invar plan check`"))
         .stdout(contains("--skill").not());
 }
+
+// --- cases and transitions (#183) -----------------------------------------------
+
+const CASES: &str = "- AC1: Given an unpaid order, when its owner cancels it,\n  \
+    then it is cancelled and its stock is released.\n\
+    - AC2: Given an order, when someone cancels it, then the response depends on its state:\n\n  \
+    | case | status  | actor      | inv   | → response |\n  \
+    |------|---------|------------|-------|------------|\n  \
+    | R1   | pending | owner      |       | 200        |\n  \
+    | R2   | paid    |            | INV-1 | 403        |\n\n\
+    - AC3: Given an order, when its owner cancels it, then its status changes only as drawn:\n\n  \
+    ```mermaid\n  stateDiagram-v2\n      [*] --> pending\n      \
+    pending --> cancelled: T1 cancel, unpaid\n      \
+    paid --> paid: T2 cancel refused, paid\n  ```";
+
+#[test]
+fn cases_and_transitions_are_listed_under_their_criterion_with_their_ids() {
+    let project = Project::new(CONFIG);
+    let context = "- AI_CONTEXT: controllers stay thin\n\
+                   - BUSINESS_CONTEXT INV-1: a paid order is never cancelled here";
+    project.approve(&body(CASES, context), Some("required"));
+    let output = stdout_of(project.spec().success().stderr(""));
+    assert!(
+        output.contains(
+            "=== Criteria ===\n\n\
+             AC1: Given an unpaid order, when its owner cancels it, then it is cancelled and its \
+             stock is released.\n\
+             AC2: Given an order, when someone cancels it, then the response depends on its \
+             state:\n\
+             \x20 AC2.R1: status: pending, actor: owner  →  response: 200; inv: (empty)\n\
+             \x20 AC2.R2: status: paid, actor: (empty)  →  response: 403; inv: INV-1\n\
+             AC3: Given an order, when its owner cancels it, then its status changes only as \
+             drawn:\n\
+             \x20 AC3.T1: pending → cancelled: cancel, unpaid\n\
+             \x20 AC3.T2: paid → paid: cancel refused, paid\n\n"
+        ),
+        "{output}"
+    );
+    assert_snapshot("acceptance-spec-shop-214-cases.txt", &output);
+}

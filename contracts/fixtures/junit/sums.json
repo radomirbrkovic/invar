@@ -13,6 +13,7 @@
   "real/phpunit-13.4.5.xml": "4f666483d57848203699c21a7351268dd57a751f45b444abe9cd6671e6d36951",
   "synthetic/bom-only.xml": "f1945cd6c19e56b3c1c78943ef5ec18116907a4ca1efc40a57d48ab1db7adfc5",
   "synthetic/bom.xml": "e04561f04bf27c8ca8409478ccd7d9e643fc9d60ed4314368404e298fc33383e",
+  "synthetic/case-tokens.xml": "aa10f609ca3db6e7c62c631114ad92418b71eb88b2febb0ae38f3227a59e8920",
   "synthetic/crlf.xml": "c2bf4a13e1e6f16a76e7468d36f677e8696f49239db99fb471b2b066de333555",
   "synthetic/duplicate-attribute.xml": "b863ce027d17fa61e7f81cac3386e427c513cdd51dcc5ff01eeabce812195b91",
   "synthetic/empty-file-attribute.xml": "32f5bd898df297aa0717775a55b3fc628ec1040869f2bf0f265baf692589950b",

@@ -319,6 +319,7 @@ fn file(path: &str, criteria: &[&str]) -> LockedFile {
     LockedFile {
         path: path.to_owned(),
         criteria: criteria.iter().map(|id| (*id).to_owned()).collect(),
+        ids: criteria.iter().map(|id| (*id).to_owned()).collect(),
     }
 }
 

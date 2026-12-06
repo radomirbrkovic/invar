@@ -830,3 +830,102 @@ fn holds_digest_counts_any_list_on_a_lock_line() {
     // Text that only mentions it, off a lock line, is not one.
     assert!(!holds_digest("# the field is ac=AC1\n"));
 }
+
+// --- cases and transitions in the list (1.7.0, D-42) --------------------------------
+
+#[test]
+fn a_list_of_cases_and_transitions_is_written_in_the_order_of_rule_6() {
+    let pending = b"# invar-lock: SHOP-214\nx\n";
+    let locked = with_digest_covering(
+        pending,
+        "SHOP-214",
+        &ids(&[
+            "AC3.T1", "AC2.T1", "AC10", "AC2.R10", "AC2.R2", "AC1", "AC2.R2", "AC2",
+        ]),
+    )
+    .unwrap();
+    let text = String::from_utf8(locked.clone()).unwrap();
+    let line = lock(&text);
+    assert!(line.matches(), "{text}");
+    let order = [
+        "AC1", "AC2", "AC2.R2", "AC2.R10", "AC2.T1", "AC3.T1", "AC10",
+    ];
+    assert_eq!(line.criteria, Some(ids(&order)));
+    assert!(
+        text.contains(&format!(" ac={}\n", order.join(","))),
+        "{text}"
+    );
+    assert_eq!(line.digest, digest(&format!("x\nac={}\n", order.join(","))));
+    // Unlocking takes any list off, byte for byte.
+    assert_eq!(without_digest(&locked, "SHOP-214").unwrap(), pending);
+}
+
+#[test]
+fn a_list_of_cases_reads_and_one_out_of_order_or_misspelled_is_refused() {
+    let digest = format!("sha256:{}", "ab".repeat(32));
+    for list in [
+        "AC1,AC2.R1,AC2.R2,AC3.T1",
+        "AC2,AC2.R1,AC2.T1",
+        "AC2.R2,AC2.R10",
+        "AC2.T1,AC10.R1",
+        "AC9.T9,AC10",
+    ] {
+        let line = lock(&format!("# invar-lock: SHOP-214 {digest} ac={list}\n"));
+        assert_eq!(
+            line.criteria,
+            Some(list.split(',').map(str::to_owned).collect())
+        );
+    }
+    for list in [
+        "AC2.T1,AC2.R1",
+        "AC2.R1,AC2",
+        "AC2.R1,AC2.R1",
+        "AC2.R10,AC2.R2",
+        "AC2.R01",
+        "AC2.R0",
+        "AC2.r1",
+        "ac2.R1",
+        "AC2_R1",
+        "AC2-R1",
+        "AC2.X1",
+        "AC2.R",
+        "AC2.",
+        "AC2.R1.T1",
+        "AC2..R1",
+        ".R1",
+    ] {
+        let text = format!("# invar-lock: SHOP-214 {digest} ac={list}\n");
+        assert!(
+            matches!(read(text.as_bytes()), Err(LockError::Criteria { .. })),
+            "{list}"
+        );
+    }
+}
+
+#[test]
+fn a_line_locked_before_1_7_0_reads_and_digests_as_it_did() {
+    // `ac=AC1,AC2` from 1.5.0, and no list from before: both unchanged.
+    let pending = b"# invar-lock: SHOP-214\nit('test_ac2_r3');\n";
+    let old = with_digest_covering(pending, "SHOP-214", &ids(&["AC2", "AC1"])).unwrap();
+    let line = lock(&String::from_utf8(old).unwrap());
+    assert!(line.matches());
+    assert_eq!(line.criteria, Some(ids(&["AC1", "AC2"])));
+    assert_eq!(line.digest, digest("it('test_ac2_r3');\nac=AC1,AC2\n"));
+    let none = lock(&String::from_utf8(with_digest(pending, "SHOP-214").unwrap()).unwrap());
+    assert_eq!(none.criteria, None);
+    assert_eq!(none.digest, digest("it('test_ac2_r3');\n"));
+}
+
+#[test]
+fn a_bad_case_id_is_not_written() {
+    let pending = b"# invar-lock: SHOP-214\nx\n";
+    for bad in ["AC2.r1", "AC2.R01", "AC2_R1", "AC2.X1", "AC2.R"] {
+        assert!(
+            matches!(
+                with_digest_covering(pending, "SHOP-214", &ids(&[bad])),
+                Err(LockError::Criteria { .. })
+            ),
+            "{bad}"
+        );
+    }
+}

@@ -34,7 +34,8 @@ pub enum Outcome {
     Error,
 }
 
-/// The acceptance criterion a test case's name claims (§4).
+/// The id a test case's name claims (§4): a criterion `AC2`, or from 1.3.0 a case
+/// `AC2.R3` or a transition `AC4.T1` (§4.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Criterion {
     None,
@@ -408,9 +409,9 @@ fn resolve(path: &str) -> Option<Vec<&str>> {
     Some(segments)
 }
 
-/// The criterion tokens of a test's name (§4).
+/// The id tokens of a test's name (§4.2).
 fn criterion(name: &str) -> Criterion {
-    let mut found = criterion_ids(name);
+    let mut found = ids(name);
     match found.len() {
         0 => Criterion::None,
         1 => Criterion::One(found.remove(0)),
@@ -418,23 +419,44 @@ fn criterion(name: &str) -> Criterion {
     }
 }
 
-/// Every distinct criterion id the token rule (§4) finds in `text`, written
-/// `AC<n>`, in the order first found. The rule is the same for a test's name and
-/// for any other text, such as a whole test file.
-pub fn criterion_ids(text: &str) -> Vec<String> {
+/// Every distinct id the token rule (§4, §4.1) finds in `text`, written `AC<n>`,
+/// `AC<n>.R<m>` or `AC<n>.T<m>`, in the order first found. The longest token wins
+/// (D-12): `test_ac2_r3` gives `AC2.R3` alone.
+pub fn ids(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let chars: Vec<char> = text.chars().collect();
     for start in 0..chars.len() {
-        if let Some(number) = token_at(&chars, start)
-            && !found.iter().any(|id| id[2..] == number)
+        if let Some(id) = token_at(&chars, start)
+            && !found.contains(&id)
         {
-            found.push(format!("AC{number}"));
+            found.push(id);
         }
     }
     found
 }
 
-/// The number of the token starting at `start`, if there is one.
+/// Every distinct criterion the token rule finds in `text`, written `AC<n>`, in the
+/// order first found: [`ids`] with a case or a transition read as its criterion. The
+/// rule is the same for a test's name and for any other text, such as a whole test
+/// file, and gives what it gave before 1.3.0.
+pub fn criterion_ids(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for id in ids(text) {
+        let criterion = criterion_of(&id).to_owned();
+        if !found.contains(&criterion) {
+            found.push(criterion);
+        }
+    }
+    found
+}
+
+/// The criterion of an id: `AC2` for `AC2.R3`, and for `AC2` itself.
+pub fn criterion_of(id: &str) -> &str {
+    id.split_once('.').map_or(id, |(criterion, _)| criterion)
+}
+
+/// The id of the token starting at `start`, if there is one: a case or a transition
+/// when one starts there (§4.1), else a criterion (§4).
 fn token_at(chars: &[char], start: usize) -> Option<String> {
     let boundary = |c: Option<&char>| c.is_none_or(|c| !c.is_alphanumeric());
     if !boundary(start.checked_sub(1).and_then(|before| chars.get(before))) {
@@ -451,10 +473,21 @@ fn token_at(chars: &[char], start: usize) -> Option<String> {
         ['_' | '-', rest @ ..] => rest,
         _ => rest,
     };
-    let length = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-    let number = &rest[..length];
-    if !matches!(number.first(), Some('1'..='9')) || !boundary(rest.get(length)) {
-        return None;
+    let (criterion, rest) = number(rest)?;
+    if let ['.' | '_' | '-', kind @ ('r' | 'R' | 't' | 'T'), after @ ..] = rest
+        && let Some((case, after)) = number(after)
+        && boundary(after.first())
+    {
+        let kind = kind.to_ascii_uppercase();
+        return Some(format!("AC{criterion}.{kind}{case}"));
     }
-    Some(number.iter().collect())
+    boundary(rest.first()).then(|| format!("AC{criterion}"))
+}
+
+/// The digits `chars` starts with, when they are a number with no leading zero, and
+/// what follows them.
+fn number(chars: &[char]) -> Option<(String, &[char])> {
+    let length = chars.iter().take_while(|c| c.is_ascii_digit()).count();
+    let (digits, rest) = chars.split_at(length);
+    matches!(digits.first(), Some('1'..='9')).then(|| (digits.iter().collect(), rest))
 }

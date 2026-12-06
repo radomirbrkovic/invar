@@ -503,7 +503,9 @@ fn the_token_checks_and_coverage_still_apply_to_an_unlocked_file() {
     project
         .lock()
         .failure()
-        .stderr(contains("no `AC<n>` token"))
+        .stderr(contains(
+            "its name has no `AC<n>`, `AC<n>.R<m>` or `AC<n>.T<m>` token",
+        ))
         .stderr(contains("no test covers"));
     assert_eq!(project.read(A), PENDING);
 }

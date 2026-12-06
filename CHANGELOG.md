@@ -66,8 +66,29 @@
   before the findings, and a Plan without such a table prints nothing new. The
   list is computed, never judged: it does not change the verdict. Plan audit
   contract 1.1.0.
+- **Acceptance tests per case and transition** (#183). A test name may carry a
+  case or transition id as one whole token, `AC2.R3` or `AC4.T1`
+  (`test_ac2_r3_rejects`, `it AC-2-R3: …`), and the longest token wins:
+  `test_ac2_r3` names `AC2.R3`, not `AC2`. On a criterion with cases or
+  transitions, `invar acceptance lock` asks for a test of every case and every
+  transition, and refuses, naming the test and the id: a test that names only
+  the criterion, one that names a case or transition the Plan does not have, and
+  one that names a case of a criterion without cases. The lock line records the
+  finest ids, `ac=AC1,AC2.R1,AC2.R2,AC3.T1`. `verify --results`, `done --results`
+  and `acceptance run` check and report per id, and `acceptance run` prints one
+  line per case and transition (`AC2.R3: not passed`). `acceptance spec` lists
+  each criterion's cases and transitions with their ids and states the token
+  rule, and `review-input` lists the locked files per case and transition and the
+  ones no file names. A criterion with neither is handled as before.
+  Test-results contract 1.3.0, acceptance-lock contract 1.7.0.
 
 ### Changed
+
+- **A test name holding a case token reads as the case** (#183). Under the new
+  token rule, a name such as `test_ac2_r3` names `AC2.R3`, where it named `AC2`
+  before. A file locked before keeps its meaning: its listed `AC2` is counted
+  from the tests that name its cases, with a note, until the file is locked
+  again. No file locked before fails because of it.
 
 - **The plan-auditor looks for blind spots first, then checks feasibility**
   (#180). Its first pass reports what the Plan does not say and should. Three new

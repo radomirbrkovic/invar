@@ -29,7 +29,7 @@ orders. Out of scope: refunds, cancellation by staff, e-mail notifications.
 
 Acceptance: required
 
-Per criterion, the files locked for SHOP-214 under `tests/Acceptance` whose text names it. Test names are not listed, since only a run knows them: read the tests in each file, and judge whether each asserts its criterion — `asserts`, `weaker` or `unrelated`.
+Per criterion, or per case and transition of a criterion that has them, the files locked for SHOP-214 under `tests/Acceptance` whose text names it. Test names are not listed, since only a run knows them: read the tests in each file, and judge whether each asserts its criterion, or its case or transition — `asserts`, `weaker` or `unrelated`.
 
 - AC1: tests/Acceptance/Shop214CancelTest.php
 - AC2: tests/Acceptance/Shop214CancelTest.php

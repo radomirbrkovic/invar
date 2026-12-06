@@ -316,12 +316,13 @@ a test case in the report, and every one of them must have passed:
 
 `if: ${{ !cancelled() }}` runs it after a red test step too, so that the job says which
 locked tests failed. It prints `verified <N> locked file(s), and <M> locked test(s) passed`,
-or fails naming the file, the test and its criterion (`AC2`) of each problem:
+or fails naming the file, the test and its id (`AC2`, or a case or transition such as
+`AC2.R3`) of each problem:
 
 - a locked file with no test case in any report: **not run by your test suite**. Add the
   acceptance directory to a test suite (see [Acceptance tests](#acceptance-tests));
-- a criterion the file's lock line lists (`ac=AC1,AC2`) with no test of it from that file in
-  any report: the file **ran only in part**, as when a filter or `phpunit.xml` leaves a test
+- an id the file's lock line lists (`ac=AC1,AC2.R1,AC2.R2`) with no test of it from that
+  file in any report: the file **ran only in part**, as when a filter or `phpunit.xml` leaves a test
   out. `invar acceptance lock` writes the list from the run that locked the file, and the
   digest covers it;
 - a test that is `failure`, `error` or `skipped`. A skipped locked test is never accepted;
@@ -343,6 +344,15 @@ note: tests/Acceptance/CancelOrderTest.php: locked before the criteria a file co
 ```
 
 A file is locked again when a later ticket changes it, or after `/invar:relock`.
+
+**Files locked before cases were recorded** list only criteria (`ac=AC1,AC2`). A test of
+theirs whose name holds a case id, such as `test_ac2_r3`, now names `AC2.R3`. It still
+counts for the listed `AC2`, so the file verifies as before, and `verify --results` says so
+on stderr:
+
+```
+note: tests/Acceptance/CancelOrderTest.php: AC2 is counted from the tests that name AC2.R3: the file was locked before cases and transitions were recorded. Locking it again records them
+```
 
 **In a container.** With Laravel Sail the tests run with the project at `/var/www/html`.
 Pest writes paths relative to the project, which need nothing. PHPUnit writes absolute ones,

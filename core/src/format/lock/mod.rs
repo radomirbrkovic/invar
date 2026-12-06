@@ -128,7 +128,8 @@ pub fn digest_covering(
         .ok_or_else(|| LockError::Criteria {
             line: lock.line,
             found: criteria.join(","),
-            why: "an id is `AC` and a positive number with no leading zero",
+            why: "an id is `AC` and a positive number with no leading zero, alone or followed \
+                  by `.R` or `.T` and another",
         })?;
     let digest = digest::digest(&covered(&canonical, lock.line, Some(&list)));
     Ok((digest, list))
@@ -265,8 +266,9 @@ fn fields(after_marker: &str, line: usize) -> Result<Fields<'_>, LockError> {
             let list = criteria_list(candidate).ok_or_else(|| LockError::Criteria {
                 line,
                 found: candidate.to_owned(),
-                why: "the list is ids such as `AC1`, sorted by number, with no repeat, separated \
-                      by commas and no spaces",
+                why: "the list is ids such as `AC1`, `AC2.R1` or `AC3.T1`, sorted by criterion, \
+                      then a criterion before its cases and its cases before its transitions, \
+                      each by number, with no repeat, separated by commas and no spaces",
             })?;
             criteria = Some(list);
             trailing = &next[candidate.len()..];
@@ -300,32 +302,81 @@ fn fields(after_marker: &str, line: usize) -> Result<Fields<'_>, LockError> {
     })
 }
 
-/// The ids of an `ac=` field, if it is well formed (§2): `AC<n>` with no leading zero,
-/// strictly increasing by number, comma-separated, at least one.
+/// The ids of an `ac=` field, if it is well formed (§2 rule 6): ids as the Plan writes
+/// them, strictly increasing in the order of [`Key`], comma-separated, at least one.
 fn criteria_list(field: &str) -> Option<Vec<String>> {
     let ids: Vec<String> = field
         .strip_prefix(CRITERIA_PREFIX)?
         .split(',')
         .map(str::to_owned)
         .collect();
-    let numbers: Vec<u64> = ids.iter().map(|id| id_number(id)).collect::<Option<_>>()?;
-    numbers
-        .windows(2)
-        .all(|pair| pair[0] < pair[1])
-        .then_some(ids)
+    let keys: Vec<Key> = ids.iter().map(|id| Key::of(id)).collect::<Option<_>>()?;
+    keys.windows(2).all(|pair| pair[0] < pair[1]).then_some(ids)
 }
 
-/// `ids` sorted by number with repeats removed, or `None` if one is not `AC<n>`.
+/// `ids` in the order of [`Key`] with repeats removed, or `None` if one is not an id.
 fn sorted(ids: &[String]) -> Option<Vec<String>> {
-    let mut numbers: Vec<u64> = ids.iter().map(|id| id_number(id)).collect::<Option<_>>()?;
-    numbers.sort_unstable();
-    numbers.dedup();
-    Some(numbers.iter().map(|n| format!("AC{n}")).collect())
+    let mut keys: Vec<Key> = ids.iter().map(|id| Key::of(id)).collect::<Option<_>>()?;
+    keys.sort_unstable();
+    keys.dedup();
+    Some(keys.iter().map(Key::to_string).collect())
 }
 
-/// The number of `AC<n>`, as the Plan writes an id (`plan-header.md` §6.4).
-fn id_number(id: &str) -> Option<u64> {
-    let digits = id.strip_prefix("AC")?;
+/// An id of a list, as it sorts (§2 rule 6, D-42): by the criterion's number; within one
+/// criterion, the criterion itself, then its cases by number, then its transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Key {
+    criterion: u64,
+    kind: Kind,
+    number: u64,
+}
+
+/// What an id names, in the order a list writes them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Criterion,
+    Case,
+    Transition,
+}
+
+impl Key {
+    /// `AC<n>`, `AC<n>.R<m>` or `AC<n>.T<m>`, exactly as the Plan writes it
+    /// (`plan-header.md` §6.4, §6.7).
+    fn of(id: &str) -> Option<Self> {
+        let (criterion, part) = match id.split_once('.') {
+            Some((criterion, part)) => (criterion, Some(part)),
+            None => (id, None),
+        };
+        let criterion = number(criterion.strip_prefix("AC")?)?;
+        let (kind, number) = match part {
+            None => (Kind::Criterion, 0),
+            Some(part) => match part.split_at_checked(1)? {
+                ("R", digits) => (Kind::Case, number(digits)?),
+                ("T", digits) => (Kind::Transition, number(digits)?),
+                _ => return None,
+            },
+        };
+        Some(Self {
+            criterion,
+            kind,
+            number,
+        })
+    }
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "AC{}", self.criterion)?;
+        match self.kind {
+            Kind::Criterion => Ok(()),
+            Kind::Case => write!(f, ".R{}", self.number),
+            Kind::Transition => write!(f, ".T{}", self.number),
+        }
+    }
+}
+
+/// A positive number with no leading zero, as the Plan numbers its ids.
+fn number(digits: &str) -> Option<u64> {
     let first = digits.bytes().next()?;
     if !(b'1'..=b'9').contains(&first) || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;

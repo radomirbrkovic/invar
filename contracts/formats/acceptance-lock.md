@@ -1,6 +1,6 @@
 # Contract: the `invar-lock:` line
 
-**Version:** 1.6.0 — removing the `acceptance:` section is refused in CI without a person's trailer; see §12
+**Version:** 1.7.0 — coverage per case and transition, and the finest ids on the line; see §12
 **Status:** stable
 **Implements:** §4d (Checksums); A-2, A-3, A-4, A-5 (`docs/TASKS-AT.md`)
 **Read by:** the core (`format/lock`; `invar hash --lock`; `invar acceptance lock` and
@@ -39,7 +39,7 @@ invar-lock: <TICKET> sha256:<64 hex> ac=<id>[,<id>…]   locked, with its criter
 
 A **pending** line names the ticket whose test-writer wrote the file, which is not
 locked yet. A **locked** line also records the digest of §4, and, from 1.5.0, the criteria
-the file's tests cover (D-38). A locked line without the list is valid: it is what every
+the file's tests cover (D-38); from 1.7.0, the cases and transitions they cover (D-42). A locked line without the list is valid: it is what every
 line locked before 1.5.0 holds, and it reads as it did.
 
 The rest of the line is read by these rules:
@@ -58,10 +58,23 @@ The rest of the line is read by these rules:
    holds one, wherever it stands.
 6. **The list** is the field right after the digest, separated from it by spaces, when it
    starts with `ac=`, lowercase. After `ac=` come one or more ids separated by `,`, with no
-   space: each `AC` and a positive number with no leading zero, as a criterion's id in the
-   Plan (`plan-header.md` §6.4), strictly increasing by number, so sorted and without a
-   repeat. `ac=AC1,AC2,AC10` is a list; `ac=AC2,AC1`, `ac=AC1,AC1`, `ac=AC01`, `ac=ac1`,
-   `ac=AC1, AC2` and `ac=` are errors.
+   space. An id is written as the Plan writes it (`plan-header.md` §6.4, §6.7):
+
+   ```
+   id        = criterion [ "." ( "R" / "T" ) number ]
+   criterion = "AC" number
+   number    = %x31-39 *DIGIT        ; a positive integer, no leading zero
+   ```
+
+   So `AC2` is a criterion, `AC2.R3` its case `R3` and `AC2.T1` its transition `T1`
+   (*new in 1.7.0*), in capitals and with a `.`. The ids are **strictly increasing** in
+   this order, so sorted and without a repeat: by the criterion's number; within one
+   criterion, the criterion itself first, then its cases by number, then its transitions
+   by number (D-42). `ac=AC1,AC2,AC10` and `ac=AC1,AC2.R1,AC2.R2,AC3.T1` are lists;
+   `ac=AC2,AC1`, `ac=AC1,AC1`, `ac=AC01`, `ac=ac1`, `ac=AC1, AC2`, `ac=`, `ac=AC2.T1,AC2.R1`,
+   `ac=AC2.R1,AC2`, `ac=AC2.R01`, `ac=AC2.r1`, `ac=AC2_R1` and `ac=AC2.X1` are errors. A list
+   may hold a criterion and its cases both; `invar acceptance lock` never writes one that
+   does (§9.3).
 7. **Any other field that starts with `ac=` is an error** (D-39): on a pending line, a second
    one, or one in trailing text, wherever it stands. Trailing text may follow the list, as it
    may follow the digest, so a comment can still close after it.
@@ -369,6 +382,36 @@ locked again, after `acceptance unlock` or under `## Acceptance tests to change`
 check off by removing the section, because then nothing asked for it. A caller that passes `--results`
 asked for a check that cannot run; exiting 0 would let a CI step pass that checked nothing.
 
+**D-42 — The line records the finest ids, and coverage is per case and transition** (1.7.0).
+With case tables and state diagrams (`plan-header.md` §6.7), "AC2 has a test" says nothing about
+whether the paid order or the refused transition is tested (#183). Each case and transition the
+developer approved is an example, and specification by example makes each one a test that was
+red before the code. So coverage asks for a test of each, and the line records the ids its
+file's tests named, for the reason of D-38: a file that ran in part is found per case, not only
+per criterion. The order puts a criterion before its own cases and its cases before its
+transitions, so that one set of ids has one list. A criterion and its cases in one list is
+valid grammar, because the grammar is about order; `lock` never writes one (D-44).
+
+**D-43 — A line locked before 1.7.0 keeps its meaning.** Under `test-results.md` 1.2.0 the name
+`test_ac2_r3` gave `AC2`, and a file locked then may record `ac=AC2` for it. Under 1.3.0 the same
+name gives `AC2.R3`, and the file has no test naming `AC2`. Refusing it would break files locked
+before, for no change in the file; so on such a line a test naming a case or transition of a
+criterion counts for that criterion, and a note says so, as D-40 does for a line with no list. The
+note is printed only when such a test was counted, so a new line `ac=AC1` for a criterion with
+no cases gets none. A file is moved to the finer list only when it is locked again, since only
+`lock` writes into a locked file.
+
+**D-44 — A plain `AC<n>` on a criterion with cases or transitions is refused.** A test that
+names only the criterion could be counted for any of its cases, which is the vagueness case
+tables are there to remove; and with "one test, one id" (`test-results.md` §4.2) it cannot name
+both. So on such a criterion every test names one case or transition, and a test of the whole
+flow names the case it walks through. A criterion with neither is unchanged.
+
+**D-45 — `acceptance run` reports per id.** The dispatcher and the developer act on what is red,
+and "AC2: not passed" hides which case. One line per finest id says it, and nothing more is
+needed to say whether AC2 passed: it passed when its cases and transitions did. `verify --results`
+and `done --results` say each problem with its id already.
+
 ## 7. Open questions
 
 None.
@@ -458,6 +501,16 @@ closed with no whitespace before it.
 The file of example 8.2, locked with the list `AC1`: the digest covers the list (§4 step 4), so
 it is not example 8.2's.
 
+### 8.9a Valid — locked, with cases and transitions
+
+```
+# invar-lock: SHOP-214 sha256:a57de6f8284e7baf3d2a8b678406f2c6230d93c8da532e35e824d774d85990c0 ac=AC1,AC2.R1,AC2.R2,AC3.T1
+```
+
+The file of example 8.2, locked with the list `AC1,AC2.R1,AC2.R2,AC3.T1` (1.7.0): `AC1` has
+neither cases nor transitions, `AC2` has the cases `R1` and `R2`, and `AC3` the transition
+`T1`.
+
 ### 8.10 Invalid — a malformed or misplaced list
 
 ```
@@ -467,6 +520,15 @@ it is not example 8.2's.
 ```
 
 **Why:** on a pending line, not sorted, and twice (D-39). Each is **Criteria**.
+
+```
+# invar-lock: SHOP-214 sha256:af62a75863c29c1d9e9504ef95758cb7ec59c07d5265d67cabddf46810c1d04b ac=AC2.T1,AC2.R1
+# invar-lock: SHOP-214 sha256:af62a75863c29c1d9e9504ef95758cb7ec59c07d5265d67cabddf46810c1d04b ac=AC2.R1,AC2
+# invar-lock: SHOP-214 sha256:af62a75863c29c1d9e9504ef95758cb7ec59c07d5265d67cabddf46810c1d04b ac=AC2_R1
+```
+
+**Why:** a transition before a case, a criterion after its case, and a case written with `_`:
+the token of a test name allows it, a list does not (rule 6). Each is **Criteria**.
 
 ## 9. Locking
 
@@ -520,8 +582,22 @@ These refuse, and none of them says anything about coverage or red:
 Test cases whose file was not passed are ignored (D-10). A file passed with no test case is
 refused ("no test from this file ran").
 
-**In both kinds of file**, each test case has exactly one `AC<n>` token (`test-results.md` §4),
-and the Plan has that id. Otherwise the test is refused.
+**In both kinds of file**, each test case has exactly one id by the token rule of
+`test-results.md` §4: an `AC<n>`, or from 1.7.0 an `AC<n>.R<m>` or `AC<n>.T<m>`. The Plan is
+read as `plan-header.md` §6.7 reads it, an approved Plan leniently (D-28 there): a criterion
+whose tables or diagrams break a rule has no cases and no transitions, and is checked as one
+that has neither. The test is refused, naming it and its id, when:
+
+| The test names | And the Plan | Refused because |
+|---|---|---|
+| No id, or several | | a test names exactly one |
+| `AC<n>` | has no such criterion | the Plan does not have it |
+| `AC<n>` | has it, with cases or transitions | on such a criterion every test names one case or transition (D-44); the message lists them |
+| `AC<n>.R<m>` or `AC<n>.T<m>` | has no criterion `AC<n>` | the Plan does not have it |
+| `AC<n>.R<m>` or `AC<n>.T<m>` | has `AC<n>`, with no cases or no transitions of that kind | `AC<n>` has none |
+| `AC<n>.R<m>` or `AC<n>.T<m>` | has `AC<n>`, without that case or transition | the Plan does not have it |
+
+A criterion with neither cases nor transitions is checked exactly as before 1.7.0.
 
 **In the files to lock**, the outcome decides:
 
@@ -537,8 +613,11 @@ and the Plan has that id. Otherwise the test is refused.
 **In a file to lock that the unlock record lists** (§11.3), `passed` is accepted too. `error` and
 `skipped` are refused as above.
 
-**Coverage:** every criterion id of the Plan has at least one test case with that one token,
-counting both kinds of file. Missing ids are refused, each with its text.
+**Coverage:** every id of the Plan has at least one test case naming it, counting both kinds
+of file. The ids of the Plan are its **finest**: for a criterion with neither cases nor
+transitions, `AC<n>`; for one with either, each of its cases and each of its transitions, and
+not `AC<n>` itself (D-42). Missing ids are refused, each with what it is: a criterion's text,
+a case's cells, a transition's states and text.
 
 Every problem is reported in one run, grouped by file and test (D-14).
 
@@ -548,9 +627,9 @@ Only when every check holds:
 
 1. Every file to lock is read again and compared with the bytes that ran. If any changed, the
    command refuses, naming them, and writes nothing.
-2. The digest and the list go into each file's line (§4). The list is every criterion id that
-   a test case of that file named in this run, one token each as §9.3 requires, sorted by
-   number (D-38). Each result is written to a temporary file beside the original, with the
+2. The digest and the list go into each file's line (§4). The list is every id that a test
+   case of that file named in this run, one id each as §9.3 requires, so the finest ids
+   (D-42), in the order of §2 rule 6 (D-38). Each result is written to a temporary file beside the original, with the
    original's permissions.
 3. Each temporary file is renamed over its original.
 
@@ -559,8 +638,8 @@ partial case, and the message names the files written and the files not written 
 
 ### 9.5 The output on success
 
-On stdout: per criterion in the Plan's order, the tests that cover it, each with its file and
-name; then each file locked, with its digest and its list; then one fixed last line that the
+On stdout: per id of the Plan, its finest (§9.3), in the Plan's order, the tests that cover it,
+each with its file and name; then each file locked, with its digest and its list; then one fixed last line that the
 test-writer keys on:
 
 ```
@@ -663,13 +742,14 @@ no ticket, are not looked at. Test cases of any other file are ignored, as in §
 `verify` and for `done`, which then deletes nothing (D-41). Without `--results`, D-21 stands.
 
 **The rules**, the same for every caller. Each problem names the file, the test's name and its
-criterion by the token rule of `test-results.md` §4, and every problem is reported in one run (D-14):
+id by the token rule of `test-results.md` §4, and every problem is reported in one run (D-14):
 
 | What the reports hold | Means |
 |---|---|
 | No test case for a locked file | A problem: not run by the test suite; add `acceptance.dir` to a test suite |
-| A criterion the file's line lists, with no test case of that file naming it by the token rule | A problem: `<file>: <id>: no test of this criterion from this file is in the results` (D-38) |
+| An id the file's line lists, with no test case of that file naming it by the token rule | A problem: `<file>: <id>: no test of this id from this file is in the results` (D-38), per case and transition from 1.7.0 |
 | A locked line with no list | Only the other rules apply. A note on stderr names the file: locked before criteria were recorded, so only a full run of it is checked (D-40) |
+| A listed `AC<n>`, named by no test of the file, and named only as its case or transition, `AC<n>.R<m>` or `AC<n>.T<m>`, by some | The `AC<n>` is not missing: such a test counts for it (D-43). A note on stderr names the file, the criterion and the ids counted for it: locked before cases and transitions were recorded; locking it again records them |
 | A test case that is `failure` or `error` | A problem, with the outcome and the first line of its message |
 | A test case that is `skipped` | A problem, always (D-33) |
 | The same test, by file and name, more than once | Passed only if every occurrence passed (D-34). Otherwise a problem, saying it passed in one run and not in another |
@@ -700,13 +780,18 @@ locked files as `{files}`, and refuses as §9.2 does when the run has no result.
 
 ```
 AC1: passed
-AC2: not passed
-  tests/Acceptance/b_test.php: `it AC2 refuses` (AC2): failure: Failed asserting that false is true.
+AC2.R1: passed
+AC2.R2: not passed
+  tests/Acceptance/b_test.php: `it AC2.R2 refuses a paid order` (AC2.R2): failure: Failed asserting that false is true.
+AC3.T1: passed
 acceptance: red SHOP-214
 ```
 
-One line per criterion of the Plan, in its order, each test of it that did not pass below it; a
-criterion with no test that ran is not passed (D-37). Then, under `not passed, and of no criterion of
+One line per id of the Plan, its finest (§9.3), in its order, each test of it that did not pass
+below it (D-45); an id with no test that ran is not passed (D-37). A criterion with cases or
+transitions has no line of its own: its cases and transitions are its lines. An `AC<n>` line
+counts the tests naming its cases or transitions too, as D-43 does, since only a file locked
+before 1.7.0 can hold one. Then, under `not passed, and of no criterion of
 the Plan:`, the locked files that did not run and the tests with no one id of the Plan that did not
 pass. The last line is fixed: `acceptance: green <TICKET>`, exit 0, when every criterion passed and
 nothing else is listed, and `acceptance: red <TICKET>`, non-zero, otherwise.
@@ -801,6 +886,21 @@ unlocked by the developer: <path> (round <R>)
 or not it exists yet. A shell can still write it (D-30).
 
 ## 12. Version history
+
+**1.7.0** — §2 rule 6, §9.3, §9.4, §9.5, §10.5, examples 8.9a and 8.10, and D-42 to D-45
+(#183): the list records the finest ids, `ac=AC1,AC2.R1,AC2.R2,AC3.T1`, a case or a transition
+written as the Plan writes it, in the order of rule 6. `lock` asks for a test of every case and
+every transition, and refuses a plain `AC<n>` on a criterion that has either, a case or
+transition the Plan does not have, and a case of a criterion that has none. `verify --results`,
+`done --results` and `acceptance run` check and report per id; `run` prints one line per finest
+id of the Plan.
+*Why:* criteria may have cases and transitions (`plan-header.md` 1.11.0), and coverage and
+results per criterion said nothing about them.
+*Compatibility:* a line with only `AC<n>` ids, or with no list, keeps its meaning, its digest
+and its check: a test naming `AC2.R3` counts for a listed `AC2`, with a note (D-43). A file
+moves to the finer list only when it is locked again. A ticket whose criteria have neither cases
+nor transitions is locked, verified and run exactly as under 1.6.0. Unlocking, its record and
+the red check do not change: unlocking takes off whatever list the line holds.
 
 **1.6.0** — D-21 (#157): removing the `acceptance:` section, or changing `acceptance.dir`, is
 still allowed and warned locally, and is now refused in CI by `invar config check` without an

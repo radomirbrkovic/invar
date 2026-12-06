@@ -2929,3 +2929,30 @@ fn the_protocol_skill_mentions_the_audit_once_and_as_optional() {
     assert!(flat.contains("the developer may run `/invar:plan-audit <TICKET>`, an optional step"));
     assert!(flat.contains("The gate never needs it"));
 }
+
+// --- the test-writer, per case and transition (#183) -------------------------------
+
+#[test]
+fn the_test_writer_names_one_case_or_transition_per_test_from_the_spec() {
+    let (_, body) = frontmatter("agents/test-writer.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains(
+        "**Every id the spec lists under its criteria gets a test, and every test names \
+         exactly one id, taken from the spec.**"
+    ));
+    assert!(flat.contains(
+        "tested per case and per transition, by the ids the spec gives them, such as `AC2.R3` \
+         or `AC4.T1`, and never by the criterion's id alone"
+    ));
+    assert!(flat.contains("Copy the ids from the spec; do not number cases yourself."));
+    assert!(flat.contains("the tests per criterion, case or transition, by id"));
+    // The spec is what gives the ids: it lists them, and states the token rule.
+    let spec = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/snapshots/acceptance-spec-shop-214-cases.txt"),
+    )
+    .unwrap();
+    assert!(spec.contains("\n  AC2.R1: "), "{spec}");
+    assert!(spec.contains("\n  AC3.T1: "), "{spec}");
+    assert!(spec.contains("never the criterion's alone"), "{spec}");
+}

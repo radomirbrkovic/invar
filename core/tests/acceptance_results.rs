@@ -628,14 +628,14 @@ fn a_file_whose_tests_ran_only_in_part_is_refused_naming_the_missing_criterion()
         project.invar(&["acceptance", "verify", "--results", "junit.xml"]),
         &[
             "(1 problem)",
-            &format!("{A}: AC2: no test of this criterion from this file is in the results"),
+            &format!("{A}: AC2: no test of this id from this file is in the results"),
         ],
     );
     // `done --results` uses the same rule.
     refused(
         project.invar(&["done", "SHOP-214", "--results", "junit.xml"]),
         &[
-            &format!("{A}: AC2: no test of this criterion"),
+            &format!("{A}: AC2: no test of this id"),
             "Nothing was changed",
         ],
     );
@@ -723,7 +723,7 @@ fn run_names_a_listed_criterion_its_file_did_not_run() {
     assert_eq!(
         stdout_of(&assert),
         format!(
-            "AC1: passed\nAC2: not passed\n  {A}: AC2: no test of this criterion from this file \
+            "AC1: passed\nAC2: not passed\n  {A}: AC2: no test of this id from this file \
              is in the results\nacceptance: red SHOP-214\n"
         )
     );
@@ -767,4 +767,45 @@ fn results_with_no_acceptance_section_is_an_error_for_verify_and_done() {
         .success()
         .stdout("")
         .stderr(predicates::str::contains("nothing to verify"));
+}
+
+#[test]
+fn a_line_locked_before_cases_counts_a_case_test_for_its_criterion_with_a_note() {
+    // `ac=AC1` from before 1.7.0, for a test the token rule now reads as `AC1.R1` (D-43).
+    let project = Project::new();
+    project.lock(A, "SHOP-214", &["AC1"]);
+    project.lock(B, "SHOP-214", &["AC1"]);
+    project.write(
+        "junit.xml",
+        &report(&[
+            case(A, "test_ac1_r1_cancels", ""),
+            case(B, "it AC1 cancels", ""),
+        ]),
+    );
+    let assert = project
+        .invar(&["acceptance", "verify", "--results", "junit.xml"])
+        .success()
+        .stdout("verified 2 locked file(s), and 2 locked test(s) passed\n");
+    let stderr = stderr_of(&assert);
+    assert_eq!(
+        stderr,
+        format!(
+            "note: {A}: AC1 is counted from the tests that name AC1.R1: the file was locked \
+             before cases and transitions were recorded. Locking it again records them\n"
+        )
+    );
+    // A red case test is still red, said with its own id.
+    project.write(
+        "junit.xml",
+        &report(&[
+            case(A, "test_ac1_r1_cancels", "failure"),
+            case(B, "it AC1 cancels", ""),
+        ]),
+    );
+    refused(
+        project.invar(&["acceptance", "verify", "--results", "junit.xml"]),
+        &[&format!(
+            "{A}: `test_ac1_r1_cancels` (AC1.R1): failure: Failed asserting that false is true."
+        )],
+    );
 }

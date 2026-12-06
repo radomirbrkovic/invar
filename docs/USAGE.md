@@ -420,7 +420,12 @@ hook refuses both. To change an approved Plan, either:
 The **test-writer** agent turns each criterion into a test that reaches the
 behavior from outside, as a user or client would (for Laravel, a Pest or
 PHPUnit feature test over HTTP, against the real database). Every test names
-its criterion (`AC2`), and the file starts with a lock line:
+its criterion (`AC2`), and the file starts with a lock line. A criterion with a
+case table or a state diagram gets a test **per case and per transition**,
+each naming its id: `it('AC2.R3: refuses a paid order')`, or
+`test_ac2_r3_refuses_a_paid_order`. A test that names only `AC2` on such a
+criterion is refused, and so is one naming a case the Plan does not have.
+`invar acceptance spec SHOP-214` lists every id a test must name.
 
 ```php
 <?php
@@ -429,21 +434,25 @@ its criterion (`AC2`), and the file starts with a lock line:
 
 Then `invar acceptance lock SHOP-214` runs them. It locks the files only if:
 
-- every criterion has a test
+- every criterion has a test, and every case and transition of one that has
+  them
 - every test **fails on an assertion**, before the code exists. A test that
   passes already checks nothing, and a test that crashes on a missing class
   is not red for the right reason.
 
-Locking writes a digest into the line, and the criteria the file's tests cover:
+Locking writes a digest into the line, and the ids the file's tests cover,
+its cases and transitions where the criterion has them:
 
 ```php
-// invar-lock: SHOP-214 sha256:9c1e4f… ac=AC1,AC2
+// invar-lock: SHOP-214 sha256:9c1e4f… ac=AC1,AC2.R1,AC2.R2,AC3.T1
 ```
 
 From then on nobody changes the file: the coder may not, the test-writer may
 not, and `plan check`, `done` and CI notice if it happens. The digest covers
 the `ac=` list too, so taking a criterion off the line is a change like any
-other. CI uses the list to check that every one of those criteria ran.
+other. CI uses the list to check that every one of those ids ran. A file
+locked before cases were recorded keeps its list of criteria, and a test of a
+case counts for its criterion, with a note, until the file is locked again.
 
 The test-writer answers `LOCKED`, and the main session confirms it with
 `invar acceptance verify SHOP-214` before the coder starts. If it answers
@@ -462,12 +471,14 @@ pass, and runs your project's own checks. It answers in one of three ways:
 - **`DONE`** with a short summary. With acceptance tests, the coder has run
   `invar acceptance run SHOP-214` first, and the main session runs it again
   before anything else. It runs the ticket's locked tests, and only them, and
-  says per criterion whether they pass:
+  says per criterion, or per case and transition of one that has them, whether
+  they pass:
 
   ```
   AC1: passed
-  AC2: not passed
-    tests/Acceptance/CancelOrderTest.php: `it AC2 refuses a paid order` (AC2): failure: Failed asserting that 200 is identical to 403.
+  AC2.R1: passed
+  AC2.R2: not passed
+    tests/Acceptance/CancelOrderTest.php: `it AC2.R2: refuses a paid order` (AC2.R2): failure: Failed asserting that 200 is identical to 403.
   acceptance: red SHOP-214
   ```
 
@@ -636,7 +647,7 @@ You never need them inside Claude Code. They are useful in a shell or in CI
 | `invar pr-body <TICKET> --from-approval [--base <ref>]` | The PR description from the Plan as it was signed, read from git, with who signed it |
 | `invar approval verify [--base <ref>]` | Checks, for CI, that every approval on the branch is signed by a key in the base's `.invar/approvers`, when the base has `approval.signed: true` |
 | `invar acceptance verify [<TICKET>] [--results <report>… [--report-root <dir>]]` | Checks the locks. Without a ticket: the whole test directory, for CI. With `--results`, also that every locked test passed in your JUnit reports |
-| `invar acceptance run <TICKET>` | Runs the ticket's locked tests, and says per criterion whether they pass |
+| `invar acceptance run <TICKET>` | Runs the ticket's locked tests, and says per criterion, case and transition whether they pass |
 | `invar acceptance unlock <TICKET> <file>…` | What `/invar:relock` runs |
 | `invar pr-body <TICKET>` | The PR description |
 | `invar decision log` | The decision log, newest first |

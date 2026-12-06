@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "locks.json"
 
 SCHEMA = "invar.lock-fixtures/v1"
-FIXTURES_VERSION = "1.1.0"
+FIXTURES_VERSION = "1.2.0"
 
 # Replaced in a fixture's content by the digest of that same content, over the
 # fixture's `criteria` too when it has them.
@@ -173,6 +173,12 @@ FIXTURES: list[tuple[str, str | bytes, str, dict]] = [
      "a block comment closed after the list, and AC10 sorted after AC1 by number", locked(1, criteria=["AC1", "AC10"])),
     ("locked/criteria-text.py", python(f"# invar-lock: SHOP-214 {THE_DIGEST} ac=AC2 written by the test-writer"),
      "trailing text after the list is ignored", locked(1, criteria=["AC2"])),
+    ("locked/criteria-cases.py", python(f"# invar-lock: SHOP-214 {THE_DIGEST} ac=AC1,AC2.R1,AC2.R2,AC3.T1"),
+     "cases and transitions, within a criterion `R` before `T` (1.7.0)",
+     locked(1, criteria=["AC1", "AC2.R1", "AC2.R2", "AC3.T1"])),
+    ("locked/criteria-cases-by-number.py", python(f"# invar-lock: SHOP-214 {THE_DIGEST} ac=AC2,AC2.R2,AC2.R10,AC2.T1,AC10.T1"),
+     "a plain id before its cases, cases by number, criteria by number (1.7.0)",
+     locked(1, criteria=["AC2", "AC2.R2", "AC2.R10", "AC2.T1", "AC10.T1"])),
     ("locked/criteria-by-hand.py", python(f"# invar-lock: SHOP-214 {DIGEST_WITHOUT_LIST} ac=AC1"),
      "a list added by hand to a digest that does not cover it: the digest no longer matches",
      locked(1, matches=False, criteria=["AC1"])),
@@ -208,6 +214,13 @@ FIXTURES: list[tuple[str, str | bytes, str, dict]] = [
     ("error/criteria-after-tab.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST}\tac=AC1"), "fields are separated by spaces", error("criteria", 1)),
     ("error/criteria-after-text.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} by-hand ac=AC1"), "a list out of place is not trailing text", error("criteria", 1)),
     ("error/criteria-twice.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC1 ac=AC2"), "one list only", error("criteria", 1)),
+    ("error/criteria-case-unsorted.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2.T1,AC2.R1"), "`R` before `T` within a criterion", error("criteria", 1)),
+    ("error/criteria-case-after-criterion.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2.R1,AC2"), "a plain id before its cases", error("criteria", 1)),
+    ("error/criteria-case-repeat.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2.R1,AC2.R1"), "no repeat of a case", error("criteria", 1)),
+    ("error/criteria-case-leading-zero.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2.R01"), "no leading zero in a case", error("criteria", 1)),
+    ("error/criteria-case-lowercase.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2.r1"), "case ids are written `R<m>`", error("criteria", 1)),
+    ("error/criteria-case-separator.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2_R1"), "a list writes a case with `.`", error("criteria", 1)),
+    ("error/criteria-case-kind.py", python(f"# invar-lock: SHOP-214 {WRONG_DIGEST} ac=AC2.X1"), "a case is `R`, a transition `T`", error("criteria", 1)),
     ("error/criteria-before-digest.py", python(f"# invar-lock: SHOP-214 ac=AC1 {WRONG_DIGEST}"), "the digest comes first, so this is a digest out of place", error("digest", 1)),
     ("error/invalid-utf8.py", b"# invar-lock: SHOP-214\n\xe9\n", "canonicalization's own error, with its offset", {"result": "error", "kind": "invalid-utf8", "offset": 23}),
 ]
