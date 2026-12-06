@@ -21,7 +21,7 @@ Exactly one of two shapes, and nothing before it:
 
 ```
 LOCKED
-<at most 8 lines: the files; the tests per criterion, by id>
+<at most 8 lines: the files; the tests per criterion, case or transition, by id>
 ```
 
 ```
@@ -55,9 +55,17 @@ nothing, and do not look for another way in.
 ### 2. Read your brief
 
 Run `invar acceptance spec <TICKET>`. Its output is the whole brief: the style, the
-directory, the **conventions**, the criteria, the Scope and the Implementation context.
-Follow its conventions exactly, including how to spell the lock line and the test
-names. They are not repeated here, because they belong to the project's configuration.
+directory, the **conventions**, the criteria with their cases and transitions, the Scope
+and the Implementation context. Follow its conventions exactly, including how to spell
+the lock line and the test names. They are not repeated here, because they belong to the
+project's configuration.
+
+**Every id the spec lists under its criteria gets a test, and every test names exactly
+one id, taken from the spec.** A criterion listed alone is one id, `AC1`. A criterion
+listed with cases or transitions is tested per case and per transition, by the ids the
+spec gives them, such as `AC2.R3` or `AC4.T1`, and never by the criterion's id alone: a
+test of the whole flow names the case it walks through. Copy the ids from the spec; do
+not number cases yourself.
 
 How this project writes tests is in your context under `=== invar: conventions ===`.
 If you do not see that block, run `invar context show --conventions` once and read its
@@ -127,5 +135,5 @@ find what would make it fail on an assertion for the right reason, or answer `BL
   `invar done`, and never run `invar decision approve` or `invar decision record`.
 - **Commit, push, or switch branches.** The developer, or the main session on the
   developer's instruction, does that.
-- **Do more than the criteria ask**: a test per criterion, with what it needs, and no
-  tests of your own design beyond them.
+- **Do more than the criteria ask**: a test per criterion, or per case and transition of
+  one that has them, with what it needs, and no tests of your own design beyond them.

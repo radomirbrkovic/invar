@@ -2976,3 +2976,43 @@ where to add them.
 citing the whole criterion; whether it corrects a row or asks when the facts table lags; and
 whether a team writes its facts as tables at all once prose is no longer enough. Record what
 changes here.
+
+## 27. Acceptance tests per case and transition (#183)
+
+**The gap.** Coverage and red-before-green were checked per criterion. With case tables and
+state diagrams (§25), "AC2 has a test" said nothing about whether the paid-order case or the
+refused transition was tested, and a test-writer could cover a five-row table with one test.
+
+**What changed in the core.** A test name may carry a case or transition id, `AC2.R3` or
+`AC4.T1`, as one whole token (`test-results.md` 1.3.0); `test_ac2_r3` names `AC2.R3` alone.
+`acceptance lock` asks for a test of every case and every transition, refuses a test that
+names only `AC2` when AC2 has cases, and records the finest ids on the line
+(`ac=AC1,AC2.R1,AC2.R2,AC3.T1`, `acceptance-lock.md` 1.7.0). `verify --results`, `done
+--results` and `acceptance run` check and report per id. `acceptance spec` lists each case
+and transition under its criterion with its id, and its conventions state the token rule.
+`review-input` lists the locked files per case and transition.
+
+**What changed in the prompt.** `agents/test-writer.md` says that every id the spec lists gets
+a test, that a test names exactly one id taken from the spec, and that a criterion with cases
+or transitions is never tested by its id alone, a test of the whole flow naming the case it
+walks through. It does not spell out the token rule: that is in the spec's conventions, so the
+prompt stays one fixed text (A-7), and `plugin_prompts.rs` checks that the spec's snapshot
+lists the ids and the rule. "Copy the ids from the spec" is there because a model left to
+number cases itself would start from its own reading of the table.
+
+**Why a plain `AC2` is refused, not allowed beside the cases.** The issue asked whether a test
+of the whole flow could name `AC2` in addition to the case tests. It cannot: a test names one
+id, and one that names only the criterion could be counted for any of its cases, which is
+the vagueness the tables remove (`acceptance-lock.md` D-44).
+
+**Files locked before.** A line with only criterion ids keeps its meaning. A test that was
+`AC2` and now reads as `AC2.R3` counts for the listed `AC2`, with a note only when that
+happens (D-43). Locking the file again records the finer list.
+
+**The reviewer prompt did not change.** `review-input` itself now says to judge each file
+against its criterion, or its case or transition. Whether the reviewer reports per case
+unprompted is to be seen.
+
+**Not yet run on real tickets.** Whether the test-writer writes one test per row without
+merging rows, names transitions as well as cases, and keeps the control probe in each
+negative case's test. Record what changes here.
