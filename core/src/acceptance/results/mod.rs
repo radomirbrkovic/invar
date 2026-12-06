@@ -3,8 +3,10 @@
 //! The core never runs the team's suite (A-2). It reads the JUnit reports the team's
 //! own CI wrote, or the one `invar acceptance run` had `acceptance.run` write for the
 //! ticket's locked files, and decides on them: every locked file has a test case in
-//! them, every criterion its line records has a test case of that file naming it, and
-//! every one of its test cases passed, in every occurrence.
+//! them, every id its line records has a test case of that file naming it, and every
+//! one of its test cases passed, in every occurrence. An id is a criterion, a case or a
+//! transition (D-42); on a line locked before cases were recorded, a test naming a case
+//! counts for its criterion, with a note (D-43).
 //!
 //! [`locked`] says which files are locked, [`read_reports`] reads the reports, and
 //! [`check`] decides. The command that does it for one ticket is [`run`].
@@ -15,7 +17,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::format::junit::{self, Criterion as Token, JunitError, Outcome, TestCase};
+use crate::acceptance::ids;
+use crate::format::junit::{self, Criterion as Token, JunitError, Outcome, TestCase, criterion_of};
 use crate::format::plan::Criterion;
 use crate::fs::ProjectRoot;
 
@@ -41,9 +44,9 @@ pub struct Reports {
     pub report_root: Option<PathBuf>,
 }
 
-/// One locked file: its path relative to the project root, its ticket, and the
-/// criteria its line records it as covering. `None` for a line locked before lists were
-/// recorded (D-40).
+/// One locked file: its path relative to the project root, its ticket, and the ids
+/// its line records it as covering: criteria, cases and transitions. `None` for a line
+/// locked before lists were recorded (D-40).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedFile {
     pub path: String,
@@ -193,6 +196,32 @@ impl Test {
     }
 }
 
+/// The ids of `tests` that are a case or a transition of `id`, when `id` is a criterion,
+/// in the order first found and without repeats; empty otherwise.
+fn finer_than(id: &str, tests: &[Test]) -> Vec<String> {
+    let mut finer: Vec<String> = Vec::new();
+    if id.contains('.') {
+        return finer;
+    }
+    for test in tests {
+        if let Token::One(one) = &test.criterion
+            && one.contains('.')
+            && criterion_of(one) == id
+            && !finer.contains(one)
+        {
+            finer.push(one.clone());
+        }
+    }
+    finer
+}
+
+/// Whether a test naming `token` is a test of the Plan's id `id`: the same id, or, for a
+/// criterion with neither cases nor transitions, one of its cases or transitions, which
+/// only a file locked before 1.7.0 can hold (D-43).
+fn counts_for(token: &str, id: &str) -> bool {
+    token == id || (!id.contains('.') && criterion_of(token) == id)
+}
+
 fn name(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::Passed => "passed",
@@ -209,9 +238,12 @@ pub struct Results {
     pub tests: Vec<Test>,
     /// Locked files with no test case in any report.
     pub not_run: Vec<String>,
-    /// A criterion the line of a file records, with no test case of that file naming it:
-    /// the file ran only in part (D-38).
+    /// An id the line of a file records, with no test case of that file naming it: the
+    /// file ran only in part (D-38).
     pub missing: Vec<(String, String)>,
+    /// A criterion the line of a file records, named by no test of it but counted from
+    /// the tests that name its cases or transitions, with those ids (D-43).
+    pub counted: Vec<(String, String, Vec<String>)>,
     /// Locked files whose line records no criteria, so only a run of some test is checked.
     pub unlisted: Vec<String>,
     /// `acceptance.dir`, for what to do about a file that did not run.
@@ -257,6 +289,7 @@ pub fn check(dir: &str, locked: &[LockedFile], cases: &[TestCase]) -> Results {
         .map(|(file, _)| (*file).to_owned())
         .collect();
     let mut missing = Vec::new();
+    let mut counted = Vec::new();
     let mut unlisted = Vec::new();
     for file in locked {
         let Some(criteria) = &file.criteria else {
@@ -272,8 +305,16 @@ pub fn check(dir: &str, locked: &[LockedFile], cases: &[TestCase]) -> Results {
             let named = tests
                 .iter()
                 .any(|test| matches!(&test.criterion, Token::One(one) if one == id));
-            if !named {
+            if named {
+                continue;
+            }
+            // A line locked before 1.7.0 lists `AC2` for a test named `test_ac2_r3`,
+            // which the token rule now reads as `AC2.R3` (D-43).
+            let finer = finer_than(id, tests);
+            if finer.is_empty() {
                 missing.push((file.path.clone(), id.clone()));
+            } else {
+                counted.push((file.path.clone(), id.clone(), finer));
             }
         }
     }
@@ -284,6 +325,7 @@ pub fn check(dir: &str, locked: &[LockedFile], cases: &[TestCase]) -> Results {
         tests: by_file.into_values().flatten().collect(),
         not_run,
         missing,
+        counted,
         unlisted,
         dir: dir.to_owned(),
     }
@@ -294,9 +336,11 @@ impl Results {
         self.not_run.is_empty() && self.missing.is_empty() && self.tests.iter().all(Test::passed)
     }
 
-    /// A note per locked file whose line records no criteria: said, and never refused for.
+    /// A note per locked file whose line records no criteria, and per criterion counted
+    /// from its cases or transitions: said, and never refused for (D-40, D-43).
     pub fn notes(&self) -> Vec<String> {
-        self.unlisted
+        let mut notes: Vec<String> = self
+            .unlisted
             .iter()
             .map(|file| {
                 format!(
@@ -305,19 +349,31 @@ impl Results {
                      passed. Locking it again records them"
                 )
             })
-            .collect()
+            .collect();
+        notes.extend(self.counted.iter().map(|(file, id, finer)| {
+            format!(
+                "{file}: {id} is counted from the tests that name {}: the file was locked \
+                 before cases and transitions were recorded. Locking it again records them",
+                finer.join(", ")
+            )
+        }));
+        notes
     }
 
-    /// [`Self::green`], and every criterion has a test that ran: coverage held when the
-    /// files were locked, so a criterion with none now proves nothing (§10.5).
+    /// [`Self::green`], and every finest id of the Plan has a test that ran: coverage held
+    /// when the files were locked, so an id with none now proves nothing (§10.5).
     pub fn green_for(&self, criteria: &[Criterion]) -> bool {
-        self.green() && criteria.iter().all(|criterion| self.ran(&criterion.id) > 0)
+        self.green()
+            && ids::finest(criteria)
+                .iter()
+                .all(|plan| self.ran(&plan.id) > 0)
     }
 
+    /// The tests of the Plan's id `id` (D-43: [`counts_for`]).
     fn of<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Test> + 'a {
         self.tests
             .iter()
-            .filter(move |test| matches!(&test.criterion, Token::One(one) if one == id))
+            .filter(move |test| matches!(&test.criterion, Token::One(one) if counts_for(one, id)))
     }
 
     fn ran(&self, id: &str) -> usize {
@@ -360,28 +416,29 @@ impl Results {
         )
     }
 
-    /// The output of `invar acceptance run` (§10.5): per criterion of the Plan, whether it
-    /// passed and each test of it that did not; then what belongs to no criterion; then the
-    /// line the protocol skill keys on.
+    /// The output of `invar acceptance run` (§10.5): per finest id of the Plan, whether it
+    /// passed and each test of it that did not (D-45); then what belongs to no id of the
+    /// Plan; then the line the protocol skill keys on.
     pub fn render(&self, ticket: &str, criteria: &[Criterion]) -> String {
         let mut out = String::new();
-        for criterion in criteria {
-            let ran = self.ran(&criterion.id);
-            let failed: Vec<&Test> = self
-                .of(&criterion.id)
-                .filter(|test| !test.passed())
-                .collect();
-            let missing: Vec<&String> = self.missing_for(&criterion.id).collect();
+        let finest: Vec<String> = ids::finest(criteria)
+            .into_iter()
+            .map(|plan| plan.id)
+            .collect();
+        for id in &finest {
+            let ran = self.ran(id);
+            let failed: Vec<&Test> = self.of(id).filter(|test| !test.passed()).collect();
+            let missing: Vec<&String> = self.missing_for(id).collect();
             if ran > 0 && failed.is_empty() && missing.is_empty() {
-                let _ = writeln!(out, "{}: passed", criterion.id);
+                let _ = writeln!(out, "{id}: passed");
                 continue;
             }
-            let _ = writeln!(out, "{}: not passed", criterion.id);
+            let _ = writeln!(out, "{id}: not passed");
             if ran == 0 {
-                let _ = writeln!(out, "  no test of {} ran", criterion.id);
+                let _ = writeln!(out, "  no test of {id} ran");
             }
             for file in missing {
-                let _ = writeln!(out, "  {}", missing_problem(file, &criterion.id));
+                let _ = writeln!(out, "  {}", missing_problem(file, id));
             }
             for test in failed {
                 let _ = writeln!(out, "  {}", test.describe());
@@ -389,9 +446,9 @@ impl Results {
         }
 
         let known = |test: &&Test| {
-            criteria
+            finest
                 .iter()
-                .any(|criterion| matches!(&test.criterion, Token::One(id) if *id == criterion.id))
+                .any(|id| matches!(&test.criterion, Token::One(one) if counts_for(one, id)))
         };
         let others: Vec<String> = self
             .not_run
@@ -400,7 +457,7 @@ impl Results {
             .chain(
                 self.missing
                     .iter()
-                    .filter(|(_, id)| !criteria.iter().any(|criterion| criterion.id == *id))
+                    .filter(|(_, id)| !finest.contains(id))
                     .map(|(file, id)| missing_problem(file, id)),
             )
             .chain(
@@ -411,7 +468,7 @@ impl Results {
             )
             .collect();
         if !others.is_empty() {
-            let _ = writeln!(out, "not passed, and of no criterion of the Plan:");
+            let _ = writeln!(out, "not passed, and of no id of the Plan:");
             for line in others {
                 let _ = writeln!(out, "  {line}");
             }
@@ -427,7 +484,7 @@ impl Results {
 }
 
 fn missing_problem(file: &str, id: &str) -> String {
-    format!("{file}: {id}: no test of this criterion from this file is in the results")
+    format!("{file}: {id}: no test of this id from this file is in the results")
 }
 
 /// The refusal of `verify --results` and `done --results`: every problem, a line each,

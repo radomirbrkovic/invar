@@ -31,7 +31,7 @@ fn listed(path: &str, ids: &[&str]) -> LockedFile {
 }
 
 fn case(file: &str, name: &str, outcome: Outcome) -> TestCase {
-    let ids = crate::format::junit::criterion_ids(name);
+    let ids = crate::format::junit::ids(name);
     TestCase {
         name: name.to_owned(),
         file: file.to_owned(),
@@ -202,7 +202,7 @@ fn render_says_each_criterion_then_the_line_to_key_on() {
     );
     assert_eq!(lines[3], "AC3: not passed");
     assert_eq!(lines[4], "  no test of AC3 ran");
-    assert_eq!(lines[5], "not passed, and of no criterion of the Plan:");
+    assert_eq!(lines[5], "not passed, and of no id of the Plan:");
     assert!(lines[6].starts_with(&format!("  {B}: not run by your test suite")));
     assert_eq!(lines.last(), Some(&"acceptance: red SHOP-214"));
 }
@@ -225,7 +225,7 @@ fn every_criterion_a_line_lists_needs_a_test_of_that_file_in_the_results() {
     assert_eq!(
         partial.problems(),
         vec![format!(
-            "{A}: AC2: no test of this criterion from this file is in the results"
+            "{A}: AC2: no test of this id from this file is in the results"
         )]
     );
     assert!(partial.notes().is_empty());
@@ -270,4 +270,153 @@ fn a_file_with_no_list_gets_a_note_and_the_rule_of_before() {
         notes[0].starts_with(&format!("{A}: locked before the criteria")),
         "{notes:?}"
     );
+}
+
+// --- per case and transition (1.7.0, D-42, D-43, D-45) ------------------------------
+
+/// The Plan of `crate::acceptance::ids` tests: AC1; AC2 with R1 and R2; AC3 with T1.
+fn cases_plan() -> Vec<Criterion> {
+    crate::acceptance::ids::tests::criteria(crate::acceptance::ids::tests::PLAN)
+}
+
+#[test]
+fn every_case_a_line_lists_needs_its_own_test_of_that_file() {
+    let files = [listed(A, &["AC1", "AC2.R1", "AC2.R2", "AC3.T1"])];
+    let partial = check(
+        DIR,
+        &files,
+        &[
+            case(A, "test_ac1", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Passed),
+            case(A, "it AC-3-T1", Outcome::Passed),
+        ],
+    );
+    assert!(!partial.green());
+    assert_eq!(
+        partial.problems(),
+        vec![format!(
+            "{A}: AC2.R2: no test of this id from this file is in the results"
+        )]
+    );
+    // A test of AC2.R1 is not one of AC2.R2, nor of AC2.
+    assert!(partial.notes().is_empty());
+}
+
+#[test]
+fn a_line_locked_before_cases_counts_a_case_test_for_its_criterion_with_a_note() {
+    // `ac=AC1,AC2` from before 1.7.0, for tests the token rule now reads as cases (D-43).
+    let files = [listed(A, &["AC1", "AC2"])];
+    let results = check(
+        DIR,
+        &files,
+        &[
+            case(A, "test_ac1", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Passed),
+            case(A, "test_ac2_r2", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Passed),
+        ],
+    );
+    assert!(results.green(), "{:?}", results.problems());
+    assert_eq!(
+        results.notes(),
+        vec![format!(
+            "{A}: AC2 is counted from the tests that name AC2.R1, AC2.R2: the file was locked \
+             before cases and transitions were recorded. Locking it again records them"
+        )]
+    );
+    // A failing case test still fails the file.
+    let red = check(
+        DIR,
+        &files,
+        &[
+            case(A, "test_ac1", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Failure),
+        ],
+    );
+    assert!(!red.green());
+    assert_eq!(
+        red.problems(),
+        vec![format!("{A}: `test_ac2_r1` (AC2.R1): failure: first line")]
+    );
+}
+
+#[test]
+fn a_line_whose_criteria_are_named_as_written_gets_no_note() {
+    // A new `ac=AC1` for a criterion with no cases: nothing was counted, so no note.
+    let results = check(
+        DIR,
+        &[listed(A, &["AC1"])],
+        &[case(A, "test_ac1", Outcome::Passed)],
+    );
+    assert!(results.green());
+    assert!(results.notes().is_empty());
+    // A case id is never counted for another case, nor for a criterion it is not of.
+    let results = check(
+        DIR,
+        &[listed(A, &["AC1", "AC2.R1"])],
+        &[
+            case(A, "test_ac1_r1", Outcome::Passed),
+            case(A, "test_ac2_r2", Outcome::Passed),
+        ],
+    );
+    assert_eq!(results.missing, vec![(A.to_owned(), "AC2.R1".to_owned())]);
+}
+
+#[test]
+fn run_says_each_finest_id_of_the_plan_and_no_line_for_a_criterion_with_cases() {
+    let results = check(
+        DIR,
+        &[listed(A, &["AC1", "AC2.R1", "AC2.R2", "AC3.T1"])],
+        &[
+            case(A, "test_ac1", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Passed),
+            case(A, "it AC2.R2 refuses", Outcome::Failure),
+            case(A, "it AC3.T1 cancels", Outcome::Passed),
+        ],
+    );
+    assert_eq!(
+        results.render("SHOP-214", &cases_plan()),
+        format!(
+            "AC1: passed\nAC2.R1: passed\nAC2.R2: not passed\n  {A}: `it AC2.R2 refuses` \
+             (AC2.R2): failure: first line\nAC3.T1: passed\nacceptance: red SHOP-214\n"
+        )
+    );
+    let green = check(
+        DIR,
+        &[listed(A, &["AC1", "AC2.R1", "AC2.R2", "AC3.T1"])],
+        &[
+            case(A, "test_ac1", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Passed),
+            case(A, "test_ac2_r2", Outcome::Passed),
+            case(A, "test_ac3_t1", Outcome::Passed),
+        ],
+    );
+    assert!(green.green_for(&cases_plan()));
+    assert!(
+        green
+            .render("SHOP-214", &cases_plan())
+            .ends_with("AC3.T1: passed\nacceptance: green SHOP-214\n")
+    );
+}
+
+#[test]
+fn run_says_a_case_no_test_ran_and_one_skipped_as_any_other() {
+    let results = check(
+        DIR,
+        &[listed(A, &["AC1", "AC2.R1", "AC3.T1"])],
+        &[
+            case(A, "test_ac1", Outcome::Passed),
+            case(A, "test_ac2_r1", Outcome::Skipped),
+            case(A, "test_ac3_t1", Outcome::Passed),
+        ],
+    );
+    let out = results.render("SHOP-214", &cases_plan());
+    assert!(
+        out.contains(&format!(
+            "AC2.R1: not passed\n  {A}: `test_ac2_r1` (AC2.R1): skipped: first line\n\
+             AC2.R2: not passed\n  no test of AC2.R2 ran\n"
+        )),
+        "{out}"
+    );
+    assert!(out.ends_with("acceptance: red SHOP-214\n"), "{out}");
 }
