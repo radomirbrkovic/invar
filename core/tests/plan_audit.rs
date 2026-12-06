@@ -619,6 +619,22 @@ fn a_section_removed_added_or_moved_is_refused() {
 }
 
 #[test]
+fn reports_help_says_the_gate_never_reads_report_txt() {
+    // plan-audit.md §8, D-4: the gate computes its line from the files (#171).
+    let project = Project::new(&draft());
+    let help = stdout(&project.audit(&["report", "--help"]).success());
+    let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(!flat.contains("reads its line from"), "{help}");
+    assert!(
+        flat.contains(
+            "`plan approve` never reads it, and computes its line again from the baseline, \
+             the findings and the Plan"
+        ),
+        "{help}"
+    );
+}
+
+#[test]
 fn report_is_refused_before_begin_and_without_findings() {
     let project = Project::new(&draft());
     project

@@ -50,8 +50,9 @@ pub enum Command {
     ///
     /// Refused, naming each, when anything but the text under `## Implementation
     /// context` and `## Scope` changed, or the Plan is no longer a draft; nothing is
-    /// restored. Writes `.invar/out/<TICKET>-audit/report.txt`, which `plan approve`
-    /// reads its line from. Exits 0 for READY and NOT READY: it is an agent's
+    /// restored. Writes `.invar/out/<TICKET>-audit/report.txt`, the developer's copy:
+    /// `plan approve` never reads it, and computes its line again from the baseline,
+    /// the findings and the Plan. Exits 0 for READY and NOT READY: it is an agent's
     /// assessment, not a check.
     Report {
         /// A ticket id (`SHOP-214`), or the path of a Plan.
