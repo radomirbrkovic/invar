@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { ClaudeTerminals } from "./approval";
 import { Previews } from "./preview";
 import { PlansTree, type Node } from "./tree";
+import { Watcher } from "./watch";
 import { Workspace } from "./workspace";
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -16,6 +17,7 @@ export function activate(context: vscode.ExtensionContext): void {
     workspace,
     claude,
     previews,
+    new Watcher(workspace, previews),
     vscode.window.registerTreeDataProvider("invar.plans", new PlansTree(workspace)),
     vscode.commands.registerCommand("invar.refresh", () => refresh(workspace, previews)),
     vscode.commands.registerCommand("invar.openPreview", (target?: Node | vscode.Uri) => openPreview(previews, target)),
