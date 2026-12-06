@@ -8,7 +8,8 @@
 //!    `fakes_allowed`;
 //! 3. the **conventions** of the style, one fixed text per style. A new style is a
 //!    new text and one more arm in [`conventions`], with no branches inside a text;
-//! 4. the approved Plan's **criteria**, each with its id and full text;
+//! 4. the approved Plan's **criteria**, each with its id and full text, and under it its
+//!    **cases** and **transitions**, each with the id a test names (#183);
 //! 5. its **Scope** and **Implementation context**;
 //! 6. its **Acceptance tests to change**, when it has any, and what to do with them;
 //! 7. the **unlocked** files, when there are any, and what to do with them
@@ -28,6 +29,7 @@ use std::fmt::{self, Write as _};
 use std::fs;
 use std::path::Path;
 
+use crate::acceptance::ids;
 use crate::format::config::{ACCEPTANCE_SECTION_EXAMPLE, AcceptanceConfig, AcceptanceStyle};
 use crate::format::lock;
 use crate::format::plan::{Acceptance, Mode, Plan, PlanError};
@@ -47,8 +49,12 @@ const INTEGRATION: &str = "\
 directory above.
 - Each file has the pending lock line `invar-lock: <TICKET>` within its first 10 lines, \
 behind the file's own comment prefix. Never write a digest: `invar acceptance lock` writes it.
-- Every test's name contains its criterion's id as a whole token (`AC3`), exactly one id per \
-test. Each criterion has at least one test.
+- Every test's name contains one id as a whole token, exactly one id per test: \
+`AC3` for a criterion listed alone below, and for a criterion listed with cases and \
+transitions, the id of one of them, `AC2.R3` or `AC4.T1`, never the criterion's alone. In a \
+function name, write `test_ac2_r3`: one `_`, `-` or `.` between the criterion and the case.
+- Every id below has at least one test: each criterion listed alone, and each case and \
+transition. A case's empty cell means the value does not matter to that case.
 - The criterion's text is in the test's docblock or comment, word for word.
 - Use the real database and the application's own scopes, policies and middleware. Fake only \
 what `fakes_allowed` lists.
@@ -157,6 +163,12 @@ pub fn render(plan: &Plan, config: &AcceptanceConfig, unlocked: &[Entry]) -> Str
     heading(&mut out, "Criteria");
     for criterion in plan.criteria() {
         let _ = writeln!(out, "{}: {}", criterion.id, criterion.text);
+        // Its cases and transitions, each with the id a test names (§9.3).
+        for plan in ids::finest(std::slice::from_ref(&criterion)) {
+            if plan.id != criterion.id {
+                let _ = writeln!(out, "  {}: {}", plan.id, plan.what);
+            }
+        }
     }
 
     for name in ["Scope", "Implementation context"] {
@@ -208,7 +220,7 @@ pub fn render(plan: &Plan, config: &AcceptanceConfig, unlocked: &[Entry]) -> Str
     };
     let _ = writeln!(
         out,
-        "Run `invar acceptance lock {ticket}`. It checks coverage, that every criterion has a \
+        "Run `invar acceptance lock {ticket}`. It checks coverage, that every id above has a \
          test, and red before green, that {others} on an assertion."
     );
     out
