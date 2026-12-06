@@ -434,5 +434,5 @@ diagram; one locked file per kind of id; rendered with a report in which `AC2.R2
 }
 ```
 
-The example shows one section of seven, and a made-up digest; the snapshots under
+The example shows one section of seven, with a made-up digest and line numbers; the snapshots under
 `core/tests/snapshots/plan-render-*.json` are real output.

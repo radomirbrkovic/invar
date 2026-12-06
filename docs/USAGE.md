@@ -630,6 +630,23 @@ and it does not write the trailer either. **With signed approvals**, sign it
 instead with **`/invar:config-accept <reason>`**; a later edit of `invar.yaml`
 needs a new one.
 
+## Viewing a Plan
+
+`invar plan render SHOP-214 --json` prints a Plan as JSON for a viewer, such as an
+editor preview, a browser page or a CI summary. It holds the Plan's state (`draft`,
+`approved`, `changed after approval`, or `approved without its values` when no
+`plan approve` wrote it, with the recorded and the current checksum),
+its sections as written, the criteria with their cases, transitions and mermaid
+diagrams, the invariants named or not, the audit line, and the locked test files per
+criterion, case and transition. With `--results junit.xml`, each of those is also
+`passed`, `not passed` or `not run`, as `invar acceptance run` decides it.
+
+Everything in it is computed by the commands you already use, and the same files
+give the same bytes, so a viewer shows what the gate shows and decides nothing. A
+draft that is not valid yet is rendered with its problems. You do not need it in the
+cycle; viewers run it for you. The format is
+[`contracts/formats/plan-render.md`](../contracts/formats/plan-render.md).
+
 ## Commands you may run in a terminal
 
 You never need them inside Claude Code. They are useful in a shell or in CI
@@ -639,6 +656,7 @@ You never need them inside Claude Code. They are useful in a shell or in CI
 |---|---|
 | `invar plan validate <TICKET>` | Checks the Plan's form |
 | `invar plan check <TICKET>` | Checks that the Plan is approved and unchanged, and the locks |
+| `invar plan render <TICKET> --json [--results <report>…]` | The Plan and its state as JSON, for a viewer |
 | `invar plan audit begin <TICKET> [--restart]` | What `/invar:plan-audit` runs: records a draft Plan as the baseline of an audit |
 | `invar plan audit report <TICKET>` | The audit's report: the changes since `begin` with their reasons, `plan validate`, the input combinations no case row covers, the findings, READY or NOT READY |
 | `invar plan approve <TICKET> [--acceptance\|--no-acceptance] [--reapprove] [--commit <MESSAGE>\|--no-commit]` | The approval, as `/invar:approve` runs it; signed with `approval.signed` |
