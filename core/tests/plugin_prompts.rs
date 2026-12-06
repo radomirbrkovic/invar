@@ -2695,7 +2695,7 @@ fn no_prompt_tells_an_agent_to_write_the_skip_trailer() {
     }
 }
 
-// --- the plan auditor and /invar:plan-audit (#167) -------------------------------------------
+// --- the plan auditor and /invar:plan-audit (#167, #180) ---------------------------------------
 
 #[test]
 fn the_auditor_edits_two_sections_only_and_names_the_ones_it_never_edits() {
@@ -2729,6 +2729,9 @@ fn the_auditors_blocking_kinds_are_the_contracts() {
     )
     .unwrap();
     let kinds = [
+        "error-path-missing",
+        "transition-missing",
+        "row-contradicts-invariant",
         "criterion-cannot-pass",
         "criteria-contradict",
         "ticket-sentence-uncovered",
@@ -2740,7 +2743,103 @@ fn the_auditors_blocking_kinds_are_the_contracts() {
         assert!(body.contains(&format!("(`{kind}`)")), "{kind}");
         assert!(contract.contains(&format!("| `{kind}` |")), "{kind}");
     }
-    assert!(body.contains("These six are the blocking kinds"));
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(
+            "These nine are the blocking kinds, the three of the first pass and these six"
+        )
+    );
+    assert!(flat.contains("These three are blocking. Report these as notes"));
+    // The named notes of plan-audit.md §4.1, each in the first pass.
+    for kind in [
+        "combination-uncovered",
+        "actor-uncovered",
+        "existing-data-unhandled",
+        "term-misused",
+    ] {
+        assert!(body.contains(&format!("(`{kind}`)")), "{kind}");
+        assert!(contract.contains(&format!("| `{kind}` |")), "{kind}");
+    }
+}
+
+/// The text of the auditor's prompt from `from` to the next `### ` heading.
+fn auditor_step(body: &str, from: &str) -> String {
+    let after = &body[body.find(from).unwrap_or_else(|| panic!("{from}"))..];
+    let end = after[from.len()..]
+        .find("\n### ")
+        .map_or(after.len(), |end| end + from.len());
+    after[..end].to_owned()
+}
+
+#[test]
+fn the_auditor_looks_for_blind_spots_first_then_for_feasibility() {
+    // plan-audit.md §4.2, D-5: the gap pass is finished before feasibility begins.
+    let (_, body) = frontmatter("agents/plan-auditor.md");
+    let first = body
+        .find("### 3. First pass: blind spots")
+        .expect("the first pass");
+    let second = body
+        .find("### 4. Second pass: feasibility")
+        .expect("the second pass");
+    let corrections = body
+        .find("#### Correct the facts you can, in two sections only")
+        .unwrap();
+    let findings = body.find("### 5. Write the findings file").unwrap();
+    assert!(first < second && second < corrections && corrections < findings);
+
+    let pass = auditor_step(&body, "### 3. First pass: blind spots");
+    let flat = pass.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("**Finish this pass before you start the second**"));
+    // Every blind-spot kind is in the first pass, and no feasibility kind is.
+    for kind in [
+        "error-path-missing",
+        "transition-missing",
+        "row-contradicts-invariant",
+        "combination-uncovered",
+        "actor-uncovered",
+        "existing-data-unhandled",
+        "term-misused",
+    ] {
+        assert!(pass.contains(&format!("(`{kind}`)")), "{kind}");
+    }
+    for kind in [
+        "criterion-cannot-pass",
+        "invariant-not-named",
+        "fact-contradicted",
+    ] {
+        assert!(!pass.contains(&format!("(`{kind}`)")), "{kind}");
+    }
+    let order = |text: &str| body.find(text).unwrap_or_else(|| panic!("{text}"));
+    assert!(order("(`error-path-missing`)") < order("(`criterion-cannot-pass`)"));
+}
+
+#[test]
+fn the_auditor_takes_uncovered_combinations_from_the_cli_and_proposes_rows_in_text_only() {
+    let (_, body) = frontmatter("agents/plan-auditor.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    // The list is the CLI's: `plan audit input` prints it under this heading.
+    assert!(flat.contains(
+        "Take it only from the **Uncovered input combinations** of the input: invar computed \
+         that list from the tables, and you never list a combination it does not."
+    ));
+    let input = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/plan_audit/mod.rs"),
+    )
+    .unwrap();
+    assert!(input.contains("=== Uncovered input combinations ==="));
+    // plan-audit.md §3.2: the id first, a proposal after `propose:`, never in the Plan.
+    assert!(flat.contains(
+        "**start with the id it concerns**, when there is one: `AC2`, `AC2.R3`, `AC3.T1`"
+    ));
+    assert!(flat.contains("**end with what you propose**, after `propose:`"));
+    assert!(flat.contains(
+        "**You never add it to the Plan yourself.** You never edit `## Acceptance criteria`, \
+         a case row, a transition or a diagram, in this pass or the next"
+    ));
+    assert!(flat.contains(
+        "**Fill a blind spot yourself**: never add or change a criterion, a case row or a \
+         transition."
+    ));
 }
 
 #[test]
