@@ -11,34 +11,42 @@
   "approved_at": "2026-10-05",
   "acceptance": "required",
   "problems": [],
+  "preamble": "",
   "sections": [
     {
       "heading": "Ticket",
-      "text": "SHOP-214 — Cancel an unpaid order.\n\n"
+      "text": "SHOP-214 — Cancel an unpaid order.\n\n",
+      "after": ""
     },
     {
       "heading": "Intent",
-      "text": "A customer can cancel an order they have not paid for.\n\n"
+      "text": "A customer can cancel an order they have not paid for.\n\n",
+      "after": ""
     },
     {
       "heading": "Scope",
-      "text": "- app/Actions/CancelOrder.php\n\n"
+      "text": "- app/Actions/CancelOrder.php\n\n",
+      "after": ""
     },
     {
       "heading": "Open questions / answers",
-      "text": "None.\n\n"
+      "text": "None.\n\n",
+      "after": ""
     },
     {
       "heading": "Rejected alternatives",
-      "text": "None.\n\n"
+      "text": "None.\n\n",
+      "after": ""
     },
     {
       "heading": "Acceptance criteria",
-      "text": "\n- AC1: Given an unpaid order, when its owner cancels it, then it is cancelled.\n- AC2 (INV-1): Given a paid order, when its owner cancels it, then it is refused.\n\n"
+      "text": "\n- AC1: Given an unpaid order, when its owner cancels it, then it is cancelled.\n- AC2 (INV-1): Given a paid order, when its owner cancels it, then it is refused.\n\n",
+      "after": ""
     },
     {
       "heading": "Implementation context",
-      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n"
+      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n",
+      "after": ""
     }
   ],
   "criteria": [

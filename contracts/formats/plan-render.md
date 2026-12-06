@@ -67,6 +67,7 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 | `approved_at` | string or null | The header's `Approved-at` as written; null when empty or absent |
 | `acceptance` | string or null | The header's `Acceptance`, `"required"` or `"skipped"`; null when empty or absent |
 | `problems` | array | §4.3 |
+| `preamble` | string | §4.4 |
 | `sections` | array | §4.4 |
 | `criteria` | array | §5 |
 | `invariants` | array or null | §6.1 |
@@ -116,14 +117,27 @@ Every problem `invar plan validate` reports for the Plan, in its order, each as 
 `[]` for a valid Plan. Warnings of `plan validate` (`plan-header.md` §6.8) are not problems,
 and are not in the render.
 
-### 4.4 `sections`
+### 4.4 `preamble` and `sections`
 
-Every section of the body, in Plan order, as `plan-header.md` §6 reads it:
+**All the text the checksum covers is in the render.** The body (`plan-header.md` §4.3) is
+split in file order into what comes before the first section, and each section:
+
+- **`preamble`** is the body before the first `## ` heading, as written: an `# Title` line, a
+  note. `""` when there is none, and the whole body when there is no section.
+- **`sections`** is every level-2 section, in Plan order, each as an object:
 
 | Key | Holds |
 |---|---|
-| `heading` | The heading's text after `## `, as written |
-| `text` | The text under it, as written: every line up to the next `## ` heading, line endings as in the file |
+| `heading` | The heading's text after `## `, without trailing whitespace, as `plan-header.md` §6 reads it |
+| `text` | The text under it, as written, line endings as in the file: what `plan-header.md` §6, `plan audit` and the gate call the section. A level-1 heading ends it, as a `## ` heading does |
+| `after` | What follows `text` up to the next `## ` heading or the end of the body, as written: `""`, unless a level-1 heading ended the section (`# Appendix` and what is under it) |
+
+**The rule.** `preamble`, then for each section `## `, its `heading`, `\n`, its `text` and
+its `after`, concatenated, is the body. After canonicalization (§4d: line endings, trailing
+whitespace), it is byte for byte the text the approval digest is computed over
+(`plan-header.md` §5.3), which only canonicalization would make differ for a file with CRLF
+line endings or trailing whitespace on a heading line. So a viewer that shows these fields
+shows every byte the checksum covers, and nothing else of the body.
 
 ## 5. The criteria
 
@@ -290,6 +304,12 @@ file shows the gap, which is what coverage per case is for.
 **D-8 — The decision draft is not in the render.** `decision.md` is a separate document with
 its own approval (`decision-entry.md`), not part of what the gate approves.
 
+**D-9 — Every byte the checksum covers is in the render.** A viewer is trusted to show the
+approved text, and an `# Title` or a note before the first section, or text after a level-1
+heading, is approved with the rest. So the render holds the body in parts that rebuild it
+(§4.4), rather than the sections alone, and a section's `text` stays what every other
+command calls the section, with what a level-1 heading starts in `after`.
+
 ## 9. Version history
 
 **1.0.0** — initial version (#181).
@@ -317,10 +337,12 @@ diagram; one locked file per kind of id; rendered with a report in which `AC2.R2
   "approved_at": null,
   "acceptance": null,
   "problems": [],
+  "preamble": "",
   "sections": [
     {
       "heading": "Ticket",
-      "text": "SHOP-214 — Cancel an order.\n\n"
+      "text": "SHOP-214 — Cancel an order.\n\n",
+      "after": ""
     }
   ],
   "criteria": [

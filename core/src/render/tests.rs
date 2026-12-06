@@ -402,6 +402,7 @@ fn the_json_is_two_space_lf_with_one_newline_and_keys_in_contract_order() {
             "approved_at",
             "acceptance",
             "problems",
+            "preamble",
             "sections",
             "criteria",
             "invariants",

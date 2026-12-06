@@ -46,6 +46,7 @@ pub struct Render {
     pub approved_at: Option<String>,
     pub acceptance: Option<&'static str>,
     pub problems: Vec<Problem>,
+    pub preamble: String,
     pub sections: Vec<Section>,
     pub criteria: Vec<RenderedCriterion>,
     pub invariants: Option<Vec<RenderedInvariant>>,
@@ -72,6 +73,7 @@ pub struct Problem {
 pub struct Section {
     pub heading: String,
     pub text: String,
+    pub after: String,
 }
 
 /// §5.1.
@@ -247,6 +249,7 @@ pub fn build(
     };
     let present = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
 
+    let (preamble, parts) = plan.body_parts();
     let criteria = plan.criteria();
     let finest: Vec<String> = ids::finest(&criteria)
         .into_iter()
@@ -280,12 +283,15 @@ pub fn build(
                 message: problem.message.clone(),
             })
             .collect(),
-        sections: plan
-            .section_texts()
+        // All the text the checksum covers (§4.4): what comes before the first section,
+        // and each section with what follows it.
+        preamble: preamble.to_owned(),
+        sections: parts
             .into_iter()
-            .map(|(heading, text)| Section {
-                heading: heading.to_owned(),
-                text: text.to_owned(),
+            .map(|part| Section {
+                heading: part.heading.to_owned(),
+                text: part.text.to_owned(),
+                after: part.after.to_owned(),
             })
             .collect(),
         criteria: criteria

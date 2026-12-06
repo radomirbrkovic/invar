@@ -144,6 +144,43 @@ fn assert_snapshot(name: &str, actual: &str) {
     assert_eq!(actual, expected, "the output differs from {name}");
 }
 
+/// The body rebuilt from the render (plan-render.md §4.4): the preamble, then each
+/// section as `## <heading>\n`, its text and what follows it.
+fn rebuilt(json: &str) -> String {
+    let render: serde_json::Value = serde_json::from_str(json).unwrap();
+    let mut body = render["preamble"].as_str().unwrap().to_owned();
+    for section in render["sections"].as_array().unwrap() {
+        body.push_str("## ");
+        body.push_str(section["heading"].as_str().unwrap());
+        body.push('\n');
+        body.push_str(section["text"].as_str().unwrap());
+        body.push_str(section["after"].as_str().unwrap());
+    }
+    body
+}
+
+/// The render of the Plan in `project` holds every byte the checksum covers: the body
+/// rebuilt from it gives `checksum.current`, the approval digest of the Plan now, and for
+/// a file with LF line endings and no trailing whitespace it is the body's bytes too.
+fn assert_rebuilds(project: &Project, json: &str) {
+    let body = rebuilt(json);
+    let render: serde_json::Value = serde_json::from_str(json).unwrap();
+    let covered = match render["acceptance"].as_str() {
+        Some(value) => format!("Acceptance: {value}\n{body}"),
+        None => body.clone(),
+    };
+    assert_eq!(
+        project.hash_of(&covered),
+        render["checksum"]["current"].as_str().unwrap(),
+        "the rebuilt body is not what the checksum covers:\n{body}"
+    );
+    let text = fs::read_to_string(project.root().join(SPEC)).unwrap();
+    if !text.contains('\r') {
+        let after_header = text.splitn(3, "---\n").nth(2).unwrap();
+        assert_eq!(body, after_header.trim_start_matches('\n'));
+    }
+}
+
 /// The value of `"key": ` on its first line in `json`.
 fn first(json: &str, key: &str) -> String {
     let marker = format!("\"{key}\": ");
@@ -163,6 +200,7 @@ fn a_draft() {
     project.draft(PLAIN);
     let json = stdout(&project.render(&[]).success().stderr(""));
     assert_eq!(first(&json, "state"), "\"draft\"");
+    assert_rebuilds(&project, &json);
     assert_snapshot("plan-render-draft.json", &json);
 }
 
@@ -173,6 +211,7 @@ fn an_approved_plan() {
     let json = stdout(&project.render(&[]).success().stderr(""));
     assert_eq!(first(&json, "state"), "\"approved\"");
     assert_eq!(first(&json, "recorded"), first(&json, "current"));
+    assert_rebuilds(&project, &json);
     assert_snapshot("plan-render-approved.json", &json);
 }
 
@@ -188,6 +227,7 @@ fn a_plan_changed_after_approval() {
     let json = stdout(&project.render(&[]).success().stderr(""));
     assert_eq!(first(&json, "state"), "\"changed after approval\"");
     assert_ne!(first(&json, "recorded"), first(&json, "current"));
+    assert_rebuilds(&project, &json);
     assert_snapshot("plan-render-changed.json", &json);
 }
 
@@ -205,6 +245,7 @@ fn a_plan_with_cases_and_a_diagram() {
         ),
         "{json}"
     );
+    assert_rebuilds(&project, &json);
     assert_snapshot("plan-render-cases.json", &json);
 }
 
@@ -289,6 +330,7 @@ fn a_plan_with_results() {
         let after = json.split_once(&format!("\"id\": \"{id}\"")).unwrap().1;
         assert_eq!(first(after, "result"), format!("\"{result}\""), "{id}");
     }
+    assert_rebuilds(&project, &json);
     assert_snapshot("plan-render-results.json", &json);
     // Without `--results` the same project has no result anywhere.
     let plain = stdout(&project.render(&[]).success());
@@ -449,4 +491,56 @@ fn the_audit_lines_are_the_gates_once_an_audit_ran() {
         ),
         "{json}"
     );
+}
+
+#[test]
+fn text_before_the_first_section_and_after_a_level_1_heading_is_in_the_render() {
+    let project = Project::new(CONFIG);
+    let body = format!(
+        "# Cancel an unpaid order\n\nA note for the reviewer.\n\n{}",
+        PLAIN.replace(
+            "## Scope\n",
+            "# Appendix\n\nWritten by the planner.\n\n## Scope\n"
+        )
+    );
+    project.draft(&body);
+    let json = stdout(&project.render(&[]).success());
+    let render: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        render["preamble"],
+        "# Cancel an unpaid order\n\nA note for the reviewer.\n\n"
+    );
+    // The level-1 heading ends `## Intent`: its text is the section's, and what follows
+    // is in `after`, so no other command's idea of the section changes.
+    let intent = &render["sections"][1];
+    assert_eq!(intent["heading"], "Intent");
+    assert_eq!(
+        intent["text"],
+        "A customer can cancel an order they have not paid for.\n\n"
+    );
+    assert_eq!(intent["after"], "# Appendix\n\nWritten by the planner.\n\n");
+    assert_eq!(render["sections"][0]["after"], "");
+    assert_rebuilds(&project, &json);
+    // And approved, the checksum it records is the one the rebuilt body gives.
+    project.approve(&body);
+    let json = stdout(&project.render(&[]).success());
+    assert_eq!(first(&json, "state"), "\"approved\"");
+    assert_rebuilds(&project, &json);
+}
+
+#[test]
+fn a_crlf_plan_rebuilds_to_what_the_checksum_covers() {
+    let project = Project::new(CONFIG);
+    let body = format!("# Title  \n\n{PLAIN}")
+        .replace('\n', "\r\n")
+        .replace("## Scope\r\n", "## Scope   \r\n");
+    project.draft(&body);
+    let spec = project.root().join(SPEC);
+    let text = fs::read_to_string(&spec)
+        .unwrap()
+        .replace("---\n\n## ", "---\r\n\r\n## ");
+    fs::write(&spec, text).unwrap();
+    let json = stdout(&project.render(&[]).success());
+    assert!(json.contains("\"heading\": \"Scope\""), "{json}");
+    assert_rebuilds(&project, &json);
 }

@@ -11,34 +11,42 @@
   "approved_at": null,
   "acceptance": null,
   "problems": [],
+  "preamble": "",
   "sections": [
     {
       "heading": "Ticket",
-      "text": "SHOP-214 — Cancel an order.\n\n"
+      "text": "SHOP-214 — Cancel an order.\n\n",
+      "after": ""
     },
     {
       "heading": "Intent",
-      "text": "A customer can cancel an order while it is unpaid.\n\n"
+      "text": "A customer can cancel an order while it is unpaid.\n\n",
+      "after": ""
     },
     {
       "heading": "Scope",
-      "text": "- app/Actions/CancelOrder.php\n\n"
+      "text": "- app/Actions/CancelOrder.php\n\n",
+      "after": ""
     },
     {
       "heading": "Open questions / answers",
-      "text": "None.\n\n"
+      "text": "None.\n\n",
+      "after": ""
     },
     {
       "heading": "Rejected alternatives",
-      "text": "None.\n\n"
+      "text": "None.\n\n",
+      "after": ""
     },
     {
       "heading": "Acceptance criteria",
-      "text": "\n- AC1: Given a cancelled order, when its owner opens it, then it shows when it was cancelled.\n- AC2: Given an order, when its owner cancels it, then the response depends on its status:\n\n  | case | status  | inv   | → response |\n  |------|---------|-------|------------|\n  | R1   | pending |       | 200        |\n  | R2   | paid    | INV-1 | 403        |\n\n- AC3: Given an order, when its owner cancels it, then its status changes only as drawn:\n\n  ```mermaid\n  stateDiagram-v2\n      [*] --> pending\n      pending --> cancelled: T1 cancel, unpaid\n  ```\n\n"
+      "text": "\n- AC1: Given a cancelled order, when its owner opens it, then it shows when it was cancelled.\n- AC2: Given an order, when its owner cancels it, then the response depends on its status:\n\n  | case | status  | inv   | → response |\n  |------|---------|-------|------------|\n  | R1   | pending |       | 200        |\n  | R2   | paid    | INV-1 | 403        |\n\n- AC3: Given an order, when its owner cancels it, then its status changes only as drawn:\n\n  ```mermaid\n  stateDiagram-v2\n      [*] --> pending\n      pending --> cancelled: T1 cancel, unpaid\n  ```\n\n",
+      "after": ""
     },
     {
       "heading": "Implementation context",
-      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n"
+      "text": "- AI_CONTEXT: controllers stay thin\n- BUSINESS_CONTEXT INV-1: a paid order is refused before anything changes\n",
+      "after": ""
     }
   ],
   "criteria": [
