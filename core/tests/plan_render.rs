@@ -544,3 +544,26 @@ fn a_crlf_plan_rebuilds_to_what_the_checksum_covers() {
     assert!(json.contains("\"heading\": \"Scope\""), "{json}");
     assert_rebuilds(&project, &json);
 }
+
+#[test]
+fn results_has_help_of_its_own_and_refuses_nothing_for_what_it_says() {
+    let project = Project::new(CONFIG);
+    let help = stdout(&project.invar(&["plan", "render", "--help"]).success());
+    let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(
+            "they are read to show each criterion, case and transition as `passed`, `not \
+             passed` or `not run`"
+        ),
+        "{help}"
+    );
+    assert!(
+        flat.contains("Nothing is refused because of what they say"),
+        "{help}"
+    );
+    assert!(!flat.contains("must have passed"), "{help}");
+    assert!(flat.contains("--report-root"), "{help}");
+    // `verify`'s help is unchanged: there the reports are a check.
+    let verify = stdout(&project.invar(&["acceptance", "verify", "--help"]).success());
+    assert!(verify.contains("must have passed"), "{verify}");
+}
