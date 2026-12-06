@@ -111,10 +111,9 @@ test("installed_plugins.json of another shape is 'not found', never an error", (
     "null",
     "[]",
     '"plugins"',
-    JSON.stringify({ plugins: valid }),
-    JSON.stringify({ version: 3, plugins: valid }),
-    JSON.stringify({ version: "2", plugins: valid }),
     JSON.stringify({ version: 2 }),
+    JSON.stringify({ version: 2, installed: valid }),
+    JSON.stringify({ version: 3, plugins: [valid] }),
     JSON.stringify({ version: 2, plugins: [] }),
     JSON.stringify({ version: 2, plugins: { "invar@invar": "/c/user" } }),
     JSON.stringify({ version: 2, plugins: { "invar@invar": { scope: "user", installPath: "/c/user" } } }),
@@ -138,4 +137,14 @@ test("an entry of another shape is skipped, and a good one after it is used", ()
     "/c/user/bin/invar": true,
   });
   assert.deepEqual(findInvar(env), { kind: "found", binary: "/c/user/bin/invar", via: "plugin" });
+});
+
+test("a version bump with the same shape still finds the plugin", () => {
+  for (const version of [3, "3", undefined]) {
+    const env = environment({
+      [INSTALLED]: JSON.stringify({ version, plugins: { "invar@invar": [{ scope: "user", installPath: "/c/user" }] } }),
+      "/c/user/bin/invar": true,
+    });
+    assert.deepEqual(findInvar(env), { kind: "found", binary: "/c/user/bin/invar", via: "plugin" }, String(version));
+  }
 });

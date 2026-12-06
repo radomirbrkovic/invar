@@ -88,7 +88,8 @@ function pluginBinary(env: Environment): string | undefined {
 /**
  * The installations of `invar@<marketplace>` in the shape checked on Claude
  * Code 2.1.309: `{"version": 2, "plugins": {"<id>": [{"scope", "installPath", …}]}}`.
- * Anything else gives none; an entry of another shape is skipped.
+ * `version` is not read: a bump alone, with the same shape, still finds the
+ * plugin. Anything else gives none; an entry of another shape is skipped.
  */
 function invarInstallations(text: string): Installation[] {
   let document: unknown;
@@ -97,7 +98,7 @@ function invarInstallations(text: string): Installation[] {
   } catch {
     return [];
   }
-  if (!isObject(document) || document.version !== 2 || !isObject(document.plugins)) return [];
+  if (!isObject(document) || !isObject(document.plugins)) return [];
   const found: Installation[] = [];
   for (const [id, list] of Object.entries(document.plugins)) {
     if (!id.startsWith("invar@") || !Array.isArray(list)) continue;
