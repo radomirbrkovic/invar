@@ -458,19 +458,23 @@ that decides whether it works.
 1. The **test-writer** turns each criterion into a test that reaches the
    behavior from outside, as a user or client would: for a Laravel project, a
    Pest or PHPUnit feature test over HTTP against a real database. Each test
-   names its criterion.
+   names its criterion, or, for a criterion with a case table or a state
+   diagram, exactly one of its cases or transitions (`AC2.R3`, `AC4.T1`).
 2. **`invar acceptance lock`** runs them and locks the files only if every
-   criterion has a test and **every test fails on an assertion**. A test that
+   criterion has a test, every case and transition of one that has them does
+   too, and **every test fails on an assertion**. A test that names only `AC2`
+   when AC2 has cases is refused: it could stand for any of them. A test that
    already passes checks nothing; a test that crashes on a missing class is
    not red for the right reason.
 3. Locking writes one line into each file:
 
    ```php
-   // invar-lock: SHOP-214 sha256:9c1e4f… ac=AC1,AC2
+   // invar-lock: SHOP-214 sha256:9c1e4f… ac=AC1,AC2.R1,AC2.R2,AC3.T1
    ```
 
    No manifest, no side files. The lock travels with the test, and so does
-   the list of criteria it covers, under the same digest.
+   the list of what it covers, under the same digest: criteria, and the cases
+   and transitions of those that have them.
 4. The **coder** makes them pass and may not touch them. `plan check` and
    `done` notice a changed locked file, and so does `acceptance verify` where
    CI runs it.
@@ -487,18 +491,22 @@ configure in `invar.yaml` and reads its JUnit report, which Pest, PHPUnit,
 pytest and Vitest all write. It never parses your test code and never
 replaces your runner.
 
-**Every criterion the file covers, and green.** A lock proves a test did not
-change, not that it passes. The `ac=` list says which criteria the file's
-tests covered when it was locked, and the digest covers the list, so taking a
-criterion off the line is a change like any other. A JUnit report is checked
-against it: every locked file must have run, with a test of each criterion its
-line lists, and every one of its tests must have passed; a skipped test, or one
+**Every id the file covers, and green.** A lock proves a test did not
+change, not that it passes. The `ac=` list says which criteria, cases and
+transitions the file's tests covered when it was locked, and the digest covers
+the list, so taking one off the line is a change like any other. A JUnit report
+is checked against it: every locked file must have run, with a test of each id
+its line lists, and every one of its tests must have passed; a skipped test, or one
 that passed only on a retry, is not accepted. `invar acceptance run` runs the
 ticket's locked tests after the coder's `DONE`, so that a review is not spent
 on red tests, and `invar done --results <report>` makes the same check before
 it closes the cycle. A file locked before the list existed keeps its digest and
 the weaker check (some test of it ran, and every one that ran passed) until it
-is locked again, with a note each time.
+is locked again, with a note each time. A file locked before cases were
+recorded keeps its list of criteria: a test that now names a case counts for
+its criterion, with a note, until the file is locked again. `invar acceptance
+run` reports per case and transition, `AC2.R3: not passed`, because "AC2 is
+red" does not say which example of it failed.
 
 **After the merge, the locks keep working.** A lock needs no Plan, so `plan
 check` and `done` keep checking every locked file on every later ticket. `invar
