@@ -128,8 +128,8 @@ flowchart TD
     end
 
     V -- valid --> AuditQ{👤 audit first?}
-    AuditQ -- "/invar:plan-audit" --> Audit[plan-auditor<br/>corrects facts in two sections<br/>reports findings]
-    Audit --> Report[⚙ invar plan audit report<br/>diff, findings, READY / NOT READY]
+    AuditQ -- "/invar:plan-audit" --> Audit[plan-auditor<br/>blind spots, then feasibility<br/>corrects facts in two sections<br/>reports findings]
+    Audit --> Report[⚙ invar plan audit report<br/>diff, uncovered combinations,<br/>findings, READY / NOT READY]
     Report --> Approve
     AuditQ -- no --> Approve
 
@@ -199,7 +199,7 @@ drift from the ticket, and output that can be reviewed against one document.
 | Agent | Default model | Reads | Produces | Answers |
 |---|---|---|---|---|
 | **planner** | opus | ticket, `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`, decision log, the code the ticket touches | a draft Plan, or a proposed split | `QUESTIONS`, `SPLIT`, or the Plan's path |
-| **plan-auditor** | fable | the draft Plan, both context files, the code; never the planner's session or the log | corrections in two sections of the draft, and findings | findings in a fixed shape; Invar writes the report |
+| **plan-auditor** | fable | the draft Plan, both context files, the code, the uncovered combinations Invar lists; never the planner's session or the log | findings of its blind spots, then corrections in two sections of the draft and findings of feasibility | findings in a fixed shape; Invar writes the report |
 | **test-writer** | opus | approved Plan, `AI_CONTEXT.md` | one outside-in test per criterion, locked | `LOCKED` or `BLOCKED` |
 | **coder** | sonnet | approved Plan, `AI_CONTEXT.md`, the code in Scope | the implementation | `DONE`, `BLOCKED`, `BLOCKED-TEST` |
 | **reviewer** | opus | Plan criteria, both context files, the branch diff | an advisory report | a report in a fixed shape |
@@ -402,19 +402,30 @@ approval.
 A Plan can be well-formed and still wrong: a column that does not exist, a path
 with a typo, a criterion that cannot pass. `plan validate` checks the form, not
 the facts. `/invar:plan-audit <TICKET>`, run by the developer before approval,
-has the plan-auditor read the draft against the code. It may change two
-sections only, and only facts with one right answer in the code, each with the
-`file:line` it read: names in *Implementation context* (including a wrong
-`INV-<n>`) and paths in *Scope*. Everything else is a finding, from a closed list
-of kinds: a criterion that cannot pass, criteria that contradict, a ticket
-sentence no criterion covers, an invariant the ticket touches that the Plan
-does not name.
+has the plan-auditor read the draft against the code, in two passes and in this
+order. First the **blind spots**, what the Plan does not say and should: a
+missing error path, a missing or unstated refused transition, a case row that
+contradicts an invariant (these block), and an uncovered combination, actor,
+existing data or misused term (notes). Then **feasibility**, what it says against
+the code. The order is the point: a Plan checked for feasibility first looks
+finished, and the Plans that come back for re-approval fail on what nobody wrote
+down. In both passes the auditor proposes rows and criteria only in a finding's
+text and never edits the criteria. It may change two sections only, and only facts
+with one right answer in the code, each with the `file:line` it read: names in
+*Implementation context* (including a wrong `INV-<n>`) and paths in *Scope*.
+Everything else is a finding, and which kinds block is a closed list: the three
+blind spots above, a criterion that cannot pass, criteria that contradict, a
+ticket sentence no criterion covers, a criterion with no ground in the ticket, an
+invariant the ticket touches that the Plan does not name, a fact it could not
+correct.
 
 The agent never writes the report. `invar plan audit begin` records the Plan as
 a baseline, and `invar plan audit report` computes the report from the
 baseline, the findings and the Plan: each change as a diff with its reason,
-`plan validate`, the findings, and `READY` or `NOT READY — <n> blocking
-finding(s)`. An audit that changed any other section, or the header, gets no
+`plan validate`, the input combinations no case row covers, the findings, and
+`READY` or `NOT READY — <n> blocking finding(s)`. The combinations are computed
+from the case tables, less those the facts tables rule out, and never judged;
+the auditor reads the same list and says which matter. An audit that changed any other section, or the header, gets no
 report. The gate's line is computed the same way, so it says when the Plan
 changed after the audit. `begin` is the developer's command, and the guard keeps
 the agents' edit tools off the baseline and the report, because a baseline
