@@ -1,0 +1,90 @@
+// Refreshing when a file under `.invar/plans/`, a locked test an open preview
+// lists, or a report changes. A burst of changes, such as a save that writes
+// several files, refreshes once.
+
+import * as path from "node:path";
+import * as vscode from "vscode";
+import { PLANS } from "./plans";
+import type { Previews } from "./preview";
+import { globEscape, watchedFiles } from "./watched";
+import { results, type Workspace } from "./workspace";
+
+const SETTLE_MS = 300;
+
+export class Watcher implements vscode.Disposable {
+  private plans: vscode.FileSystemWatcher[] = [];
+  private readonly files = new Map<string, vscode.FileSystemWatcher>();
+  private readonly subscriptions: vscode.Disposable[];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private plansChanged = false;
+
+  constructor(
+    private readonly workspace: Workspace,
+    private readonly previews: Previews,
+  ) {
+    this.watchPlans();
+    this.subscriptions = [
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.watchPlans()),
+      previews.onDidChange(() => this.watchFiles()),
+    ];
+  }
+
+  private watchPlans(): void {
+    for (const w of this.plans) w.dispose();
+    this.plans = (vscode.workspace.workspaceFolders ?? []).map((folder) => {
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, `${PLANS}/**`));
+      const changed = () => this.schedule(true);
+      watcher.onDidCreate(changed);
+      watcher.onDidChange(changed);
+      watcher.onDidDelete(changed);
+      return watcher;
+    });
+  }
+
+  /** Watches what the open previews list now, and stops watching what they no longer do. */
+  private watchFiles(): void {
+    const wanted = new Set(
+      watchedFiles(
+        this.previews.all().map((p) => ({
+          folder: p.folder.uri.fsPath,
+          render: p.outcome?.kind === "render" ? p.outcome.render : undefined,
+          reports: results(p.folder),
+        })),
+      ),
+    );
+    for (const [file, watcher] of this.files) {
+      if (!wanted.has(file)) {
+        watcher.dispose();
+        this.files.delete(file);
+      }
+    }
+    for (const file of wanted) {
+      if (this.files.has(file)) continue;
+      const pattern = new vscode.RelativePattern(vscode.Uri.file(path.dirname(file)), globEscape(path.basename(file)));
+      const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+      const changed = () => this.schedule(false);
+      watcher.onDidCreate(changed);
+      watcher.onDidChange(changed);
+      watcher.onDidDelete(changed);
+      this.files.set(file, watcher);
+    }
+  }
+
+  /** A Plan changing refreshes the tree too; a test or a report only the previews. */
+  private schedule(plans: boolean): void {
+    this.plansChanged ||= plans;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      const refreshTree = this.plansChanged;
+      this.timer = undefined;
+      this.plansChanged = false;
+      if (refreshTree) void this.workspace.refresh();
+      void this.previews.refresh();
+    }, SETTLE_MS);
+  }
+
+  dispose(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    for (const w of [...this.plans, ...this.files.values(), ...this.subscriptions]) w.dispose();
+  }
+}

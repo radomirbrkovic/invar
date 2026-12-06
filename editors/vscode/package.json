@@ -1,0 +1,135 @@
+{
+  "name": "invar",
+  "displayName": "Invar",
+  "description": "Shows an Invar Plan, its state, its criteria with case tables and diagrams, and its locked tests. Decides nothing.",
+  "version": "0.1.0",
+  "publisher": "webzards",
+  "license": "(MIT OR Apache-2.0)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/webzards-org/invar.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": "https://github.com/webzards-org/invar/issues",
+  "homepage": "https://github.com/webzards-org/invar/tree/main/editors/vscode#readme",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "invar",
+    "claude code",
+    "plan",
+    "acceptance criteria"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:.invar/plans/*/spec.md"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "invar.refresh",
+        "title": "Refresh",
+        "category": "Invar",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "invar.openPreview",
+        "title": "Open Plan Preview to the Side",
+        "category": "Invar",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "invar.plans",
+          "name": "Invar Plans",
+          "icon": "$(checklist)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "invar.plans",
+        "contents": "`invar` was not found: not in the setting `invar.path`, not on PATH, and not in an installed Claude Code plugin.\n[Install Invar](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code)\n[Set invar.path](command:workbench.action.openSettings?%5B%22invar.path%22%5D)",
+        "when": "invar.notFound"
+      },
+      {
+        "view": "invar.plans",
+        "contents": "No Plans under `.invar/plans/` in this workspace.",
+        "when": "!invar.notFound"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "invar.refresh",
+          "when": "view == invar.plans",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "invar.openPreview",
+          "when": "resourcePath =~ /[\\\\/]\\.invar[\\\\/]plans[\\\\/][^\\\\/]+[\\\\/]spec\\.md$/",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "invar.openPreview",
+          "when": "resourcePath =~ /[\\\\/]\\.invar[\\\\/]plans[\\\\/][^\\\\/]+[\\\\/]spec\\.md$/"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Invar",
+      "properties": {
+        "invar.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The `invar` binary to run. Empty: `invar` on PATH, otherwise the binary of the installed Claude Code plugin. Machine scope only, so a workspace cannot choose the program the extension runs."
+        },
+        "invar.results": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "JUnit reports, relative to the workspace folder, passed to `invar plan render --results`. Each criterion, case and transition is then shown as passed, not passed or not run. Empty: no results are shown."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "eslint .",
+    "test": "node esbuild.mjs --tests && node --test out-test/*.test.js",
+    "package": "cp ../../LICENSE-MIT ../../LICENSE-APACHE . && node esbuild.mjs --production && vsce package --no-dependencies --out invar.vsix",
+    "check": "npm run lint && npm run typecheck && npm test && npm run package"
+  },
+  "dependencies": {
+    "markdown-it": "15.0.3",
+    "mermaid": "12.4.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/markdown-it": "14.2.0",
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.93.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

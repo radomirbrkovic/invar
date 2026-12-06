@@ -100,6 +100,23 @@
 
   A ticket is resolved and refused as `plan check` does. No decision draft, and no
   HTML: viewers render. New contract `plan-render.md` 1.0.0.
+- **Invar for VS Code: a Plan preview that decides nothing** (#182). A new extension
+  in `editors/vscode/`, for VS Code and, through Open VSX, Cursor and other forks.
+  Every value it shows comes from `invar plan render --json`, and it never writes a
+  file in the workspace.
+  - **Invar Plans** in the Explorer: every Plan under `.invar/plans/`, with its state.
+  - **A preview beside the editor**: the state banner, the problems at their lines,
+    the Plan as written with its tables and mermaid diagrams drawn (every byte the
+    checksum covers), each criterion, case and transition with its locked test files
+    as links, the invariants named or `NOT NAMED`, and the audit lines. With the
+    setting `invar.results`, each is `passed`, `not passed` or `not run`.
+  - **Approve** types `/invar:approve <TICKET>`, with the flags ticked in the
+    preview, into Claude Code's prompt box and does not send it: the developer
+    presses Enter. Without Claude Code's extension, into a terminal the developer
+    picks, or `invar plan approve <TICKET>` into a new terminal.
+  - Refreshes when a Plan, a locked test or a report changes.
+  - Finds `invar` from the setting `invar.path`, on `PATH`, or in the installed
+    Claude Code plugin.
 
 ### Changed
 

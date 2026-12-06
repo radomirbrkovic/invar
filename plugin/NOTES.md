@@ -3016,3 +3016,45 @@ unprompted is to be seen.
 **Not yet run on real tickets.** Whether the test-writer writes one test per row without
 merging rows, names transitions as well as cases, and keeps the control probe in each
 negative case's test. Record what changes here.
+
+## 28. Where the VS Code extension finds the plugin's binary (#182)
+
+The extension in `editors/vscode/` runs `invar`, and when it is neither in the setting
+`invar.path` nor on `PATH` it uses the plugin's. §6 says only that the binary is under
+`~/.claude/plugins/cache/…/bin/` in a directory that changes with every version, so the
+extension reads which directory is current from Claude Code's own record.
+
+**Checked on 2026-12-06, Claude Code 2.1.309, Linux**, with the plugin installed from the
+`dist` marketplace for the user:
+
+- `~/.claude/plugins/installed_plugins.json` is `{"version": 2, "plugins": {…}}`, keyed by
+  plugin id: `"invar@invar"`, the plugin's name, then the marketplace's.
+- Each id holds a list of installations, each with `scope` (`"user"` here), `installPath`,
+  `version`, `installedAt`, `lastUpdated` and `gitCommitSha`.
+- `installPath` is the versioned directory, `~/.claude/plugins/cache/invar/invar/0.3.0`, and
+  `bin/invar` under it is the launcher, with the three platform binaries beside it.
+
+What the extension does with it: any `invar@<marketplace>` id; an installation for this
+workspace before the user's, then `installPath/bin/invar` if it is executable. The
+launcher picks the platform's binary, as it does for a hook. `CLAUDE_CONFIG_DIR`, when set,
+replaces `~/.claude`.
+
+**It is Claude Code's internal file, not a contract,** so the extension reads exactly the
+shape above, as checked on Claude Code **2.1.309**, and treats anything else as "not found",
+never as an error: a missing or unreadable file, text that is not JSON, `plugins` that is
+not an object keyed by id, or an id whose value is not a list. An installation without a
+string `scope` and `installPath` is skipped. `version` is not read: a bump alone, with the
+same shape, must not stop the lookup. When a later Claude
+Code changes the file, the extension stops finding the plugin's binary and says so, and
+`invar` on `PATH` or `invar.path` still works; check the new shape and record it here.
+
+**Not checked:** a project-scope or local-scope installation. The extension takes its
+workspace from a `projectPath` key, which no installation here has; if Claude Code records
+it under another name, such an installation is skipped and the user's is used, or none.
+Check with `claude plugin install invar@invar --scope project` and record the shape here.
+
+**Not checked either, from the issue:** that `vscode://anthropic.claude-code/open?prompt=…`
+pre-fills Claude Code's prompt box without submitting it. The extension builds that URI from
+`vscode.env.uriScheme` and passes it to `openExternal` from its parts, with the prompt
+percent-encoded. Run once in VS Code and once in Cursor, with a commit message holding
+`&`, `+` and `'`, and record the result here.

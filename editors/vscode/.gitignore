@@ -1,0 +1,6 @@
+dist/
+out-test/
+*.vsix
+# Copied from the repository root when packaging (see the `package` script).
+LICENSE-MIT
+LICENSE-APACHE

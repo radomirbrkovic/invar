@@ -351,6 +351,12 @@ Next on the roadmap: a recorded pilot on a real project, Gherkin-style
 acceptance tests, and language adapters. Plans are tracked in
 [GitHub issues](https://github.com/webzards-org/invar/issues).
 
+**A Plan preview for VS Code.** The Invar extension
+([`editors/vscode/`](editors/vscode/)), from the VS Code Marketplace or Open VSX,
+shows a Plan with its state, case tables and diagrams drawn, and its locked
+tests, and decides nothing
+([installing it](docs/INSTALL.md#optional-the-plan-preview-in-vs-code)).
+
 Every release binary has a build provenance attestation you can check with
 `gh attestation verify` ([how](docs/INSTALL.md#verifying-a-binary)).
 
@@ -359,6 +365,7 @@ Every release binary has a build provenance attestation you can check with
 - [`docs/INSTALL.md`](docs/INSTALL.md): installing for a team or yourself, acceptance tests, the optional CI checks
 - [`docs/USAGE.md`](docs/USAGE.md): one ticket, step by step
 - [`docs/DESIGN.md`](docs/DESIGN.md): the design document and its reasoning
+- [`editors/vscode/README.md`](editors/vscode/README.md): the VS Code extension
 
 ## Contributing
 

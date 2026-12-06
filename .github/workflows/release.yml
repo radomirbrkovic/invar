@@ -20,7 +20,9 @@ name: Release plugin
 
 on:
   push:
-    tags: ["v*"]
+    # `vscode-v*` also starts with `v`: those tags publish the VS Code
+    # extension (vscode.yml), not the CLI.
+    tags: ["v*", "!vscode-v*"]
   workflow_dispatch:
 
 permissions:
