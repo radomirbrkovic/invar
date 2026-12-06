@@ -467,3 +467,137 @@ fn a_locked_file_keeps_its_permissions() {
     let mode = fs::metadata(&path).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o751);
 }
+
+// --- coverage per case and transition (§9.3, 1.7.0) ---------------------------------
+
+mod coverage {
+    use super::super::check::check;
+    use super::super::find::{Found, TestFile};
+    use crate::acceptance::ids::tests::{PLAN, criteria};
+    use crate::format::junit::{Criterion as Token, Outcome, TestCase, ids};
+
+    const FILE: &str = "tests/Acceptance/a_test.php";
+
+    fn found() -> Found {
+        Found {
+            to_lock: vec![TestFile {
+                path: FILE.to_owned(),
+                bytes: Vec::new(),
+            }],
+            locked: Vec::new(),
+        }
+    }
+
+    fn red(name: &str) -> TestCase {
+        let found = ids(name);
+        TestCase {
+            name: name.to_owned(),
+            file: FILE.to_owned(),
+            outcome: Outcome::Failure,
+            criterion: match found.as_slice() {
+                [] => Token::None,
+                [one] => Token::One(one.clone()),
+                _ => Token::Several(found.clone()),
+            },
+            failure_type: None,
+            message: None,
+        }
+    }
+
+    fn refused(names: &[&str]) -> String {
+        let cases: Vec<TestCase> = names.iter().map(|name| red(name)).collect();
+        check("SHOP-214", &criteria(PLAN), &found(), &[], &cases)
+            .unwrap_err()
+            .to_string()
+    }
+
+    const ALL: [&str; 4] = [
+        "test_ac1_shows_the_total",
+        "test_ac2_r1_cancels_a_pending_order",
+        "it AC2.R2 refuses a paid order",
+        "it AC-3-T1: cancels",
+    ];
+
+    #[test]
+    fn every_case_and_transition_covered_is_coverage_per_finest_id() {
+        let cases: Vec<TestCase> = ALL.iter().map(|name| red(name)).collect();
+        let coverage = check("SHOP-214", &criteria(PLAN), &found(), &[], &cases).unwrap();
+        let ids: Vec<&str> = coverage.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["AC1", "AC2.R1", "AC2.R2", "AC3.T1"]);
+        assert!(coverage.iter().all(|(_, tests)| tests.len() == 1));
+    }
+
+    #[test]
+    fn an_uncovered_case_or_transition_is_refused_with_what_it_is() {
+        let text = refused(&ALL[..2]);
+        assert!(
+            text.contains(
+                "no test covers:\n  AC2.R2: status: paid  →  response: (empty)\n  \
+                 AC3.T1: pending → cancelled: cancel, unpaid"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("  AC1:"), "{text}");
+    }
+
+    #[test]
+    fn a_plain_criterion_with_cases_is_refused_naming_the_test_and_its_cases() {
+        let text = refused(&[ALL[0], ALL[1], ALL[2], ALL[3], "test_ac2_whole_flow"]);
+        assert!(
+            text.contains(
+                "`test_ac2_whole_flow` (AC2)\n    it names only AC2, which has cases or \
+                 transitions, so each test names one of them: AC2.R1, AC2.R2"
+            ),
+            "{text}"
+        );
+        let text = refused(&[ALL[0], ALL[1], ALL[2], "it AC3 cancels"]);
+        assert!(
+            text.contains("each test names one of them: AC3.T1"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_case_the_plan_lacks_or_of_a_criterion_with_none_is_refused() {
+        let text = refused(&[ALL[0], ALL[1], ALL[2], ALL[3], "test_ac2_r3", "AC3.T2"]);
+        assert!(
+            text.contains(
+                "`test_ac2_r3` (AC2.R3)\n    it names AC2.R3, which this Plan does not have; \
+                 it has AC1, AC2.R1, AC2.R2, AC3.T1"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("it names AC3.T2, which this Plan does not have"),
+            "{text}"
+        );
+        let text = refused(&[ALL[0], ALL[1], ALL[2], ALL[3], "test_ac1_r1", "AC2.T1"]);
+        assert!(
+            text.contains("it names AC1.R1, and AC1 has no cases"),
+            "{text}"
+        );
+        assert!(
+            text.contains("it names AC2.T1, and AC2 has no transitions"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_test_names_exactly_one_id() {
+        let text = refused(&[ALL[0], ALL[2], ALL[3], "test_ac2_r1 and AC2.R2"]);
+        assert!(
+            text.contains("its name has more than one id (AC2.R1, AC2.R2)"),
+            "{text}"
+        );
+        assert!(text.contains("no test covers:\n  AC2.R1:"), "{text}");
+    }
+
+    #[test]
+    fn a_criterion_without_cases_is_checked_as_before() {
+        let plain = criteria("- AC1: Given x, then y.\n- AC2: Given a, then b.\n");
+        let cases = [red("test_ac1"), red("it AC2 does b")];
+        let coverage = check("SHOP-214", &plain, &found(), &[], &cases).unwrap();
+        let ids: Vec<&str> = coverage.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["AC1", "AC2"]);
+    }
+}

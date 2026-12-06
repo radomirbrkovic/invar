@@ -1,11 +1,13 @@
 //! What a report has to say for its files to be locked (`acceptance-lock.md` §9.3).
 //!
 //! Pure: a Plan's criteria, the files and the test cases come in, and the coverage or
-//! every problem comes out (D-14).
+//! every problem comes out (D-14). Coverage is per finest id of the Plan: a criterion,
+//! or each case and transition of one that has them (D-42).
 
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::acceptance::ids::{self, Kind, Named, PlanId};
 use crate::format::junit::{Criterion as Token, Outcome, TestCase};
 use crate::format::plan::Criterion;
 
@@ -21,7 +23,7 @@ pub struct Covering {
     pub name: String,
 }
 
-/// Each criterion of the Plan, in its order, with the tests that cover it.
+/// Each finest id of the Plan, in its order, with the tests that cover it.
 pub type Coverage = Vec<(String, Vec<Covering>)>;
 
 /// Decide on the test cases of a run.
@@ -32,18 +34,16 @@ pub fn check(
     unlocked: &[&str],
     cases: &[TestCase],
 ) -> Result<Coverage, Problems> {
-    let mut coverage: Coverage = criteria
+    let finest = ids::finest(criteria);
+    let mut coverage: Coverage = finest
         .iter()
-        .map(|criterion| (criterion.id.clone(), Vec::new()))
+        .map(|plan| (plan.id.clone(), Vec::new()))
         .collect();
     let mut problems = Problems {
         ticket: ticket.to_owned(),
         files: BTreeMap::new(),
         uncovered: Vec::new(),
-        known: criteria
-            .iter()
-            .map(|criterion| criterion.id.clone())
-            .collect(),
+        known: finest.iter().map(|plan| plan.id.clone()).collect(),
     };
 
     let to_lock = |file: &str| found.to_lock.iter().any(|one| one.path == file);
@@ -65,12 +65,20 @@ pub fn check(
         match &case.criterion {
             Token::None => wrong.push(Wrong::NoToken),
             Token::Several(ids) => wrong.push(Wrong::Several(ids.clone())),
-            Token::One(id) => match coverage.iter_mut().find(|(known, _)| known == id) {
-                Some((_, tests)) => tests.push(Covering {
-                    file: case.file.clone(),
-                    name: case.name.clone(),
-                }),
-                None => wrong.push(Wrong::Unknown(id.clone())),
+            Token::One(id) => match ids::named(criteria, id) {
+                Named::Finest => {
+                    if let Some((_, tests)) = coverage.iter_mut().find(|(known, _)| known == id) {
+                        tests.push(Covering {
+                            file: case.file.clone(),
+                            name: case.name.clone(),
+                        });
+                    }
+                }
+                Named::Plain(finer) => wrong.push(Wrong::Plain(id.clone(), finer)),
+                Named::NoneOfKind { criterion, kind } => {
+                    wrong.push(Wrong::NoneOfKind(id.clone(), criterion, kind));
+                }
+                Named::Unknown => wrong.push(Wrong::Unknown(id.clone())),
             },
         }
         // The outcome of a locked file does not matter (D-13).
@@ -104,12 +112,12 @@ pub fn check(
         }
     }
 
-    for criterion in criteria {
+    for plan in finest {
         let covered = coverage
             .iter()
-            .any(|(id, tests)| *id == criterion.id && !tests.is_empty());
+            .any(|(id, tests)| *id == plan.id && !tests.is_empty());
         if !covered {
-            problems.uncovered.push(criterion.clone());
+            problems.uncovered.push(plan);
         }
     }
 
@@ -125,8 +133,8 @@ pub fn check(
 pub struct Problems {
     ticket: String,
     files: BTreeMap<String, FileProblems>,
-    uncovered: Vec<Criterion>,
-    /// The Plan's ids, for the message about one it does not have.
+    uncovered: Vec<PlanId>,
+    /// The Plan's finest ids, for the message about one it does not have.
     known: Vec<String>,
 }
 
@@ -149,6 +157,10 @@ enum Wrong {
     NoToken,
     Several(Vec<String>),
     Unknown(String),
+    /// `AC<n>` of a criterion with cases or transitions, which are these (D-44).
+    Plain(String, Vec<String>),
+    /// A case or a transition of a criterion that has none of that kind.
+    NoneOfKind(String, String, Kind),
     Passed,
     Skipped,
     Error {
@@ -191,8 +203,8 @@ impl fmt::Display for Problems {
         }
         if !self.uncovered.is_empty() {
             write!(f, "\n\nno test covers:")?;
-            for criterion in &self.uncovered {
-                write!(f, "\n  {}: {}", criterion.id, criterion.text)?;
+            for plan in &self.uncovered {
+                write!(f, "\n  {}: {}", plan.id, plan.what)?;
             }
         }
         if self.has_passed() {
@@ -214,17 +226,30 @@ impl Wrong {
         match self {
             Self::NoToken => write!(
                 f,
-                "its name has no `AC<n>` token, so it covers no criterion"
+                "its name has no `AC<n>`, `AC<n>.R<m>` or `AC<n>.T<m>` token, so it covers \
+                 nothing of the Plan"
             ),
             Self::Several(ids) => write!(
                 f,
-                "its name has more than one criterion token ({}), and a test covers exactly one",
+                "its name has more than one id ({}), and a test names exactly one",
                 ids.join(", ")
             ),
             Self::Unknown(id) => write!(
                 f,
                 "it names {id}, which this Plan does not have; it has {}",
                 known.join(", ")
+            ),
+            Self::Plain(id, finer) => write!(
+                f,
+                "it names only {id}, which has cases or transitions, so each test names one of \
+                 them: {}",
+                finer.join(", ")
+            ),
+            Self::NoneOfKind(id, criterion, kind) => write!(
+                f,
+                "it names {id}, and {criterion} has no {}; name {criterion} itself, or ask the \
+                 developer",
+                kind.plural()
             ),
             Self::Passed => write!(
                 f,
