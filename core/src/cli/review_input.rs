@@ -3,8 +3,8 @@
 //! Prints what the reviewer agent reads: the approved Plan's Intent, Scope,
 //! Acceptance criteria, Acceptance tests to change when it declares any, the
 //! ticket's locked acceptance tests per criterion, and Implementation context,
-//! the binding context, and the branch's diff against
-//! the base branch. stdout carries only that; what a
+//! the binding context, the branch's diff against
+//! the base branch, and the test files it changed (#185). stdout carries only that; what a
 //! person needs to know and the reviewer does not goes to stderr.
 //!
 //! Advisory, like the review itself (L-7): no hook runs it, and `done` does not
@@ -84,9 +84,28 @@ pub fn run(args: Args) -> Result<()> {
     }
 
     let diff = review_input::collect(&root, &base, review_input::DIFF_BUDGET)?;
+    let test_changes = review_input::collect_tests(
+        &root,
+        &base,
+        &config.review.test_paths,
+        config
+            .acceptance
+            .as_ref()
+            .map(|acceptance| acceptance.dir.as_str()),
+        &plan.header().ticket,
+        review_input::DIFF_BUDGET,
+    )?;
     print!(
         "{}",
-        review_input::render(&plan, &binding, &invariants, &base, &diff, &tests)
+        review_input::render(
+            &plan,
+            &binding,
+            &invariants,
+            &base,
+            &diff,
+            &tests,
+            &test_changes
+        )
     );
     Ok(())
 }

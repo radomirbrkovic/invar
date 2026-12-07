@@ -620,6 +620,7 @@ overestimate is worse than one you know the limits of.
 | Separate agent contexts | Focus | Keeps each agent's view narrow. A determined agent could still read a file; nothing that reads it can change a verdict |
 | Deny rule on the decision log | Focus | Stops accidental reads. The log is advisory, so a leak costs focus, never correctness |
 | Review | Advisory | An LLM judgement with false positives and misses. Information for the developer, never a gate |
+| Review of every changed test (`strengthened`, `neutral`, `weakened`, `removed`) | Advisory | Judged in the review, against the Plan, for the tests nothing else protects: the coder's own, and another ticket's declared change. Nothing on disk checks it; `review.test_paths` only chooses what the review is shown |
 
 **The local guarantee, and its limit.** Checks on disk catch an accidental or
 incidental change: a criterion relaxed along the way, a test edited until it

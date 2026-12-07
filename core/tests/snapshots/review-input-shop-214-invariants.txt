@@ -69,3 +69,9 @@ The team's own decisions for this project, delivered at the start of every sessi
 Nothing is committed on this branch since it left `main` (`.invar/` left out). There is nothing to review yet: commit the change first.
 
 === end of diff ===
+
+=== Tests changed on the branch against main — the files review.test_paths matches; .invar/ left out ===
+
+review.test_paths is not set in invar.yaml, so no file is picked out as a test: take the test files from the diff of the branch, and say which ones you took.
+
+=== end of tests changed on the branch ===

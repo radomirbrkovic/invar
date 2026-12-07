@@ -1,9 +1,9 @@
 //! `invar.yaml` — the project config (§6).
 //!
-//! Implements `contracts/formats/invar-yaml.md` v2.7.0. The contract is the
+//! Implements `contracts/formats/invar-yaml.md` v2.10.0. The contract is the
 //! authority; section numbers below (`§3.4`, `D-2`) point into it.
 //!
-//! Light mode reads `scenarios`, `review.offer`, `git.base_branch`,
+//! Light mode reads `scenarios`, `review.offer`, `review.test_paths`, `git.base_branch`,
 //! `context.binding_limit`, `done.commit`, `done.commit_message`, the `approval`
 //! section, the `acceptance` section and `cycle.required_paths`. Everything else in a config
 //! is either a key of a later milestone, ignored silently (contract §5), or an
@@ -107,17 +107,23 @@ pub struct Cycle {
     pub required_paths: Vec<String>,
 }
 
-/// The `review` section (§3.2).
+/// The `review` section (§3.2, §3.10).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Review {
     /// `review.offer` — whether the protocol skill offers `/invar:review`.
     /// `true` unless the project says otherwise, since 2.0.0 (D-8).
     pub offer: bool,
+    /// `review.test_paths`, as written, each a valid glob (`format::glob`): which changed
+    /// files `review-input` shows as tests. Empty: none, since there is no default (§3.10).
+    pub test_paths: Vec<String>,
 }
 
 impl Default for Review {
     fn default() -> Self {
-        Self { offer: true }
+        Self {
+            offer: true,
+            test_paths: Vec::new(),
+        }
     }
 }
 
@@ -481,25 +487,18 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
 
     let cycle = raw.cycle.unwrap_or_default();
     unknown_keys(&cycle.other, "cycle.", &[], &mut warnings);
-    let required_paths = match cycle.required_paths {
-        None => Vec::new(),
-        Some(RawPaths::Text) => {
-            problems.push(
-                "`cycle.required_paths` must be a list of patterns, such as \
-                 `[\"app/Models/**\", \"database/migrations/**\"]`; a single string is not one"
-                    .to_owned(),
-            );
-            Vec::new()
-        }
-        Some(RawPaths::List(paths)) => {
-            for pattern in &paths {
-                if let Some(problem) = glob::problem(pattern) {
-                    problems.push(format!("`cycle.required_paths`: {problem}"));
-                }
-            }
-            paths
-        }
-    };
+    let required_paths = patterns(
+        "cycle.required_paths",
+        "[\"app/Models/**\", \"database/migrations/**\"]",
+        cycle.required_paths,
+        &mut problems,
+    );
+    let test_paths = patterns(
+        "review.test_paths",
+        "[\"tests/\"]",
+        review.test_paths,
+        &mut problems,
+    );
 
     // Every value problem in one message, so one edit fixes the file (§7).
     if !problems.is_empty() {
@@ -512,6 +511,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
             scenarios: raw.scenarios.unwrap_or(false),
             review: Review {
                 offer: review.offer.unwrap_or(Review::default().offer),
+                test_paths,
             },
             git: Git {
                 base_branch: git.base_branch,
@@ -531,6 +531,34 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
 
 /// A `commit_message` key (§3.5, §3.7): one non-empty line once trimmed, or
 /// `default` when absent. A bad value is added to `problems`.
+/// A list of globs (§3.8, §3.10): absent is empty, a single string is refused by name, and
+/// every pattern `format::glob` refuses is a problem.
+fn patterns(
+    key: &str,
+    example: &str,
+    raw: Option<RawPaths>,
+    problems: &mut Vec<String>,
+) -> Vec<String> {
+    match raw {
+        None => Vec::new(),
+        Some(RawPaths::Text) => {
+            problems.push(format!(
+                "`{key}` must be a list of patterns, such as `{example}`; a single string is \
+                 not one"
+            ));
+            Vec::new()
+        }
+        Some(RawPaths::List(paths)) => {
+            for pattern in &paths {
+                if let Some(problem) = glob::problem(pattern) {
+                    problems.push(format!("`{key}`: {problem}"));
+                }
+            }
+            paths
+        }
+    }
+}
+
 fn one_line_message(
     key: &str,
     value: Option<String>,
@@ -766,7 +794,7 @@ struct RawCycle {
     other: BTreeMap<String, IgnoredAny>,
 }
 
-/// `cycle.required_paths` as written. A string is recognised so that it is refused by
+/// `cycle.required_paths` or `review.test_paths` as written. A string is recognised so that it is refused by
 /// name, as `acceptance.run`'s is: one pattern written without brackets.
 #[derive(Debug)]
 enum RawPaths {
@@ -864,6 +892,7 @@ struct RawApproval {
 #[derive(Debug, Default, Deserialize)]
 struct RawReview {
     offer: Option<bool>,
+    test_paths: Option<RawPaths>,
     #[serde(flatten)]
     other: BTreeMap<String, IgnoredAny>,
 }

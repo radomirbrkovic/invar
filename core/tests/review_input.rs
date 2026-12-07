@@ -39,12 +39,20 @@ struct Repo {
 
 impl Repo {
     fn new(plan: &str) -> Self {
+        Self::with_base(plan, "", &[])
+    }
+
+    /// [`Repo::new`] with `config` as `invar.yaml` and `files` on `main`.
+    fn with_base(plan: &str, config: &str, files: &[(&str, &str)]) -> Self {
         let repo = Self {
             dir: tempfile::tempdir().unwrap(),
         };
         repo.git(&["init", "--quiet", "--initial-branch=main"]);
-        repo.write("invar.yaml", "");
+        repo.write("invar.yaml", config);
         repo.write(ACTION, "<?php\n\nclass CancelOrder\n{\n}\n");
+        for (path, text) in files {
+            repo.write(path, text);
+        }
         repo.commit("initial");
         repo.git(&["checkout", "--quiet", "-b", "SHOP-214-cancel-unpaid-order"]);
         repo.write(SPEC, plan);
@@ -91,10 +99,14 @@ impl Repo {
         self.commit("SHOP-214: cancel an unpaid order");
     }
 
+    /// With none of this machine's git configuration, so that a snapshot holding a
+    /// commit's blob hashes reads them as any machine would.
     fn review_input(&self) -> assert_cmd::assert::Assert {
         Command::cargo_bin("invar")
             .unwrap()
             .current_dir(self.root())
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
             .args(["review-input", "SHOP-214"])
             .assert()
     }
@@ -699,4 +711,267 @@ fn required_lists_the_files_per_case_and_transition_and_those_no_file_names() {
     assert!(!listing.contains("- AC2:"), "{listing}");
     assert!(!listing.contains("- AC4:"), "{listing}");
     assert_snapshot("review-input-shop-214-cases.txt", &out);
+}
+
+// --- tests changed on the branch (#185) ----------------------------------------------
+
+const TEST_PATHS: &str = "review:\n  test_paths: [\"tests/\"]\n";
+
+fn tests_section(out: &str) -> &str {
+    let at = out
+        .find("=== Tests changed on the branch against main")
+        .unwrap_or_else(|| panic!("no tests section in:\n{out}"));
+    &out[at..]
+}
+
+const ORDER_TEST: &str = "<?php\n\nit('cancels an unpaid order', function () {\n    \
+    expect(cancel($order)->status)->toBe('cancelled');\n});\n\n\
+    it('refuses a paid order', function () {\n    \
+    expect(fn () => cancel($paid))->toThrow(Refused::class);\n});\n";
+
+const RENAMED_TEST: &str = "<?php\n\nit('lists the history', function () {\n    \
+    expect(history())->toHaveCount(3);\n    expect(history()[0]->number)->toBe('ORD-1');\n});\n";
+
+/// `main` holds three tests and another ticket's locked test; the branch loosens one
+/// test, renames one, deletes one, changes the other ticket's, adds one locked for
+/// SHOP-214 and changes the code, all committed, and leaves a note in `.invar/`.
+fn with_changed_tests(config: &str) -> Repo {
+    let repo = Repo::with_base(
+        &required_plan(),
+        &format!("{ACCEPTANCE_CONFIG}{config}"),
+        &[
+            ("tests/Unit/OrderTest.php", ORDER_TEST),
+            ("tests/Unit/HistoryTest.php", RENAMED_TEST),
+            (
+                "tests/Unit/GoneTest.php",
+                "<?php\n\nit('is gone', fn () => true);\n",
+            ),
+        ],
+    );
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.write_locked(
+        "tests/Acceptance/Shop190PaidTest.php",
+        "SHOP-190",
+        "it('AC1: a paid order is refused', fn () => expect(status())->toBe(403));\n",
+    );
+    repo.commit("SHOP-190");
+    repo.git(&["checkout", "--quiet", "SHOP-214-cancel-unpaid-order"]);
+    repo.git(&["merge", "--quiet", "--ff-only", "main"]);
+
+    repo.write(
+        "tests/Unit/OrderTest.php",
+        &ORDER_TEST.replace("toThrow(Refused::class)", "not->toBeNull()"),
+    );
+    repo.git(&[
+        "mv",
+        "tests/Unit/HistoryTest.php",
+        "tests/Unit/OrderHistoryTest.php",
+    ]);
+    repo.git(&["rm", "--quiet", "tests/Unit/GoneTest.php"]);
+    repo.write(
+        "tests/Acceptance/Shop190PaidTest.php",
+        &fs::read_to_string(repo.root().join("tests/Acceptance/Shop190PaidTest.php"))
+            .unwrap()
+            .replace("toBe(403)", "toBe(200)"),
+    );
+    repo.write_locked(
+        "tests/Acceptance/Shop214CancelTest.php",
+        "SHOP-214",
+        "it('AC1: cancels and releases the stock', fn () => LOCKED_TEST_BODY);\n",
+    );
+    repo.write(
+        ".invar/plans/SHOP-214-cancel-unpaid-order/tests/NoteTest.php",
+        "INVAR-NOTE\n",
+    );
+    repo.implement();
+    repo
+}
+
+#[test]
+fn with_test_paths_prints_exactly_the_stored_input() {
+    let repo = with_changed_tests(TEST_PATHS);
+    let out = stdout_of(&repo.review_input().success());
+    assert_snapshot("review-input-shop-214-test-paths.txt", &out);
+}
+
+#[test]
+fn without_test_paths_prints_exactly_the_stored_input() {
+    let repo = with_changed_tests("");
+    let out = stdout_of(&repo.review_input().success());
+    assert!(
+        tests_section(&out).contains("review.test_paths is not set in invar.yaml"),
+        "{out}"
+    );
+    assert_snapshot("review-input-shop-214-no-test-paths.txt", &out);
+}
+
+#[test]
+fn each_changed_test_is_listed_with_its_status_and_lock() {
+    let repo = with_changed_tests(TEST_PATHS);
+    let out = stdout_of(&repo.review_input().success());
+    let section = tests_section(&out);
+    let list = section.split_once("===\n\n").unwrap().1;
+    let list = list.split_once("\n\n").unwrap().0;
+    assert_eq!(
+        list,
+        "modified  tests/Acceptance/Shop190PaidTest.php — locked for SHOP-190\n\
+         added  tests/Acceptance/Shop214CancelTest.php — locked for SHOP-214, the ticket \
+         reviewed: judged under the locked tests, not here\n\
+         deleted  tests/Unit/GoneTest.php\n\
+         renamed  tests/Unit/HistoryTest.php → tests/Unit/OrderHistoryTest.php\n\
+         modified  tests/Unit/OrderTest.php"
+    );
+    // The loosened assertion, the deletion and the other ticket's change are shown.
+    assert!(
+        section.contains("-    expect(fn () => cancel($paid))->toThrow"),
+        "{section}"
+    );
+    assert!(
+        section.contains("+    expect(fn () => cancel($paid))->not->toBeNull()"),
+        "{section}"
+    );
+    assert!(
+        section.contains("-it('is gone', fn () => true);"),
+        "{section}"
+    );
+    assert!(section.contains("toBe(200)"), "{section}");
+    assert!(
+        section.contains("rename from tests/Unit/HistoryTest.php"),
+        "{section}"
+    );
+    // The ticket's own locked file is in the diff of the branch only; the code is not
+    // in the section, nor is anything from `.invar/`.
+    assert!(!section.contains("LOCKED_TEST_BODY"), "{section}");
+    assert!(out.contains("LOCKED_TEST_BODY"), "{out}");
+    assert!(!section.contains("CancelOrder"), "{section}");
+    assert!(!out.contains("INVAR-NOTE"), "{out}");
+}
+
+#[test]
+fn a_rename_into_the_tests_counts_when_either_name_matches() {
+    let repo = Repo::with_base(
+        &approved_plan(),
+        "review:\n  test_paths: [\"tests/\"]\n",
+        &[("spec/OrderSpec.php", RENAMED_TEST)],
+    );
+    fs::create_dir_all(repo.root().join("tests")).unwrap();
+    repo.git(&["mv", "spec/OrderSpec.php", "tests/OrderTest.php"]);
+    repo.implement();
+    let out = stdout_of(&repo.review_input().success());
+    assert!(
+        tests_section(&out).contains("renamed  spec/OrderSpec.php → tests/OrderTest.php\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn no_changed_test_is_said_in_one_line() {
+    let repo = Repo::with_base(&approved_plan(), TEST_PATHS, &[]);
+    repo.implement();
+    let out = stdout_of(&repo.review_input().success());
+    assert!(
+        tests_section(&out).contains(
+            "===\n\nNo file matching review.test_paths changed on this branch.\n\n=== end"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn tests_over_their_budget_are_counted_while_the_code_diff_is_shown() {
+    let repo = Repo::with_base(&approved_plan(), TEST_PATHS, &[]);
+    let big: String = (0..2_000)
+        .map(|n| format!("it('case {n:05}', fn () => true);\n"))
+        .collect();
+    repo.write("tests/BigTest.php", &big);
+    repo.write("tests/SmallTest.php", "<?php\n");
+    repo.implement();
+    let out = stdout_of(&repo.review_input().success());
+    let section = tests_section(&out);
+    assert!(
+        section.contains("+2000 -0  added  tests/BigTest.php\n+1 -0  added  tests/SmallTest.php\n"),
+        "{section}"
+    );
+    assert!(
+        section.contains("over the budget of 40000, so they are not included"),
+        "{section}"
+    );
+    assert!(!section.contains("diff --git"), "{section}");
+    // The diff of the branch is over its own budget too, and says so on its own.
+    assert!(out.contains("=== changed files against main"), "{out}");
+}
+
+#[test]
+fn a_large_code_diff_does_not_push_the_tests_out() {
+    let repo = Repo::with_base(&approved_plan(), TEST_PATHS, &[]);
+    let big: String = (0..2_000)
+        .map(|n| format!("line {n:05} of a large file\n"))
+        .collect();
+    repo.write("database/seeders/BigSeeder.php", &big);
+    repo.write(
+        "tests/OrderTest.php",
+        "<?php\nit('TEST-BODY', fn () => true);\n",
+    );
+    repo.implement();
+    let out = stdout_of(&repo.review_input().success());
+    assert!(out.contains("=== changed files against main"), "{out}");
+    assert!(
+        tests_section(&out).contains("+it('TEST-BODY', fn () => true);"),
+        "{out}"
+    );
+}
+
+#[test]
+fn the_patterns_are_relative_to_a_project_below_the_repository_top() {
+    let top = tempfile::tempdir().unwrap();
+    let top = top.path().canonicalize().unwrap();
+    let git = |args: &[&str]| {
+        let status = Process::new("git")
+            .args(args)
+            .current_dir(&top)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    let write = |relative: &str, text: &str| {
+        let path = top.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    write("shop/invar.yaml", TEST_PATHS);
+    write("shop/tests/OrderTest.php", "<?php\n");
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "initial"]);
+    git(&["checkout", "--quiet", "-b", "feature"]);
+    write(&format!("shop/{SPEC}"), &approved_plan());
+    write(
+        "shop/tests/OrderTest.php",
+        "<?php\nit('works', fn () => true);\n",
+    );
+    write("tests/Outside.php", "<?php\n");
+    git(&["add", "--all", "--", ".", ":(exclude)shop/.invar"]);
+    git(&["commit", "--quiet", "-m", "change"]);
+
+    let assert = Command::cargo_bin("invar")
+        .unwrap()
+        .current_dir(top.join("shop"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["review-input", "SHOP-214"])
+        .assert()
+        .success();
+    let out = stdout_of(&assert);
+    let section = tests_section(&out);
+    assert!(
+        section.contains("\nmodified  tests/OrderTest.php\n"),
+        "{section}"
+    );
+    assert!(!section.contains("Outside"), "{section}");
 }

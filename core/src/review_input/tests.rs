@@ -5,12 +5,38 @@
 use crate::context::{Binding, File, State};
 use crate::format::plan::{Mode, Plan};
 
-use super::{Diff, FileStat, choose, parse_numstat};
+use super::{
+    Diff, FileStat, LockedFor, TestChanges, TestDiffs, TestFile, choose, locked_for, parse_numstat,
+    under,
+};
 use crate::context::invariants::Invariants;
+use crate::git::{ChangeKind, ChangedFile};
 
-/// [`super::render`] for a project whose invariants have no ids: as before #158.
+/// [`super::render`] for a project whose invariants have no ids, as before #158, and
+/// with no `review.test_paths`, as before #185.
 fn render(plan: &Plan, binding: &Binding, base: &str, diff: &Diff, tests: &Tests) -> String {
-    super::render(plan, binding, &Invariants::None, base, diff, tests)
+    super::render(
+        plan,
+        binding,
+        &Invariants::None,
+        base,
+        diff,
+        tests,
+        &TestChanges::NotSet,
+    )
+}
+
+/// [`super::render`] with `changes`, nothing else of note.
+fn render_tests(changes: &TestChanges) -> String {
+    super::render(
+        &plan(PLAN),
+        &no_binding(),
+        &Invariants::None,
+        "main",
+        &Diff::Full("diff --git a/x b/x\n".to_owned()),
+        &NONE,
+        changes,
+    )
 }
 use crate::pr_body::acceptance::{Locked, LockedFile, Tests};
 
@@ -171,7 +197,10 @@ fn an_empty_diff_says_there_is_nothing_to_review() {
     let out = render(&plan(PLAN), &no_binding(), "develop", &Diff::Empty, &NONE);
     assert!(out.contains("=== diff against develop ==="), "{out}");
     assert!(out.contains("Nothing is committed on this branch"), "{out}");
-    assert!(out.ends_with("=== end of diff ===\n"), "{out}");
+    assert!(
+        out.contains("=== end of diff ===\n\n=== Tests changed"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -183,7 +212,7 @@ fn a_patch_without_a_final_newline_still_closes_on_its_own_line() {
         &Diff::Full("+new".to_owned()),
         &NONE,
     );
-    assert!(out.ends_with("+new\n\n=== end of diff ===\n"), "{out}");
+    assert!(out.contains("+new\n\n=== end of diff ===\n"), "{out}");
 }
 
 // --- the budget -----------------------------------------------------------------------
@@ -251,7 +280,10 @@ fn over_the_budget_the_files_are_listed_and_the_patch_is_not() {
         "{out}"
     );
     assert!(out.contains("\nbinary  public/logo.png\n"), "{out}");
-    assert!(out.ends_with("=== end of changed files ===\n"), "{out}");
+    assert!(
+        out.contains("=== end of changed files ===\n\n=== Tests changed"),
+        "{out}"
+    );
 }
 
 #[test]
@@ -407,4 +439,178 @@ fn required_without_a_config_section_shows_no_files() {
     assert!(section.starts_with("Acceptance: required\n\n"), "{section}");
     assert!(section.contains("no `acceptance:` section"), "{section}");
     assert!(!section.contains("- AC1"), "{section}");
+}
+
+// --- tests changed on the branch (#185) ----------------------------------------------
+
+fn tests_section(out: &str) -> &str {
+    let at = out
+        .find("=== Tests changed on the branch against main")
+        .unwrap_or_else(|| panic!("no tests section in:\n{out}"));
+    &out[at..]
+}
+
+fn file(kind: ChangeKind, path: &str, lines: Option<(u64, u64)>) -> TestFile {
+    TestFile {
+        change: ChangedFile {
+            kind,
+            path: path.to_owned(),
+            old_path: None,
+            lines,
+        },
+        locked: None,
+    }
+}
+
+#[test]
+fn the_tests_section_comes_last_after_the_diff() {
+    let out = render_tests(&TestChanges::NotSet);
+    assert!(in_order(
+        &out,
+        &[
+            "=== end of diff ===",
+            "=== Tests changed on the branch against main"
+        ]
+    ));
+    assert!(
+        out.ends_with("=== end of tests changed on the branch ===\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn without_test_paths_the_reviewer_takes_the_tests_from_the_diff() {
+    let out = render_tests(&TestChanges::NotSet);
+    assert_eq!(
+        tests_section(&out),
+        "=== Tests changed on the branch against main — the files review.test_paths matches; \
+         .invar/ left out ===\n\n\
+         review.test_paths is not set in invar.yaml, so no file is picked out as a test: take \
+         the test files from the diff of the branch, and say which ones you took.\n\n\
+         === end of tests changed on the branch ===\n"
+    );
+}
+
+#[test]
+fn no_matching_file_is_said_in_one_line() {
+    let out = render_tests(&TestChanges::Changed {
+        files: Vec::new(),
+        diffs: TestDiffs::Nothing,
+    });
+    assert!(
+        tests_section(&out).contains(
+            "===\n\nNo file matching review.test_paths changed on this branch.\n\n=== end"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn each_file_is_listed_with_its_status_and_marks_then_the_diffs() {
+    let mut renamed = file(ChangeKind::Renamed, "tests/New.php", Some((1, 1)));
+    renamed.change.old_path = Some("tests/Old.php".to_owned());
+    let mut own = file(ChangeKind::Added, "tests/Acceptance/Mine.php", Some((9, 0)));
+    own.locked = Some(LockedFor::Reviewed);
+    let mut other = file(
+        ChangeKind::Modified,
+        "tests/Acceptance/Theirs.php",
+        Some((1, 2)),
+    );
+    other.locked = Some(LockedFor::Other("SHOP-190".to_owned()));
+    let changes = TestChanges::Changed {
+        files: vec![
+            own,
+            other,
+            file(ChangeKind::Deleted, "tests/Gone.php", Some((0, 5))),
+            renamed,
+            file(ChangeKind::Modified, "tests/fixture.png", None),
+        ],
+        diffs: TestDiffs::Full("diff --git a/tests/Gone.php b/tests/Gone.php\n-gone".to_owned()),
+    };
+    let out = render_tests(&changes);
+    assert_eq!(
+        tests_section(&out).split_once("===\n\n").unwrap().1,
+        "added  tests/Acceptance/Mine.php — locked for SHOP-214, the ticket reviewed: judged \
+         under the locked tests, not here\n\
+         modified  tests/Acceptance/Theirs.php — locked for SHOP-190\n\
+         deleted  tests/Gone.php\n\
+         renamed  tests/Old.php → tests/New.php\n\
+         modified  tests/fixture.png — binary\n\
+         \n\
+         diff --git a/tests/Gone.php b/tests/Gone.php\n-gone\n\
+         \n\
+         === end of tests changed on the branch ===\n"
+    );
+}
+
+#[test]
+fn over_the_budget_the_files_are_counted_and_the_diffs_left_out() {
+    let changes = TestChanges::Changed {
+        files: vec![
+            file(ChangeKind::Modified, "tests/A.php", Some((3, 7))),
+            file(ChangeKind::Added, "tests/b.bin", None),
+        ],
+        diffs: TestDiffs::Over {
+            chars: 40_001,
+            budget: 40_000,
+        },
+    };
+    let out = render_tests(&changes);
+    assert_eq!(
+        tests_section(&out).split_once("===\n\n").unwrap().1,
+        "+3 -7  modified  tests/A.php\n\
+         binary  added  tests/b.bin — binary\n\
+         \n\
+         The diffs are 40001 characters, over the budget of 40000, so they are not included: \
+         read the files you need from the repository.\n\
+         \n\
+         === end of tests changed on the branch ===\n"
+    );
+}
+
+#[test]
+fn only_files_locked_for_the_ticket_reviewed_leave_no_diffs() {
+    let mut own = file(ChangeKind::Added, "tests/Acceptance/Mine.php", Some((9, 0)));
+    own.locked = Some(LockedFor::Reviewed);
+    let out = render_tests(&TestChanges::Changed {
+        files: vec![own],
+        diffs: TestDiffs::Nothing,
+    });
+    assert!(
+        tests_section(&out).ends_with("not here\n\n=== end of tests changed on the branch ===\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_lock_line_with_a_digest_marks_its_ticket() {
+    let digest = "sha256:".to_owned() + &"a".repeat(64);
+    let mine = format!("<?php\n// invar-lock: SHOP-214 {digest}\nit('AC1');\n");
+    let theirs = format!("<?php\n// invar-lock: SHOP-190 {digest}\nit('AC1');\n");
+    assert_eq!(
+        locked_for(Some(mine.as_bytes()), "SHOP-214"),
+        Some(LockedFor::Reviewed)
+    );
+    assert_eq!(
+        locked_for(Some(theirs.as_bytes()), "SHOP-214"),
+        Some(LockedFor::Other("SHOP-190".to_owned()))
+    );
+    // A pending line, no line, no file, and a file that is not UTF-8 mark nothing.
+    assert_eq!(
+        locked_for(Some(b"<?php\n// invar-lock: SHOP-214\n"), "SHOP-214"),
+        None
+    );
+    assert_eq!(locked_for(Some(b"<?php\nit('AC1');\n"), "SHOP-214"), None);
+    assert_eq!(locked_for(None, "SHOP-214"), None);
+    assert_eq!(locked_for(Some(&[0xff, 0xfe]), "SHOP-214"), None);
+}
+
+#[test]
+fn a_path_is_under_the_acceptance_dir_only_inside_it() {
+    assert!(under("tests/Acceptance/A.php", "tests/Acceptance"));
+    assert!(under("tests/Acceptance/A.php", "./tests/Acceptance/"));
+    assert!(under("tests/Acceptance/deep/A.php", "tests/Acceptance"));
+    assert!(!under("tests/AcceptanceOld/A.php", "tests/Acceptance"));
+    assert!(!under("tests/A.php", "tests/Acceptance"));
+    assert!(under("A.php", "."));
 }

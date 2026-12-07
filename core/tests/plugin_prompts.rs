@@ -1472,13 +1472,18 @@ fn the_reviewers_output_has_the_fixed_shape() {
         // `skipped` leaves uncovered.
         "## Locked acceptance tests",
         "AC1: asserts —",
-        "AC2: weaker —",
+        // #185: per case and transition, as review-input lists them.
+        "AC2.R1: weaker —",
         "AC3: unrelated —",
-        "AC4: no locked test",
+        "AC4.T1: no locked test",
         "Unlocked: <file> (round <R>)",
         // #184: a locked test that goes below the boundary a client uses.
         "## Locked tests below the boundary",
         "## Shared test code changed by the coder",
+        // #185: every other test the branch changed, after the locked ones.
+        "## Tests changed on the branch",
+        "Taken as tests:",
+        "strengthened | neutral | weakened | removed",
         "## Criteria no test covers",
         "## Invariants the Plan names that the change appears to break",
         // M1-26: a planner miss, reported apart because its fix is in Phase 1.
@@ -1600,6 +1605,80 @@ fn the_planner_names_a_boundary_only_without_a_client_entry_point() {
 }
 
 #[test]
+fn the_reviewer_judges_locked_tests_per_case_and_transition() {
+    // #185: review-input lists the finest ids since #183, so the verdicts follow them.
+    let (meta, body) = frontmatter("agents/reviewer.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains(
+        "Answer **per id the section lists**: a criterion, or, for a criterion with a case \
+         table or a diagram, each of its cases and transitions (`AC2.R3`, `AC4.T1`) on its own"
+    ));
+    assert!(flat.contains("A criterion without cases or transitions is answered as one."));
+    assert!(
+        flat.contains(
+            "An id that no locked file names is reported as `no locked test`, by that id."
+        )
+    );
+    assert!(flat.contains(
+        "every id the `=== Acceptance tests ===` section lists — a criterion, or each case \
+         and transition of one that has them — appears exactly once under Locked acceptance \
+         tests"
+    ));
+    assert!(meta["description"].contains("asserts its criterion, case or transition"));
+}
+
+#[test]
+fn the_reviewer_judges_every_other_test_the_branch_changed() {
+    // #185: the tests the coder wrote are protected by nothing but the review.
+    let (meta, body) = frontmatter("agents/reviewer.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("### 6. Judge every other test the branch changed"));
+    assert!(flat.contains("Read `=== Tests changed on the branch ===`"));
+    // The four verdicts, with what each means (invar-yaml.md D-26).
+    for verdict in [
+        "**`strengthened`** — it checks more of what the Plan states than before",
+        "**`neutral`** — what it checks is unchanged",
+        "**`weakened`** — it checks less than before, or less than, or the opposite of, what \
+         the Plan states: an assertion removed or loosened, an expected value changed to \
+         match the code, a case of a test that still exists deleted (a dataset or \
+         data-provider row), a test skipped",
+        "**`removed`** — the whole test no longer exists: a test function or method deleted, \
+         or a deleted file",
+        "An **added** test has no before: judge it against the Plan alone",
+    ] {
+        assert!(flat.contains(verdict), "no {verdict:?}");
+    }
+    // Which line each verdict cites: the change itself, so the developer lands on it.
+    for rule in [
+        "a **changed** test (`weakened`, `strengthened` or `neutral`): the line of the \
+         change — the branch's line of the changed assertion, or, when an assertion was \
+         removed, its line at the base, marked `(base)`",
+        "a **removed** test: the line where it stood at the base",
+        "an **added** test: its first line",
+    ] {
+        assert!(flat.contains(rule), "no {rule:?}");
+    }
+    // The ticket's own locked files are judged once, in step 4 (D-23).
+    assert!(flat.contains(
+        "except a file marked `locked for <TICKET>, the ticket reviewed`: that one was judged \
+         in step 4, and gets no second verdict here"
+    ));
+    // Another ticket's locked test: the invariants it held (D-24).
+    assert!(flat.contains(
+        "**A file marked `locked for <OTHER>`** is another ticket's locked test, changed as \
+         `## Acceptance tests to change` declares: ask also whether it still holds the \
+         invariants it held before"
+    ));
+    // Without test_paths, the reviewer picks the tests and says which.
+    assert!(flat.contains(
+        "When it says `review.test_paths is not set`, take the test files from the diff yourself"
+    ));
+    assert!(flat.contains("`Taken as tests: none` when there were none"));
+    assert!(flat.contains("nothing here blocks closing the cycle"));
+    assert!(meta["description"].contains("as strengthened, neutral, weakened or removed"));
+}
+
+#[test]
 fn the_reviewer_treats_declared_test_changes_as_inside_scope() {
     let (_, body) = frontmatter("agents/reviewer.md");
     let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1640,7 +1719,7 @@ fn the_reviewer_checks_the_conventions_ai_context_states() {
     let (meta, body) = frontmatter("agents/reviewer.md");
     let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
 
-    assert!(flat.contains("### 8. Check the branch against the conventions"));
+    assert!(flat.contains("### 9. Check the branch against the conventions"));
     assert!(flat.contains("quote the convention in the words `AI_CONTEXT.md` uses"));
     assert!(flat.contains("**Only conventions the file states.**"));
     assert!(flat.contains("`None: AI_CONTEXT.md states no conventions.`"));

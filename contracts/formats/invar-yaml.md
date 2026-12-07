@@ -1,11 +1,11 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.9.0 — a value added to `acceptance.fakes_allowed` weakens the checks; see §11
+**Version:** 2.10.0 — `review.test_paths`, the test files the review is shown; see §11
 **Status:** stable
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
 mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`)
 **Read by:** the core (`format/config`; `invar done` for `done.*`; `plan approve`
-for `acceptance.required`; `invar acceptance lock` for `acceptance.dir` and `run`), the protocol skill (`review.offer`, M1-18), any later
+for `acceptance.required`; `invar acceptance lock` for `acceptance.dir` and `run`), the protocol skill (`review.offer`, M1-18), `invar review-input` (`review.test_paths`), any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made
@@ -50,6 +50,7 @@ later milestone is read by this one without failing and without noise.
 |---|---|---|---|
 | `scenarios` | bool | `false` | Plan shape (L-2). `false` is light mode. `true` is reserved for the milestone that introduces `.feature` files; see §3.1 |
 | `review.offer` | bool | `true` (since 2.0.0; `false` before) | Whether the protocol skill offers `/invar:review` before `invar done` (L-7, D-8) |
+| `review.test_paths` | list of strings | empty: no file is picked out as a test | The test files `invar review-input` shows the reviewer on their own, with a budget of their own; see §3.10 |
 | `git.base_branch` | string | detected, see §3.3 | Base branch for the review diff |
 | `context.binding_limit` | integer | `9000` | Character ceiling for `invar context show --binding` (M1-14) |
 | `done.commit` | bool | `false` | Whether `invar done` commits the deletion of the Plan without being given `--commit`; see §3.5 |
@@ -402,7 +403,7 @@ the stronger value weakens nothing:
 | `review.offer` from `true` to `false` | The main session stops offering the review before a pull request |
 
 Adding a key or a pattern, or changing a value the other way, is never weakening, and every
-key not in the list stays free to change. `git.base_branch` is not on the list, since no CI
+key not in the list stays free to change. `review.test_paths` is not on the list (D-22). `git.base_branch` is not on the list, since no CI
 command reads it (§3.3.1); `config check` notes a change of it all the same. A whole `invar.yaml` removed is every weakening its
 keys allow. A change of `dir` or `run` is any change of its text, even one that names the
 same thing (`./tests/Acceptance`). A value of `fakes_allowed` is compared as text, so
@@ -433,6 +434,89 @@ own, such as one in a subdirectory with no project of its own, is not judged. It
 agent's `git commit` that writes the `Invar-Config` key, as it does `Invar-Skip`: a scan of
 words, which a message given with `-F` gets past. With `approval.signed` on at the base, the
 signature binds the trailer to the developer's key, as for a skip.
+
+### 3.10 `review.test_paths`
+
+Read by `invar review-input`, from the working tree, as the protocol skill reads
+`review.offer`. It says which of the files a branch changes are **tests**, so that the review
+judges every test the coder added, changed or deleted, not only the locked ones (#185).
+
+```yaml
+review:
+  test_paths:
+    - "tests/"
+    - "src/**/*Test.php"
+```
+
+**The value** is a list of patterns with the rules of §3.8: the same errors, each reported
+with the others, a single string refused as there, and the same matching. Absent, empty, or
+an empty list, and no file is picked out: there is **no default**, because which directories
+hold tests depends on the framework, and the core knows none.
+
+**What `review-input` prints.** After the diff of the branch, one more section, always:
+
+```
+=== Tests changed on the branch against <base> — the files review.test_paths matches; .invar/ left out ===
+
+<the list>
+
+<the diffs>
+
+=== end of tests changed on the branch ===
+```
+
+- **The files** are those the branch adds, changes, deletes or renames between the merge
+  base and `HEAD`, committed only, `.invar/` left out, as for the diff of the branch,
+  whose path relative to the project root a pattern matches. A rename is one file, and
+  matches when either of its names does.
+- **The list**, one line per file, sorted by path (a rename by its new name):
+  `<status>  <path>`, the status one of `added`, `modified`, `deleted` and `renamed`, and a
+  rename's path written `<old> → <new>`. A change of a file's type is `modified`. After the
+  path, each that applies, in this order:
+  - ` — binary`: git shows no lines of it;
+  - ` — locked for <TICKET>, the ticket reviewed: judged under the locked tests, not here`:
+    the file's lock line, read at `HEAD` (at the merge base for a deleted file), names the
+    ticket reviewed and records a digest (D-23);
+  - ` — locked for <OTHER>`: it names another ticket and records a digest (D-24).
+
+  A lock line is looked for only when the `acceptance` section is present, and only in
+  files under `acceptance.dir`; a pending line, or one that cannot be read, marks nothing.
+- **The diffs**: one patch of every listed file but those locked for the ticket reviewed,
+  made as the diff of the branch is. When it is longer than its budget, the same 40,000
+  characters as the diff of the branch's but counted apart from it (D-25), it is left
+  out: each line of the list then starts with `+<added> -<deleted>  ` (`binary  ` for a
+  binary file), and the list is followed by a blank line and `The diffs are <n> characters,
+  over the budget of <budget>, so they are not included: read the files you need from the
+  repository.` When every listed file is locked for the ticket reviewed, there are no
+  diffs, and the list is all the section holds.
+- **No file matches:** the section holds the one line `No file matching review.test_paths
+  changed on this branch.`
+- **No `test_paths`:** the section holds the one line `review.test_paths is not set in
+  invar.yaml, so no file is picked out as a test: take the test files from the diff of the
+  branch, and say which ones you took.`
+
+Nothing from `.invar/` is ever in the section, the decision log included. The diff of the
+branch is unchanged: test files stay in it too (D-25).
+
+**What the reviewer does with it** is the plugin's (`plugin/agents/reviewer.md`); the
+verdicts it gives each test are fixed here only so that every reader means the same by
+them (D-26). For each test the section shows — a test function or method, or a deleted
+file — one of:
+
+- **`strengthened`** — it checks more of what the Plan states than before: a criterion, a
+  case, an invariant;
+- **`neutral`** — what it checks is unchanged, or the Plan states nothing about it;
+- **`weakened`** — it checks less than before, or less than, or the opposite of, what the
+  Plan states: an assertion removed or loosened, an expected value changed to match the
+  code, a case of a test that still exists deleted (a dataset or data-provider row), a test
+  skipped;
+- **`removed`** — the whole test no longer exists: a test function or method deleted, or a
+  deleted file.
+
+An **added** test has no before: it is judged against the Plan alone. A test of another
+ticket's locked file, changed as the Plan's `## Acceptance tests to change` declares, is
+judged here, with one more question: does it still hold the invariants it held before. The
+review stays advisory: nothing here blocks closing the cycle (L-7).
 
 ## 4. Value rules
 
@@ -499,7 +583,7 @@ Each of these is a distinct failure, so a caller can tell them apart:
 |---|---|---|
 | **Missing** | No `invar.yaml` in the project root | The path it looked for, and that `invar init` creates it |
 | **Unreadable** | The file exists but cannot be read (permissions, a directory of that name) | The path and the operating system's reason |
-| **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8 | The path, the line and column where YAML reports one, and what is wrong |
+| **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8, a `review.test_paths` that breaks §3.10 | The path, the line and column where YAML reports one, and what is wrong |
 | **Scenarios not supported** | `scenarios: true`, when a command runs | That `.feature` files arrive in a later milestone, and to set `scenarios: false` |
 
 An invalid file reports every problem with a known key's value in one message
@@ -689,6 +773,40 @@ queue does not check that the code sends the mail or queues the job. Each value 
 does it, as one edit of `acceptance.dir` did (#157). Removing a value fakes less, so it is
 strengthening. The core still does not interpret the values; it only compares them, so a
 spelling it cannot know is another value (#172).
+
+**D-22 — `review.test_paths` is not weakening** (2.10.0). It changes what the advisory review
+is shown, never what a command checks or refuses: no gate, lock or CI command reads it. A
+branch that empties it gets a review that says it was not told which files are tests and
+takes them from the diff itself, naming them. Putting it on the list of §3.9 would make
+every change of a glob a CI failure that protects nothing. It is read from the working tree
+for the same reason: the review is the developer's, run on their branch.
+
+**D-23 — The ticket's own locked files are listed, and not judged twice** (2.10.0). They are
+judged under the locked tests, against the criterion, case or transition they name, by a
+rule written for them. A second verdict here, against the same Plan in looser words, could
+only disagree with the first. They are listed so that the section is a complete account of
+the test files the branch touched, and their diff is left out because the diff of the branch
+already holds it.
+
+**D-24 — Another ticket's locked file is judged here, and marked** (2.10.0). It changes only
+through the Plan's `## Acceptance tests to change`, so the question about it is not whether
+it asserts this ticket's criteria but whether it still holds what it held for its own: the
+invariants above all. The mark is read from its lock line, a fact on disk, so that which
+question the reviewer asks is not a guess from a file name.
+
+**D-25 — Tests have a budget of their own, and stay in the diff of the branch** (2.10.0). A
+large change of code would otherwise push the tests out of the review input, and tests are
+where the cheapest way to make a branch green lives: loosening them. The diff of the branch
+keeps them, because the criteria and Scope are judged on the whole change; taking them out
+would change what every earlier check is shown. The section repeats their diffs, so it
+stands on its own, and comes last, after the diff it adds to.
+
+**D-26 — `removed` is a whole test, `weakened` everything less, and an added test is judged
+against the Plan** (2.10.0). A deleted test function or file leaves nothing to read, so it
+has its own word; a case deleted from a test that still runs is a loosening of that test,
+like any other. An added test has no earlier version to compare with, so it is compared
+with what the Plan states: a new test that asserts the opposite of a criterion is as weak
+as an old one changed to.
 
 ## 9. Open questions
 
@@ -918,7 +1036,45 @@ cycle:
 
 **Why:** a pattern names paths under the project root as they are.
 
+### 10.16 Valid — test paths for the review
+
+<!-- example: valid-review-test-paths -->
+```yaml
+review:
+  test_paths:
+    - "tests/"
+    - "src/**/*Test.php"
+```
+
+**Why:** `review-input` shows the reviewer every file under `tests/`, and every
+`…Test.php` under `src/`, that the branch adds, changes, deletes or renames.
+
+### 10.17 Invalid — test paths as one string
+
+<!-- example: invalid-review-test-paths-string -->
+```yaml
+review:
+  test_paths: tests/
+```
+
+**Why:** the value is a list of patterns; one pattern is written `["tests/"]`.
+
 ## 11. Version history
+
+**2.10.0 — `review.test_paths` (#185).**
+
+- §3, new §3.10: `review.test_paths`, a list of patterns with the rules of §3.8, read by
+  `invar review-input`; the section `Tests changed on the branch` it adds to the review
+  input, with a budget of its own; and the four verdicts the review gives each changed
+  test. §3.9: the key is not weakening. §7: an invalid value is an error. New D-22 to D-26,
+  examples 10.16 and 10.17.
+
+**Why:** the review judged the locked tests only, and every other test the coder could
+loosen, skip or delete to make the branch green went unread by anything (#185).
+
+**Compatibility:** absent means the previous behavior for the key: no file is picked out as
+a test. The review input of every project gains the section, which then says the key is not
+set; nothing that was in the review input before changes. Every valid file stays valid.
 
 **2.9.0 — `acceptance.fakes_allowed` on the weakening list (#172).**
 

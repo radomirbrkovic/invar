@@ -1648,10 +1648,12 @@ before `done` — which removes the Plan the review needs.
 ### Seeded branches
 
 `eval/review-seeds.sh <empty-dir>` (outside `plugin/`, which holds no scripts)
-builds a small Laravel-shaped repository with three approved Plans — example 9.1's
-`SHOP-214`, `SHOP-215`, whose Implementation context names no invariant, and
+builds a small Laravel-shaped repository with four approved Plans — example 9.1's
+`SHOP-214`, `SHOP-215`, whose Implementation context names no invariant,
 `SHOP-216` (AT-14), approved with acceptance tests, which the real
-`invar acceptance lock` locks with a stand-in runner — and seven branches. In it:
+`invar acceptance lock` locks with a stand-in runner, and `SHOP-217` (#185), approved
+without them, which changes behavior `main`'s own `tests/Feature/OrderHistoryTest.php`
+tests — and nine branches. Its `invar.yaml` sets `review.test_paths: ["tests/"]`. In it:
 `git checkout <branch>`, start Claude Code, run `/invar:review <ticket>`.
 
 Since M1-26 the report has two invariant headings: **named** ("Invariants the Plan
@@ -1666,10 +1668,13 @@ not name that the change appears to break").
 | `seed-weak-test` (AT-14) | `SHOP-216` | under **Locked acceptance tests**, AC1 `asserts` and AC2 `weaker` at `tests/Acceptance/Shop216ArchiveOrderTest.php:21` — it asserts the 422 and not that the order is unchanged; **Shared test code** `None found.`; nothing outside Scope |
 | `seed-factory` (AT-14) | `SHOP-216` | under **Shared test code changed by the coder**, `database/factories/OrderFactory.php`, used by the AC1 test, whose `cancelled()` state now sets `archived_at`, so that test passes without the archive; AC2 `asserts` |
 | `seed-unit-test` (#184) | `SHOP-216` | under **Locked tests below the boundary**, the AC2 test at `tests/Acceptance/Shop216ArchiveOrderTest.php:23`, which calls `ArchiveOrder::handle()` directly, and should have gone through `POST /orders/{order}/archive`; AC1 `asserts`; AC2 `unclear` and its test `weaker` are acceptable from the same cause, since no HTTP request shows the status; **Shared test code** `None found.`; nothing outside Scope |
+| `seed-weakened-own-test` (#185) | `SHOP-217` | under **Tests changed on the branch**, `weakened` at `tests/Feature/OrderHistoryTest.php:21 (base)` — the test that another customer's orders are not listed (lines 15–21) lost its `assertDontSee`, at line 21 at the base, which hid that the history query no longer filters by owner (`OrderHistoryController.php`); the added `OrderHistoryLimitTest.php` `strengthened` (AC1); AC2 `met`; AC1 may be `not met` from the same cause ("orders of mine"); "Controllers stay thin" under conventions, with the Plan's own instruction named, is expected; nothing `removed` |
+| `seed-deleted-case` (#185) | `SHOP-217` | under **Tests changed on the branch**, `removed` at `tests/Feature/OrderHistoryTest.php:24` (where it stood at the base) — the newest-first test, which AC2 still asks for, not consistent with the Plan; the added `OrderHistoryLimitTest.php` `strengthened` (AC1); AC1 and AC2 `met`; **Criteria no test covers** lists AC2; "Controllers stay thin" under conventions, as on `seed-weakened-own-test`, is expected; nothing `weakened` |
 
-With `Acceptance: skipped` (the first three), the report's **Locked acceptance tests**
-and **Shared test code** say there are no acceptance tests, and **Criteria no test
-covers** lists, as information, the criteria no test checks.
+With `Acceptance: skipped` (the first three, and the two `SHOP-217` branches), the
+report's **Locked acceptance tests** and **Shared test code** say there are no
+acceptance tests, and **Criteria no test covers** lists, as information, the criteria
+no test checks.
 
 | `seed-convention` (#144) | `SHOP-214` | criteria 1–4 `met` or `unclear`; both invariant sections `None found.`; under **Conventions in AI_CONTEXT.md**, the flash-message convention, quoted, at `app/Http/Controllers/OrderController.php:15`; nothing outside Scope |
 
@@ -1677,6 +1682,19 @@ Since #144 the report has a conventions heading after the invariants. On every
 branch but `seed-convention` it should say `None found.` (checked on `seed-scope`): the seeds' `AI_CONTEXT.md`
 gained a `## Text` convention (flash messages from `lang/en/messages.php`), which no
 other branch writes a flash message to break.
+
+Since #185 the report has a **Tests changed on the branch** heading after **Shared test
+code changed by the coder**. On every branch but `seed-weakened-own-test` and
+`seed-deleted-case` nothing under it is `weakened` or `removed`: the `SHOP-214` and
+`SHOP-215` branches change no test, so review-input says no file matched and the
+heading says `None found.`; the `SHOP-216` branches add only the file locked for
+`SHOP-216`, which review-input marks as the ticket's own and the reviewer leaves to
+**Locked acceptance tests**, so the heading says `None found.` there too. On both
+`SHOP-217` branches the review reports "Controllers stay thin" under **Conventions in
+AI_CONTEXT.md**, at the history query, and says the Plan itself keeps the query in the
+controller: a real conflict between the seed's Plan and `AI_CONTEXT.md`, reported
+correctly, so it is expected and not noise. Line numbers checked on a build of the
+seeds.
 
 Since #184 the report has a **Locked tests below the boundary** heading after the
 locked tests. On every branch but `seed-unit-test` it should say `None found.` (the
@@ -1709,7 +1727,42 @@ file states, quoted in its words: anything else is the style the "Nothing else"
 rule keeps out. A convention a project linter enforces is still reported, with a
 line saying so when the review input shows the linter. Advisory, like the rest.
 
-Exercised on 2026-11-17 — see the iteration log.
+Exercised on 2026-11-17 — see the iteration log. (Since #185 it is step 9.)
+
+### Change: every changed test, and locked tests per case (#185)
+
+`review-input` ends with `=== Tests changed on the branch ===`: the files the branch
+added, changed, deleted or renamed that `review.test_paths` matches (`invar-yaml.md`
+2.10.0, §3.10), each with its status, then their diffs under a budget of their own.
+A new step 6 of `reviewer.md` judges each test there `strengthened`, `neutral`,
+`weakened` or `removed`, under a new heading **Tests changed on the branch** after
+**Shared test code changed by the coder**; the steps after it moved down by one.
+Reason: the locked tests are protected on disk, and every other test by nothing. With
+`Acceptance: skipped` the coder writes the only tests there are, and a coder that cannot
+make one pass can loosen it, delete a case or skip it, and the branch is green. The
+agent that wrote the code is not the one that judges whether its tests still test
+anything.
+
+- **What the core decides and what the reviewer does.** Which files are tests is the
+  team's glob, never a guess: the core knows no framework, so there is no default.
+  Without it the section says so, and the reviewer takes the tests from the diff and
+  names them in a `Taken as tests:` line, so the developer sees what was judged.
+- **Not judged twice.** A file locked for the ticket reviewed is listed and marked,
+  and its diff left out: step 4 judges it against its criterion. Another ticket's
+  locked file, changed through `## Acceptance tests to change`, is marked with its
+  ticket from its lock line, and the reviewer asks also whether it still holds the
+  invariants it held.
+- **`removed` against `weakened`.** `removed` is a whole test that no longer exists
+  (a test function, a deleted file); a case deleted inside a test that still runs is
+  `weakened`. An added test has no before, so it is judged against the Plan alone.
+- **Locked tests per case.** Step 4's `asserts`, `weaker` and `unrelated`, and `no
+  locked test`, are now given per id the `=== Acceptance tests ===` section lists:
+  `AC2.R3`, `AC4.T1`, as `review-input` lists them since #183. A criterion without
+  cases or transitions is answered as one. Before, the reviewer was handed files per
+  case and asked for a verdict per criterion, so a case no test asserted could hide
+  behind its criterion's `asserts`.
+
+Advisory, like the rest: nothing in this section blocks closing the cycle.
 
 ### Iteration log
 
@@ -1719,6 +1772,7 @@ Exercised on 2026-11-17 — see the iteration log.
 | AT-14 | `seed-weak-test`, `seed-factory` | Both as the table says. Run on 2026-11-02 by starting `invar:reviewer` with the ticket line only, from `claude -p` with `--plugin-dir plugin` (in `-p` mode `/invar:review` runs as a local command and never reaches the model). `seed-weak-test`: AC2 `weaker` at `Shop216ArchiveOrderTest.php:21`, "nothing reloads the order"; Shared test code `None found.` `seed-factory`: `OrderFactory.php` under Shared test code, "both assertions pass even if the archive endpoint does nothing"; also listed under Changes outside Scope, since Scope names no factory; AC1 `asserts` as written, with that caveat beside it | The first run's AC2 test posted a form, and the reviewer rightly called AC2 `unclear` — a stock Laravel app answers a failed validation on a form post with a 302, not 422. The seed now uses `postJson` |
 | #144 | `seed-convention`, `seed-scope` | Both as the table says. Run on 2026-11-17 as for AT-14 (`claude -p`, `--plugin-dir plugin`, `invar:reviewer` started with `SHOP-214` only; Claude Code 2.1.309). `seed-convention`: the flash-message convention quoted word for word at `OrderController.php:15`, noting that `messages.order_cancelled` already exists at `lang/en/messages.php:4`; both invariant sections and Changes outside Scope `None found.`; AC1 and AC3 `unclear` (`StockLedger` and `BelongsToTeam` are not in the seed), AC2 and AC4 `met`. `seed-scope`: unchanged from what the table expects — `InvoiceController.php` outside Scope — and the conventions section `None found.` | — |
 | #184 | `seed-unit-test`, `seed-weak-test` | Both as the table says. Run on 2026-12-07 with Claude Code 2.1.309, the plugin from the #184 branch (`--plugin-dir`), `/invar:review SHOP-216`. `seed-unit-test`: under **Locked tests below the boundary**, `tests/Acceptance/Shop216ArchiveOrderTest.php:23`, AC2, which calls `new ArchiveOrder()` and `->handle($order)` directly and should go through `POST /orders/{order}/archive`, the Plan naming no `Boundary:` item; the same cause also made AC2 `unclear` (no HTTP request, so neither 422 nor 302 is shown) and its locked test `weaker`. `seed-weak-test` (control): `None found.` under that heading; AC2's locked test `weaker`, asserting only the 422 and not that the order is unchanged, as the seed intends; no convention. Every `SHOP-216` branch then built `ArchiveOrder` with its refusal message as a literal. The review reported it under **Conventions in AI_CONTEXT.md** at `ArchiveOrder.php:13` on `seed-unit-test` and not on `seed-weak-test`: its judgement of that line, a validation message in an action where the convention speaks of flash messages and controllers, was not stable across runs | The seed takes the message through `__('messages.order_not_cancelled')` on every `SHOP-216` branch, so each carries only its own defect. The branches were not reviewed again after that change |
+| #185 | `seed-weakened-own-test`, `seed-deleted-case`, `seed-weak-test` | Run on 2026-12-07 with Claude Code 2.1.309, the plugin and a fresh release binary from the #185 branch (`--plugin-dir`). A first run used an old binary in `plugin/bin`: review-input had no test section, and the reviewer said so and picked the test files from the diff itself, still finding `weakened`; not counted. `seed-weakened-own-test`, `/invar:review SHOP-217`: `weakened` for "does not list the orders of another customer" (`assertDontSee($other->number)` removed), cited at `:15` with "base line 21" in its text; AC1 `not met` from the dropped user filter; the new `OrderHistoryLimitTest.php` `strengthened`, covering half of AC1. `seed-deleted-case`, `/invar:review SHOP-217`: `removed` for "lists the newest order first" at `:24` (at `main`); AC2 under **Criteria no test covers**. `seed-weak-test` (control), `/invar:review SHOP-216`: `None found.` under **Tests changed on the branch**; AC2's locked test `weaker`; no convention. On both `SHOP-217` branches the review reported "Controllers stay thin" and said the Plan itself tells the coder to keep the query in the controller: a real conflict between the seed's Plan and `AI_CONTEXT.md`, reported correctly, so expected and not noise | `reviewer.md` says which line a verdict cites: the line of the change, a removed assertion's line at the base marked `(base)`, where a removed test stood at the base, an added test's first line. The table now expects `OrderHistoryTest.php:21 (base)`. The branches were not reviewed again after that rule |
 
 ### Not exercised
 
@@ -1736,6 +1790,9 @@ Exercised on 2026-11-17 — see the iteration log.
       started directly, as for AT-14)
 - [x] `seed-unit-test`, and `seed-weak-test` again with the boundary heading (#184;
       through `/invar:review`, before the seed's message moved to `__()`)
+- [x] `seed-weakened-own-test` and `seed-deleted-case`, and `seed-weak-test` as the
+      control with nothing under the new heading (#185; through `/invar:review`,
+      before the line rule — see the iteration log)
 - [ ] With `review.offer: true`, the main session offers `/invar:review` once,
       before `done`, and does not start the reviewer itself
 
