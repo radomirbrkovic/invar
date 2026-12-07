@@ -132,8 +132,16 @@ the ones you took. Read each file's diff, and the file at the base where you nee
 (`git show <base>:<path>`).
 
 For **each test** the change touches — a test function or method, a data-provider or
-dataset, a deleted file — give its `file:line` (for a test that no longer exists, the line
-where it stood at the base) and one of:
+dataset, a deleted file — give a `file:line` and one of the verdicts below. **Which
+line:**
+
+- a **changed** test (`weakened`, `strengthened` or `neutral`): the line of the change —
+  the branch's line of the changed assertion, or, when an assertion was removed, its line
+  at the base, marked `(base)`: `tests/Feature/OrderTest.php:21 (base)`;
+- a **removed** test: the line where it stood at the base;
+- an **added** test: its first line.
+
+The verdicts:
 
 - **`strengthened`** — it checks more of what the Plan states than before: a criterion,
   a case, an invariant.

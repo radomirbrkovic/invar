@@ -1648,6 +1648,16 @@ fn the_reviewer_judges_every_other_test_the_branch_changed() {
     ] {
         assert!(flat.contains(verdict), "no {verdict:?}");
     }
+    // Which line each verdict cites: the change itself, so the developer lands on it.
+    for rule in [
+        "a **changed** test (`weakened`, `strengthened` or `neutral`): the line of the \
+         change — the branch's line of the changed assertion, or, when an assertion was \
+         removed, its line at the base, marked `(base)`",
+        "a **removed** test: the line where it stood at the base",
+        "an **added** test: its first line",
+    ] {
+        assert!(flat.contains(rule), "no {rule:?}");
+    }
     // The ticket's own locked files are judged once, in step 4 (D-23).
     assert!(flat.contains(
         "except a file marked `locked for <TICKET>, the ticket reviewed`: that one was judged \
