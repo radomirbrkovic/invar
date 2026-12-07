@@ -7,7 +7,9 @@
 //! 2. **where and how**: `acceptance.dir`, the `run` command as configured, and
 //!    `fakes_allowed`;
 //! 3. the **conventions** of the style, one fixed text per style. A new style is a
-//!    new text and one more arm in [`conventions`], with no branches inside a text;
+//!    new text and one more arm in [`conventions`], with no branches inside a text.
+//!    Under its last item, the boundary rule, the Plan's `Boundary:` texts, when it
+//!    names any (#184);
 //! 4. the approved Plan's **criteria**, each with its id and full text, and under it its
 //!    **cases** and **transitions**, each with the id a test names (#183);
 //! 5. its **Scope** and **Implementation context**;
@@ -67,6 +69,13 @@ the right reason before the code exists.
 fails on an error (a missing class), is refused by `invar acceptance lock`.
 - Write only test files, and helpers under the directory above. Never application code, the \
 Plan, or a file with a locked `invar-lock:` line.
+- A locked test reaches the behavior through a boundary a client of the application uses: an \
+HTTP route, a console command, a queued job or event entry point, or a public application \
+service the Plan names as the boundary in its Implementation context. Which framework, and \
+whether it is a feature or an integration test, is the test-writer's choice. A test that calls \
+a class or method below that boundary ties the coder to a design the test invented, and the \
+review reports it; `invar acceptance lock` cannot check it, since it never reads test code. Unit \
+tests are the coder's own and are never locked.
 ";
 
 /// The fixed text of a style.
@@ -161,6 +170,15 @@ pub fn render(plan: &Plan, config: &AcceptanceConfig, unlocked: &[Entry]) -> Str
 
     heading(&mut out, "Conventions");
     out.push_str(&conventions(config.style).replace("<TICKET>", ticket));
+    // Right under the boundary rule, the last item of the text: the test-writer reads
+    // this, not the Plan's Implementation context (plan-header.md §6.3).
+    let boundaries = plan.boundaries();
+    if !boundaries.is_empty() {
+        let _ = writeln!(out, "  The boundaries this Plan names:");
+        for boundary in boundaries {
+            let _ = writeln!(out, "  - {}", boundary.text);
+        }
+    }
 
     heading(&mut out, "Criteria");
     for criterion in plan.criteria() {

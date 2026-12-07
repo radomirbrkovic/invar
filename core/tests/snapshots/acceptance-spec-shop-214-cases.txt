@@ -22,6 +22,7 @@ fakes_allowed: http, mail
 - A negative criterion (refused, 403, 404, not found, not changed) gets a control probe in the same test: the same request that must succeed for an allowed case, so that the test fails for the right reason before the code exists.
 - Every test must fail on an assertion before the code exists. A test that passes, or that fails on an error (a missing class), is refused by `invar acceptance lock`.
 - Write only test files, and helpers under the directory above. Never application code, the Plan, or a file with a locked `invar-lock:` line.
+- A locked test reaches the behavior through a boundary a client of the application uses: an HTTP route, a console command, a queued job or event entry point, or a public application service the Plan names as the boundary in its Implementation context. Which framework, and whether it is a feature or an integration test, is the test-writer's choice. A test that calls a class or method below that boundary ties the coder to a design the test invented, and the review reports it; `invar acceptance lock` cannot check it, since it never reads test code. Unit tests are the coder's own and are never locked.
 
 === Criteria ===
 

@@ -83,6 +83,14 @@ fn the_conventions_are_the_fixed_text_of_the_style() {
         "control probe",
         "fail on an assertion before the code exists",
         "Never application code, the Plan, or a file with a locked",
+        "A locked test reaches the behavior through a boundary a client of the application uses",
+        "an HTTP route, a console command, a queued job or event entry point, or a public \
+         application service the Plan names as the boundary in its Implementation context",
+        "Which framework, and whether it is a feature or an integration test, is the \
+         test-writer's choice",
+        "ties the coder to a design the test invented, and the review reports it",
+        "`invar acceptance lock` cannot check it",
+        "Unit tests are the coder's own and are never locked",
     ] {
         assert!(INTEGRATION.contains(rule), "{rule}");
     }
@@ -215,4 +223,41 @@ fn a_criterion_that_cites_an_invariant_is_known_by_its_id_alone() {
         "{out}"
     );
     assert!(!out.contains("AC3 (INV-3)"), "{out}");
+}
+
+#[test]
+fn the_boundary_rule_is_the_last_convention() {
+    let last = INTEGRATION.trim_end().rsplit("\n- ").next().unwrap();
+    assert!(last.starts_with("A locked test reaches the behavior through a boundary"));
+}
+
+#[test]
+fn a_plan_without_boundaries_adds_nothing_under_the_rule() {
+    let out = render(&plan(), &config(), &[]);
+    let conventions = INTEGRATION.replace("<TICKET>", "SHOP-214");
+    assert!(
+        out.contains(&format!("{conventions}\n=== Criteria ===")),
+        "{out}"
+    );
+    assert!(!out.contains("The boundaries this Plan names"), "{out}");
+}
+
+#[test]
+fn the_plans_boundaries_are_printed_right_under_the_rule_in_plan_order() {
+    let text = plan().to_text().replace(
+        "## Implementation context\n",
+        "## Implementation context\n- Boundary: OrderCancellation::cancel(Order, User)\n\
+         - AI_CONTEXT: between them.\n- Boundary: the `orders:expire-unpaid` command\n",
+    );
+    let plan = Plan::parse(&text, Mode::Light).unwrap();
+    let out = render(&plan, &config(), &[]);
+    let conventions = INTEGRATION.replace("<TICKET>", "SHOP-214");
+    assert!(
+        out.contains(&format!(
+            "{conventions}  The boundaries this Plan names:\n\
+             \x20 - OrderCancellation::cancel(Order, User)\n\
+             \x20 - the `orders:expire-unpaid` command\n\n=== Criteria ==="
+        )),
+        "{out}"
+    );
 }
