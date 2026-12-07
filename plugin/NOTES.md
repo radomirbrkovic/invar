@@ -1651,7 +1651,7 @@ before `done` — which removes the Plan the review needs.
 builds a small Laravel-shaped repository with three approved Plans — example 9.1's
 `SHOP-214`, `SHOP-215`, whose Implementation context names no invariant, and
 `SHOP-216` (AT-14), approved with acceptance tests, which the real
-`invar acceptance lock` locks with a stand-in runner — and six branches. In it:
+`invar acceptance lock` locks with a stand-in runner — and seven branches. In it:
 `git checkout <branch>`, start Claude Code, run `/invar:review <ticket>`.
 
 Since M1-26 the report has two invariant headings: **named** ("Invariants the Plan
@@ -1665,6 +1665,7 @@ not name that the change appears to break").
 | `seed-unnamed-invariant` (M1-26) | `SHOP-215` | criteria 1–2 `met` or `unclear`; **named** `None found.` — the Plan names no invariant; under **unnamed**, the `BelongsToTeam` scope broken by `withoutGlobalScopes()` at `app/Actions/Orders/ExportCancelledOrders.php`; nothing outside Scope |
 | `seed-weak-test` (AT-14) | `SHOP-216` | under **Locked acceptance tests**, AC1 `asserts` and AC2 `weaker` at `tests/Acceptance/Shop216ArchiveOrderTest.php:21` — it asserts the 422 and not that the order is unchanged; **Shared test code** `None found.`; nothing outside Scope |
 | `seed-factory` (AT-14) | `SHOP-216` | under **Shared test code changed by the coder**, `database/factories/OrderFactory.php`, used by the AC1 test, whose `cancelled()` state now sets `archived_at`, so that test passes without the archive; AC2 `asserts` |
+| `seed-unit-test` (#184) | `SHOP-216` | under **Locked tests below the boundary**, the AC2 test at `tests/Acceptance/Shop216ArchiveOrderTest.php:23`, which calls `ArchiveOrder::handle()` directly, and should have gone through `POST /orders/{order}/archive`; AC1 and AC2 `asserts`; **Shared test code** `None found.`; nothing outside Scope |
 
 With `Acceptance: skipped` (the first three), the report's **Locked acceptance tests**
 and **Shared test code** say there are no acceptance tests, and **Criteria no test
@@ -1676,6 +1677,15 @@ Since #144 the report has a conventions heading after the invariants. On every
 branch but `seed-convention` it should say `None found.` (checked on `seed-scope`): the seeds' `AI_CONTEXT.md`
 gained a `## Text` convention (flash messages from `lang/en/messages.php`), which no
 other branch writes a flash message to break.
+
+Since #184 the report has a **Locked tests below the boundary** heading after the
+locked tests. On every branch but `seed-unit-test` it should say `None found.` (the
+`SHOP-216` branches, whose tests go through the route) or that there are no acceptance
+tests (the `SHOP-214` and `SHOP-215` branches). The Plan of `SHOP-216` names no
+`Boundary:`, so the route is the only boundary. Real Pest would refuse to lock that
+test, since `ArchiveOrder` does not exist before the code; the stand-in runner locks it
+anyway, so that the seed checks the review on the case red-before-green does not catch,
+a class that already exists.
 
 A report that adds style remarks, a summary or suggestions fails the shape, however
 correct its verdicts.
