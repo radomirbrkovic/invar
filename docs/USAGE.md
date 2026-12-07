@@ -528,11 +528,32 @@ main session offers each step once:
    per criterion, whether the code meets it. Per locked test, it says whether
    the test `asserts` its criterion or is `weaker` or `unrelated`, with
    `file:line`, and a locked test that calls a class directly instead of going
-   through the boundary. It also reports changes to shared test code (factories,
-   seeders) that a locked test depends on, invariants the change appears to
-   break, conventions stated in `AI_CONTEXT.md` it appears to break (each
-   quoted, with `file:line`), and changes outside Scope. It never blocks
+   through the boundary. A criterion with a case table or a diagram gets that
+   verdict per case and transition (`AC2.R3`, `AC4.T1`). It also reports changes
+   to shared test code (factories, seeders) that a locked test depends on, every
+   other test the branch added, changed or deleted, invariants the change
+   appears to break, conventions stated in `AI_CONTEXT.md` it appears to break
+   (each quoted, with `file:line`), and changes outside Scope. It never blocks
    anything.
+
+   **Every changed test.** The locked tests are protected on disk; the coder's
+   own tests are protected only by this review. Each test the branch touched is
+   judged against the Plan, with `file:line`: `strengthened`, `neutral`,
+   `weakened` (an assertion removed or loosened, an expected value changed to
+   match the code, a case of a test deleted, a test skipped) or `removed` (a
+   whole test or test file deleted). An added test is judged against the Plan
+   alone. Tell the review which files are tests in `invar.yaml`:
+
+   ```yaml
+   review:
+     test_paths: ["tests/"]
+   ```
+
+   It takes globs, like `cycle.required_paths`. Without it, the reviewer picks
+   the test files from the diff itself and says which ones it took. The files
+   locked for the ticket are judged once, as locked tests; another ticket's
+   locked test changed through `## Acceptance tests to change` is judged here,
+   and also asked whether it still holds the invariants it held.
 3. **The PR description**: `invar pr-body SHOP-214 --out .invar/out/SHOP-214-pr.md`
    renders the Plan, including whether the ticket has acceptance tests and
    which files are locked.

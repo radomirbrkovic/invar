@@ -117,6 +117,22 @@
   - Refreshes when a Plan, a locked test or a report changes.
   - Finds `invar` from the setting `invar.path`, on `PATH`, or in the installed
     Claude Code plugin.
+- **The review judges every changed test, and locked tests per case** (#185).
+  - `review.test_paths` in `invar.yaml` (contract 2.10.0): globs, with the rules of
+    `cycle.required_paths`, naming which files are tests. No default.
+  - `invar review-input` ends with `=== Tests changed on the branch ===`: every file
+    the branch added, changed, deleted or renamed that the globs match, with its
+    status, then their diffs, under a budget of their own so a large change of code
+    never pushes the tests out. A file locked for the ticket is listed and marked, and
+    left to the locked tests; another ticket's locked file is marked with its ticket.
+    Without `test_paths`, the section says so.
+  - The reviewer judges each of those tests `strengthened`, `neutral`, `weakened` or
+    `removed`, with `file:line` and whether the change fits the Plan, under a new
+    heading `## Tests changed on the branch`. Without `test_paths` it picks the test
+    files from the diff and names them.
+  - The locked tests' verdicts (`asserts`, `weaker`, `unrelated`, `no locked test`)
+    are given per case and transition, `AC2.R3`, as `review-input` lists them.
+  - Still advisory: nothing blocks `invar done`.
 - **Locked tests reach the behavior through a public boundary** (#184).
   - `invar acceptance spec` states the rule for `style: integration`: a locked test
     goes through an HTTP route, a console command, a queued job or event entry point,
