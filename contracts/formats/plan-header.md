@@ -1,12 +1,12 @@
 # Contract: Plan header and required sections
 
-**Version:** 1.12.0 — invariants cited by case rows, and case rows held to the facts tables of `BUSINESS_CONTEXT.md`; see §10 for what changed and why
+**Version:** 1.13.0 — `Boundary:` items in Implementation context, naming the boundary locked tests go through; see §10 for what changed and why
 **Status:** stable
 **Implements:** §4a (Plan document structure), §4d (Checksums), §5c (Context
 delivery), §12 (Plan lifecycle); light mode L-1, L-2, L-5
 (`docs/TASKS-M1.md`); A-3, A-5, A-6 (`docs/TASKS-AT.md`); #158 (invariant ids, with
 `business-context.md`); #178 (case tables and state diagrams); #179 (invariants per
-case row, facts tables)
+case row, facts tables); #184 (the boundary of locked tests)
 **Read by:** the core (`format/`), the planner and coder agents (as prose),
 `/invar:review` (M1-20), any later reimplementation
 
@@ -511,8 +511,34 @@ error. Which ids the file defines is checked by `plan validate` (§6.6). Only th
 criterion's parentheses and in `BUSINESS_CONTEXT INV-<n>:` items are checked; an id
 mentioned in prose is not, since the core does not read prose (A-5).
 
+**A boundary is named as its own item** (*new in 1.13.0*): the public application
+service a locked acceptance test reaches the behavior through, when that is not an
+HTTP route, a console command or a queued job or event entry point (the conventions
+`invar acceptance spec` prints for `style: integration`).
+
+```
+- Boundary: OrderCancellation::cancel(Order, User)
+```
+
+`Boundary` exactly as written, then `:`, then text that is not empty after trimming;
+one boundary per item, and any number of items. The text is free-form and kept as
+written: the core never checks it against the code, since it does not parse code
+(A-5). An item whose first word, case-folded and without a trailing `:`, is `boundary`
+is meant as one: `- boundary: …`, `- BOUNDARY: …`, `- Boundary …` without the colon,
+and `- Boundary:` with nothing after it are errors at their line. `- Boundaries: …`
+and `- The boundary is …` are prose. A draft and a new approval are held to this; an
+approved Plan is not, and an item it holds that breaks it is simply not a boundary
+(D-31). A Plan without `Boundary:` items reads as before.
+
+`invar acceptance spec` prints the texts, in Plan order, right under the rule they
+serve, so that the test-writer sees them without reading the Plan. **Whether a locked
+test goes through that boundary is not checked on disk:** the core never parses test
+code. It is a convention the review reports (`## Locked tests below the boundary`),
+with red-before-green catching the common case, a test of a class that does not exist
+yet, which fails on an error rather than an assertion.
+
 The core does not parse the guidance text; it checks only that the section
-exists and is non-empty, and the ids above. The form is fixed anyway so a reviewer
+exists and is non-empty, the ids above, and the form of `Boundary:` items. The form is fixed anyway so a reviewer
 can see at a glance where a rule came from.
 
 **A distillate, never a copy.** Only what this ticket needs. A Plan that pastes
@@ -1293,6 +1319,24 @@ and the developer at the gate, next to the invariants; the developer knows which
 is out of date and decides. A malformed table is still an error, because then no
 warning it would lead to can be trusted (`business-context.md` D-11).
 
+**D-31 — A boundary is named in the Plan, and the core reads only that it is named**
+(1.13.0, #184). A locked test written before the code has to reach the behavior
+somehow, and when it calls a class or a method it had to invent, the lock ties the
+coder to that design and takes away the refactor step; after the merge it defends a
+structure rather than a behavior. A route, a console command and a job or event entry
+point are boundaries a client of the application uses, and need no naming. A public
+application service is a boundary only when someone decided it is one, so the Plan
+names it and the developer approves it with the rest. It is an item of
+`## Implementation context`, not a new section, because it is guidance to Phase 2 like
+the others, and a section the planner must always fill would be empty for most
+tickets. The core reads that the item is one and keeps its text, never what the text
+says: whether a class or a method exists, or whether a test calls it, is a question
+about code, which the core does not parse (A-5). A malformed item is an error, as a
+malformed invariant id is, because a boundary the developer approved and the
+test-writer never sees is worse than none. An approved Plan is not held to the form,
+as for tables (D-28): `- boundary: …` was prose before 1.13.0, and an approval must not
+need renewing for a rule written after it.
+
 ## 8. Open questions
 
 **OQ-1 — Re-approving an already approved Plan.** *Resolved in 1.3.0 by
@@ -1976,7 +2020,66 @@ says `RS` uses `Paypal`, and its `*` row says `Manual`, so no data row matches
 and the facts table's header line, and passes: the Plan is valid. `plan approve`
 prints the same warning at the gate.
 
+### 9.24 Valid — two boundaries
+
+Example 9.13, whose behavior is also reached by the nightly expiry job and by the
+support tool, which calls the service directly. Only the section that changes is shown.
+
+```markdown
+## Implementation context
+- AI_CONTEXT: controllers stay thin — the change lives in
+  `App\Actions\Orders\CancelOrder`
+- BUSINESS_CONTEXT INV-3: the cancel route loads the order through the
+  `BelongsToTeam` scope and never calls `withoutGlobalScopes()`
+- Boundary: OrderCancellation::cancel(Order, User)
+- Boundary: the `orders:expire-unpaid` console command
+```
+
+`invar acceptance spec` prints both texts, in this order, under its boundary rule. The
+test-writer may reach AC1 through the route, the command, or the service; a test that
+constructs `CancelOrder` and calls its `handle()` goes below all of them, and the review
+reports it.
+
+### 9.25 Invalid — items meant as boundaries
+
+```markdown
+## Implementation context
+- AI_CONTEXT: controllers stay thin.
+- boundary: OrderCancellation::cancel(Order, User)
+- Boundary OrderCancellation::cancel(Order, User)
+- Boundary:
+- Boundaries: the HTTP routes of the orders module
+```
+
+**Why invalid**, in a draft: the second item is `boundary`, not `Boundary`; the third
+has no colon; the fourth names nothing. Each is an error at its line (§6.3). The last is
+prose: its first word is not `boundary`. In an approved Plan the same items are not
+errors, and none of them is a boundary (D-31).
+
 ## 10. Version history
+
+**1.13.0 — `Boundary:` items in Implementation context (#184).**
+
+- §6.3: a new, optional kind of item, `- Boundary: <text>`, naming the public
+  application service a locked acceptance test reaches the behavior through. Any
+  number, one per item. The core reads that an item is one and its text, never what
+  the text says. An item whose first word is `boundary` in any case and is not that
+  form, or whose text is empty, is an error at its line in a draft and a new
+  approval; an approved Plan is not held to it. New D-31, examples 9.24 and 9.25.
+- `invar acceptance spec` prints the boundary rule of the `integration` style and,
+  under it, the Plan's `Boundary:` texts in Plan order.
+
+**Why:** a locked test that calls an internal class ties the coder to a design the
+test-writer invented (#184). Routes, commands and job or event entry points need no
+naming; a service is a boundary only when the developer approves it as one, and the
+test-writer reads the spec, not the Plan, so the core has to carry the text there.
+
+**Compatibility:** a Plan without `Boundary:` items is read as before, and its digest
+does not change. A draft holding an item whose first word is `boundary` and that is not
+`- Boundary: <text>`, which was prose under 1.12.0, is now refused until it is fixed.
+Every approved Plan stays valid (D-31). Whether a test goes through the boundary is a
+convention the review reports, not a check.
+
 
 **1.12.0 — invariants per case row, and case rows against the facts tables (#179).**
 
