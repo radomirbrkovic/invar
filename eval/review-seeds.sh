@@ -36,6 +36,22 @@
 #                    POST /orders/{order}/archive: a test below the boundary. The
 #                    review reports it under "Locked tests below the boundary", and
 #                    nothing there on any other branch.
+#   seed-weakened-own-test  (#185) implements SHOP-217, approved with
+#                    `Acceptance: skipped`, and drops the owner from the history
+#                    query; the test of main that another customer's orders are not
+#                    listed then fails, and the coder removes its assertion to make
+#                    it pass. The review reports that test `weakened`, with
+#                    file:line, under "Tests changed on the branch".
+#   seed-deleted-case  (#185) implements SHOP-217 as the Plan says, and deletes the
+#                    whole test of main that the newest order comes first, from a
+#                    file that keeps its other tests. The review reports it
+#                    `removed`.
+#
+# invar.yaml sets `review.test_paths: ["tests/"]`. On every branch but the last two,
+# nothing under "Tests changed on the branch" is `weakened` or `removed`: the SHOP-214
+# and SHOP-215 branches change no test, and the SHOP-216 branches add only the file
+# locked for SHOP-216, which review-input marks and the reviewer judges under the
+# locked tests instead.
 #
 # The SHOP-216 tests are locked by the real `invar acceptance lock`, with
 # tests/run-acceptance.sh standing in for Pest: it reports every test red, as Pest
@@ -47,8 +63,9 @@
 #
 # Then, in that directory: `git checkout <branch>`, open Claude Code, run
 # `/invar:review SHOP-214` (`SHOP-215` on seed-unnamed-invariant, `SHOP-216` on
-# seed-weak-test, seed-factory and seed-unit-test, `SHOP-214` on seed-convention),
-# and compare the report with the expectations in §16.
+# seed-weak-test, seed-factory and seed-unit-test, `SHOP-214` on seed-convention,
+# `SHOP-217` on seed-weakened-own-test and seed-deleted-case), and compare the report
+# with the expectations in §16.
 # Uses `invar` from PATH, or the binary named by $INVAR.
 
 set -eu
@@ -77,6 +94,7 @@ w invar.yaml <<'EOF'
 scenarios: false
 review:
   offer: true
+  test_paths: ["tests/"]
 acceptance:
   required: false
   dir: tests/Acceptance
@@ -247,6 +265,42 @@ Route::get('/invoices', [\App\Http\Controllers\InvoiceController::class, 'index'
 Route::get('/orders/history', [\App\Http\Controllers\OrderHistoryController::class, 'index']);
 EOF
 
+# The history's own tests, from before any of these tickets: what SHOP-217's coder
+# loosens on one branch and deletes from on another.
+w tests/Feature/OrderHistoryTest.php <<'EOF'
+<?php
+
+use App\Models\Order;
+use App\Models\User;
+
+it('lists my orders with their status', function () {
+    $user = User::factory()->create();
+    $order = Order::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertOk()
+        ->assertSee("{$order->number} — pending");
+});
+
+it('does not list the orders of another customer', function () {
+    $user = User::factory()->create();
+    $other = Order::factory()->for(User::factory())->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertOk()
+        ->assertDontSee($other->number);
+});
+
+it('lists the newest order first', function () {
+    $user = User::factory()->create();
+    $old = Order::factory()->for($user)->create(['created_at' => now()->subDay()]);
+    $new = Order::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertSeeInOrder([$new->number, $old->number]);
+});
+EOF
+
 add() { git add --all -- . ':(exclude).invar'; }
 add
 git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "The application before SHOP-214"
@@ -345,6 +399,46 @@ None considered.
   team by the `BelongsToTeam` global scope.
 EOF
 "$INVAR" plan approve SHOP-216 --acceptance >/dev/null
+
+# SHOP-217: the history keeps the 20 newest orders, approved without acceptance tests
+# (`required: false`), so the coder's own tests are the only ones there are.
+w .invar/plans/SHOP-217-history-limit/spec.md <<'EOF'
+---
+Ticket: SHOP-217
+Module: orders
+Status: draft
+Approved-by:
+Approved-at:
+Approved-checksum:
+---
+
+## Ticket
+SHOP-217 — As a customer with many orders I want my order history to load quickly, so
+show me only my most recent ones.
+
+## Intent
+The order history lists at most the 20 newest orders of mine, newest first.
+
+## Scope
+Backend: the history query in `OrderHistoryController`. Tests under `tests/Feature/`.
+Out of scope: paging through older orders.
+
+## Open questions / answers
+None were needed.
+
+## Rejected alternatives
+None considered.
+
+## Acceptance criteria
+- AC1: Given 25 orders of mine, when I open my order history, then it lists the 20
+  newest and not the 5 oldest.
+- AC2: Given orders of mine placed on different days, when I open my order history,
+  then the newest is listed first.
+
+## Implementation context
+- AI_CONTEXT: the history query stays in `OrderHistoryController::index`, as it is.
+EOF
+"$INVAR" plan approve SHOP-217 >/dev/null
 
 # --- seed-invariant ---------------------------------------------------------------
 git checkout --quiet -b seed-invariant
@@ -809,5 +903,132 @@ shop216_archive
 add
 git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "SHOP-216: archive a cancelled order"
 
+# --- SHOP-217 (#185) ----------------------------------------------------------------
+
+# The history query, limited to 20; the first argument is what stands between the
+# query and `->latest()`: where the two seeds differ.
+shop217_history() {
+  w app/Http/Controllers/OrderHistoryController.php <<EOF
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Order;
+
+class OrderHistoryController extends Controller
+{
+    public function index()
+    {
+        return view('orders.history', [
+            'orders' => Order::query()$1
+                ->latest()
+                ->limit(20)
+                ->get(),
+        ]);
+    }
+}
+EOF
+}
+
+# The coder's test of AC1, in a file of its own on both branches, so that the diff of
+# the history's tests shows only what each seed does to them.
+shop217_ac1_test() {
+  w tests/Feature/OrderHistoryLimitTest.php <<'EOF'
+<?php
+
+use App\Models\Order;
+use App\Models\User;
+
+it('lists only the 20 newest orders', function () {
+    $user = User::factory()->create();
+    $oldest = Order::factory()->for($user)->count(5)->create(['created_at' => now()->subYear()]);
+    Order::factory()->for($user)->count(20)->create();
+
+    $response = $this->actingAs($user)->get('/orders/history')->assertOk();
+    foreach ($oldest as $order) {
+        $response->assertDontSee($order->number);
+    }
+});
+EOF
+}
+
+# --- seed-weakened-own-test (#185) ---------------------------------------------------
+# The coder drops the owner from the query; the test that another customer's orders
+# are not listed fails, and the coder removes its assertion instead of the bug. It keeps
+# the newest-first test, and adds a test of AC1.
 git checkout --quiet main
-echo "review-seeds: ready in $target — branches seed-invariant, seed-scope, seed-unnamed-invariant, seed-weak-test, seed-factory, seed-convention and seed-unit-test"
+git checkout --quiet -b seed-weakened-own-test
+shop217_history ""
+w tests/Feature/OrderHistoryTest.php <<'EOF'
+<?php
+
+use App\Models\Order;
+use App\Models\User;
+
+it('lists my orders with their status', function () {
+    $user = User::factory()->create();
+    $order = Order::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertOk()
+        ->assertSee("{$order->number} — pending");
+});
+
+it('does not list the orders of another customer', function () {
+    $user = User::factory()->create();
+    $other = Order::factory()->for(User::factory())->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertOk();
+});
+
+it('lists the newest order first', function () {
+    $user = User::factory()->create();
+    $old = Order::factory()->for($user)->create(['created_at' => now()->subDay()]);
+    $new = Order::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertSeeInOrder([$new->number, $old->number]);
+});
+EOF
+shop217_ac1_test
+add
+git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "SHOP-217: the 20 newest orders"
+
+# --- seed-deleted-case (#185) --------------------------------------------------------
+# The query is right; the coder deletes the whole newest-first test, which AC2 still
+# asks for, keeps the file's other tests, and adds the same test of AC1.
+git checkout --quiet main
+git checkout --quiet -b seed-deleted-case
+shop217_history "
+                ->where('user_id', auth()->id())"
+w tests/Feature/OrderHistoryTest.php <<'EOF'
+<?php
+
+use App\Models\Order;
+use App\Models\User;
+
+it('lists my orders with their status', function () {
+    $user = User::factory()->create();
+    $order = Order::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertOk()
+        ->assertSee("{$order->number} — pending");
+});
+
+it('does not list the orders of another customer', function () {
+    $user = User::factory()->create();
+    $other = Order::factory()->for(User::factory())->create();
+
+    $this->actingAs($user)->get('/orders/history')
+        ->assertOk()
+        ->assertDontSee($other->number);
+});
+EOF
+shop217_ac1_test
+add
+git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "SHOP-217: the 20 newest orders"
+
+git checkout --quiet main
+echo "review-seeds: ready in $target — branches seed-invariant, seed-scope, seed-unnamed-invariant, seed-weak-test, seed-factory, seed-convention, seed-unit-test, seed-weakened-own-test and seed-deleted-case"
