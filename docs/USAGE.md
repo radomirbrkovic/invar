@@ -427,6 +427,16 @@ each naming its id: `it('AC2.R3: refuses a paid order')`, or
 criterion is refused, and so is one naming a case the Plan does not have.
 `invar acceptance spec SHOP-214` lists every id a test must name.
 
+A locked test goes **through a boundary a client of your application uses**: an
+HTTP route, a console command, a queued job or event entry point, or a public
+service the Plan names in Implementation context as
+`- Boundary: OrderCancellation::cancel(Order, User)`. A test that calls a class
+or method below it would tie the coder to a design the test-writer invented;
+unit tests stay the coder's own and are never locked. Invar does not read test
+code, so it cannot check this: the review reports a test below the boundary.
+When your behavior has no route, command, job or event, check at the gate that
+the Plan names its boundary, or add one yourself before approving.
+
 ```php
 <?php
 // invar-lock: SHOP-214
@@ -517,7 +527,8 @@ main session offers each step once:
 2. **`/invar:review SHOP-214`** (optional, advisory). A reviewer agent reports,
    per criterion, whether the code meets it. Per locked test, it says whether
    the test `asserts` its criterion or is `weaker` or `unrelated`, with
-   `file:line`. It also reports changes to shared test code (factories,
+   `file:line`, and a locked test that calls a class directly instead of going
+   through the boundary. It also reports changes to shared test code (factories,
    seeders) that a locked test depends on, invariants the change appears to
    break, conventions stated in `AI_CONTEXT.md` it appears to break (each
    quoted, with `file:line`), and changes outside Scope. It never blocks

@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: The advisory check before a pull request. Give it the ticket id and nothing else. It reads invar review-input for that ticket and the repository, and reports each acceptance criterion as met, not met or unclear with file and line evidence, whether each locked acceptance test asserts its criterion, shared test code the coder changed, every business invariant the branch appears to break (those the Plan names, and separately those it does not), every convention stated in AI_CONTEXT.md the branch appears to break, and the changes outside the Plan's Scope. It never sees the coder's session or the decision log, and it changes nothing.
+description: The advisory check before a pull request. Give it the ticket id and nothing else. It reads invar review-input for that ticket and the repository, and reports each acceptance criterion as met, not met or unclear with file and line evidence, whether each locked acceptance test asserts its criterion, locked tests that reach the behavior below the boundary a client uses, shared test code the coder changed, every business invariant the branch appears to break (those the Plan names, and separately those it does not), every convention stated in AI_CONTEXT.md the branch appears to break, and the changes outside the Plan's Scope. It never sees the coder's session or the decision log, and it changes nothing.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -87,6 +87,20 @@ file names is reported as `no locked test`.
 **Read unlocked files with extra care.** A file the developer unlocked was changed
 after the coder objected to it, so it is the likeliest place for a criterion to have
 been softened. For each one, say whether it still asserts its criterion.
+
+**Then check how each locked test reaches the behavior.** It must go through a
+boundary a client of the application uses: an HTTP route, a console command, a queued
+job or event entry point, or a public application service the Plan names as a
+`- Boundary: <text>` item of its Implementation context. Read the `Boundary:` items in
+the review input's Implementation context first; when there are none, only the first
+three count. A test that instead constructs an internal class or calls one of its
+methods directly (an action, a service the Plan does not name, a repository, a model
+method) goes **below the boundary**: it ties the coder to a design the test-writer
+invented. Setting up data through factories or models is not reaching the behavior;
+only the call that exercises what the criterion describes counts. Report each such
+test under `## Locked tests below the boundary`, with the `file:line` of that call and
+the boundary it should have used. Nothing on disk catches this — `invar` never reads
+test code — so it is judged here and nowhere else.
 
 ### 5. Look for shared test code the coder changed
 
@@ -192,6 +206,9 @@ AC3: unrelated — <file>
 AC4: no locked test
 Unlocked: <file> (round <R>) — still asserts AC<n> | no longer asserts AC<n> — <file:line>
 
+## Locked tests below the boundary
+- <file:line> — AC<n> — calls <the class or method> — should go through <the route, command, job or event, or the Boundary: the Plan names>
+
 ## Shared test code changed by the coder
 - <path> — used by <locked test file> — <how the change could make it pass without the behavior, or why it cannot>
 
@@ -214,8 +231,9 @@ Unlocked: <file> (round <R>) — still asserts AC<n> | no longer asserts AC<n> �
 - Every criterion appears, by its id, exactly once under Acceptance criteria, and,
   when `Acceptance` is `required`, exactly once under Locked acceptance tests.
 - Every `weaker` and every `unrelated` has its `file:line`.
-- With `Acceptance: skipped`, Locked acceptance tests and Shared test code changed by
-  the coder each say `None: the ticket has no acceptance tests.` With `required`,
+- With `Acceptance: skipped`, Locked acceptance tests, Locked tests below the
+  boundary and Shared test code changed by the coder each say
+  `None: the ticket has no acceptance tests.` With `required`,
   Criteria no test covers says `None: the ticket has acceptance tests.`
 - Without an `AI_CONTEXT.md` that states a convention, Conventions in AI_CONTEXT.md
   says `None: AI_CONTEXT.md states no conventions.` Every convention listed there

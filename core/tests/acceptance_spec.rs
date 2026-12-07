@@ -431,3 +431,28 @@ fn cases_and_transitions_are_listed_under_their_criterion_with_their_ids() {
     );
     assert_snapshot("acceptance-spec-shop-214-cases.txt", &output);
 }
+
+// --- boundaries (#184) ----------------------------------------------------------
+
+#[test]
+fn the_boundaries_the_plan_names_are_printed_under_the_rule() {
+    let project = Project::new(CONFIG);
+    let context = "- AI_CONTEXT: controllers stay thin\n\
+                   - Boundary: OrderCancellation::cancel(Order, User)\n\
+                   - BUSINESS_CONTEXT: a paid order is never cancelled here\n\
+                   - Boundary: the `orders:expire-unpaid` console command, run by the\n  \
+                   scheduler every night";
+    project.approve(&body(CRITERIA, context), Some("required"));
+    let output = stdout_of(project.spec().success().stderr(""));
+    assert!(
+        output.contains(
+            "are never locked.\n\
+             \x20 The boundaries this Plan names:\n\
+             \x20 - OrderCancellation::cancel(Order, User)\n\
+             \x20 - the `orders:expire-unpaid` console command, run by the scheduler every \
+             night\n\n=== Criteria ==="
+        ),
+        "{output}"
+    );
+    assert_snapshot("acceptance-spec-shop-214-boundaries.txt", &output);
+}
