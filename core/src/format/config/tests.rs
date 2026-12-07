@@ -66,7 +66,7 @@ fn contract_10_1_light_mode_project() {
         loaded.config,
         Config {
             scenarios: false,
-            review: Review { offer: true },
+            review: Review::default(),
             git: Git {
                 base_branch: Some("develop".to_owned())
             },
@@ -972,4 +972,57 @@ fn an_unknown_key_under_cycle_warns() {
     let loaded = read("cycle:\n  required_path: [\"app/**\"]\n");
     assert_eq!(warned_keys(&loaded), vec!["cycle.required_path"]);
     assert_eq!(loaded.config.cycle, Cycle::default());
+}
+
+// --- `review.test_paths` (§3.10) -------------------------------------------------
+
+#[test]
+fn contract_10_16_review_test_paths() {
+    let loaded = read(&contract_example("valid-review-test-paths"));
+    assert_eq!(
+        loaded.config.review.test_paths,
+        vec!["tests/", "src/**/*Test.php"]
+    );
+    assert!(loaded.config.review.offer);
+    assert!(loaded.warnings.is_empty());
+}
+
+#[test]
+fn contract_10_17_review_test_paths_as_a_string() {
+    let message = reject(&contract_example("invalid-review-test-paths-string"));
+    assert!(
+        message.contains("`review.test_paths` must be a list of patterns"),
+        "{message}"
+    );
+}
+
+#[test]
+fn absent_or_empty_test_paths_pick_out_no_file() {
+    for text in [
+        "",
+        "review:\n",
+        "review:\n  test_paths:\n",
+        "review:\n  test_paths: []\n",
+    ] {
+        assert!(read(text).config.review.test_paths.is_empty(), "{text:?}");
+    }
+}
+
+#[test]
+fn test_paths_must_be_valid_patterns() {
+    // Every bad pattern in one message, as for `cycle.required_paths`.
+    let message = reject("review:\n  test_paths: [\"\", \"/tests\", \"../x\", \"tests\\\\a\"]\n");
+    for says in ["empty", "absolute", "`..`", "`\\`"] {
+        assert!(message.contains(says), "{says}: {message}");
+    }
+    assert!(message.contains("`review.test_paths`:"), "{message}");
+    let message = reject("review:\n  test_paths: [12]\n");
+    assert!(message.contains("must be quoted"), "{message}");
+}
+
+#[test]
+fn an_unknown_key_under_review_still_warns_beside_test_paths() {
+    let loaded = read("review:\n  test_path: [\"tests/\"]\n  test_paths: [\"tests/\"]\n");
+    assert_eq!(warned_keys(&loaded), vec!["review.test_path"]);
+    assert_eq!(loaded.config.review.test_paths, vec!["tests/"]);
 }
