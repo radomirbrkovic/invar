@@ -1709,7 +1709,42 @@ file states, quoted in its words: anything else is the style the "Nothing else"
 rule keeps out. A convention a project linter enforces is still reported, with a
 line saying so when the review input shows the linter. Advisory, like the rest.
 
-Exercised on 2026-11-17 — see the iteration log.
+Exercised on 2026-11-17 — see the iteration log. (Since #185 it is step 9.)
+
+### Change: every changed test, and locked tests per case (#185)
+
+`review-input` ends with `=== Tests changed on the branch ===`: the files the branch
+added, changed, deleted or renamed that `review.test_paths` matches (`invar-yaml.md`
+2.10.0, §3.10), each with its status, then their diffs under a budget of their own.
+A new step 6 of `reviewer.md` judges each test there `strengthened`, `neutral`,
+`weakened` or `removed`, under a new heading **Tests changed on the branch** after
+**Shared test code changed by the coder**; the steps after it moved down by one.
+Reason: the locked tests are protected on disk, and every other test by nothing. With
+`Acceptance: skipped` the coder writes the only tests there are, and a coder that cannot
+make one pass can loosen it, delete a case or skip it, and the branch is green. The
+agent that wrote the code is not the one that judges whether its tests still test
+anything.
+
+- **What the core decides and what the reviewer does.** Which files are tests is the
+  team's glob, never a guess: the core knows no framework, so there is no default.
+  Without it the section says so, and the reviewer takes the tests from the diff and
+  names them in a `Taken as tests:` line, so the developer sees what was judged.
+- **Not judged twice.** A file locked for the ticket reviewed is listed and marked,
+  and its diff left out: step 4 judges it against its criterion. Another ticket's
+  locked file, changed through `## Acceptance tests to change`, is marked with its
+  ticket from its lock line, and the reviewer asks also whether it still holds the
+  invariants it held.
+- **`removed` against `weakened`.** `removed` is a whole test that no longer exists
+  (a test function, a deleted file); a case deleted inside a test that still runs is
+  `weakened`. An added test has no before, so it is judged against the Plan alone.
+- **Locked tests per case.** Step 4's `asserts`, `weaker` and `unrelated`, and `no
+  locked test`, are now given per id the `=== Acceptance tests ===` section lists:
+  `AC2.R3`, `AC4.T1`, as `review-input` lists them since #183. A criterion without
+  cases or transitions is answered as one. Before, the reviewer was handed files per
+  case and asked for a verdict per criterion, so a case no test asserted could hide
+  behind its criterion's `asserts`.
+
+Advisory, like the rest: nothing in this section blocks closing the cycle.
 
 ### Iteration log
 
