@@ -3058,3 +3058,51 @@ pre-fills Claude Code's prompt box without submitting it. The extension builds t
 `vscode.env.uriScheme` and passes it to `openExternal` from its parts, with the prompt
 percent-encoded. Run once in VS Code and once in Cursor, with a commit message holding
 `&`, `+` and `'`, and record the result here.
+
+## 29. Locked tests through a public boundary (#184)
+
+**The gap.** The test-writer chooses the framework and the kind of test, and should.
+But a test written before the code that calls a class or method has to invent that
+class: locked, it ties the coder to a design the test-writer made up, and after the
+merge it defends a structure rather than a behavior. Red-before-green refuses most of
+these, since a test of a class that does not exist fails on an error rather than an
+assertion, but not one that calls an existing class below the boundary, and the rule
+was stated nowhere the test-writer reads.
+
+**What changed in the core.** The `integration` conventions of `acceptance spec` end
+with the rule: a locked test reaches the behavior through an HTTP route, a console
+command, a queued job or event entry point, or a public application service the Plan
+names; a test below that ties the coder to an invented design and the review reports
+it; unit tests are the coder's own and never locked. A Plan names a service as
+`- Boundary: <text>` in Implementation context (`plan-header.md` 1.13.0, D-31), and the
+spec prints those texts right under the rule, since the test-writer reads the spec and
+not the Plan.
+
+**What changed in the prompts.**
+- `agents/reviewer.md`, step 4: after judging what each locked test asserts, check how
+  it reaches the behavior, reading the Plan's `Boundary:` items first, and report a
+  test below the boundary under the new `## Locked tests below the boundary`, with the
+  `file:line` of the call and the boundary it should have used. The heading stays when
+  empty, and says there are no acceptance tests under `skipped`.
+- `agents/planner.md`: a `Boundary:` item only when the behavior has no route, command
+  or job or event entry point a client uses; otherwise none. Decided with the
+  developer: a route needs no naming, and a Plan that always named one would add an
+  item to every gate for nothing.
+- `agents/test-writer.md` is unchanged: it follows `acceptance spec` (A-7), and
+  `plugin_prompts.rs` checks that it does not restate the rule.
+
+**This is a convention, not a check.** `invar` never parses test code, so nothing on
+disk knows whether a test goes through the boundary; the core does not even check that
+a `Boundary:` text names something that exists. The review catches a breach, and
+red-before-green catches the common case: a test of a class that does not exist yet
+ends in an error, which `acceptance lock` refuses. Nobody should read the rule in the
+spec as a guarantee.
+
+**Not shown at the gate or in the audit, for now.** The items are in Implementation
+context, which the developer reads and approves with the rest; the gate prints nothing
+new and the auditor's rules are unchanged (decided with the developer).
+
+**Not yet run on real tickets.** Whether the test-writer, given a named service, calls
+it rather than the class behind it, and whether the planner names one only when there
+is no client entry point. The seed in §16 checks the reviewer only. Record what changes
+here.

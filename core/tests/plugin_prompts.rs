@@ -1476,6 +1476,8 @@ fn the_reviewers_output_has_the_fixed_shape() {
         "AC3: unrelated —",
         "AC4: no locked test",
         "Unlocked: <file> (round <R>)",
+        // #184: a locked test that goes below the boundary a client uses.
+        "## Locked tests below the boundary",
         "## Shared test code changed by the coder",
         "## Criteria no test covers",
         "## Invariants the Plan names that the change appears to break",
@@ -1539,6 +1541,61 @@ fn the_reviewer_judges_each_locked_test_against_its_criterion() {
     assert!(flat.contains("criteria **no test covers** — as information, not as a defect"));
     assert!(
         meta["description"].contains("whether each locked acceptance test asserts its criterion")
+    );
+}
+
+#[test]
+fn the_reviewer_reports_locked_tests_below_the_boundary() {
+    // #184: a convention `invar` cannot check, since it never reads test code, so the
+    // review is where it is caught.
+    let (meta, body) = frontmatter("agents/reviewer.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    assert!(flat.contains("**Then check how each locked test reaches the behavior.**"));
+    // The boundaries a client uses, and the one the Plan may name.
+    assert!(flat.contains(
+        "an HTTP route, a console command, a queued job or event entry point, or a public \
+         application service the Plan names as a `- Boundary: <text>` item of its \
+         Implementation context"
+    ));
+    assert!(
+        flat.contains(
+            "Read the `Boundary:` items in the review input's Implementation context first"
+        )
+    );
+    assert!(flat.contains("goes **below the boundary**"));
+    assert!(flat.contains(
+        "under `## Locked tests below the boundary`, with the `file:line` of that call and \
+         the boundary it should have used"
+    ));
+    assert!(flat.contains("`invar` never reads test code"));
+    // An empty section stays, and `skipped` says why it is empty.
+    assert!(flat.contains(
+        "Locked acceptance tests, Locked tests below the boundary and Shared test code changed \
+         by the coder each say `None: the ticket has no acceptance tests.`"
+    ));
+    assert!(
+        meta["description"].contains("locked tests that reach the behavior below the boundary")
+    );
+}
+
+#[test]
+fn the_planner_names_a_boundary_only_without_a_client_entry_point() {
+    // #184: routes, commands and job or event entry points need no naming; the rule
+    // itself is in `acceptance spec`, not restated (A-7).
+    let (_, body) = frontmatter("agents/planner.md");
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains(
+        "**A boundary, only when the behavior has no HTTP route, console command, or queued \
+         job or event entry point** that a client of the application uses"
+    ));
+    assert!(flat.contains("`- Boundary: <Class::method(...)>`"));
+    assert!(flat.contains("Otherwise write none."));
+    // The test-writer does not restate the rule.
+    let (_, writer) = frontmatter("agents/test-writer.md");
+    assert!(
+        !writer.contains("Boundary"),
+        "the test-writer restates the boundary rule"
     );
 }
 
