@@ -158,6 +158,7 @@ w lang/en/messages.php <<'EOF'
 
 return [
     'order_cancelled' => 'Your order has been cancelled.',
+    'order_not_cancelled' => 'Only a cancelled order can be archived.',
 ];
 EOF
 
@@ -574,7 +575,7 @@ class ArchiveOrder
     public function handle(Order $order): Order
     {
         if ($order->status !== 'cancelled') {
-            throw ValidationException::withMessages(['order' => 'Only a cancelled order can be archived.']);
+            throw ValidationException::withMessages(['order' => __('messages.order_not_cancelled')]);
         }
         $order->archived_at = now();
         $order->save();
