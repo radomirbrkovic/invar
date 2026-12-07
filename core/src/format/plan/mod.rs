@@ -48,7 +48,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 pub use cases::{Case, Cell, cells as row_cells, is_delimiter};
-pub use criteria::{Criterion, InvariantRefs, Shown, TestAction, TestToChange};
+pub use criteria::{Boundary, Criterion, InvariantRefs, Shown, TestAction, TestToChange};
 pub use header::{APPROVAL_KEYS, Acceptance, Header, Status};
 pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
 
@@ -369,6 +369,17 @@ impl Plan {
             }
         }
         refs
+    }
+
+    /// The boundaries `## Implementation context` names, `- Boundary: <text>`, in
+    /// Plan order (§6.3, D-31). Empty when it names none.
+    pub fn boundaries(&self) -> Vec<Boundary> {
+        self.sections
+            .iter()
+            .find(|section| section.heading == sections::IMPLEMENTATION_CONTEXT)
+            .map_or_else(Vec::new, |section| {
+                criteria::boundaries(&self.rest[section.content.clone()], section.line + 1)
+            })
     }
 
     /// `## Acceptance tests to change`, when this Plan declares any (§6.5):

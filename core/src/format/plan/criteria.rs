@@ -727,6 +727,101 @@ pub(super) fn check_named_invariants(content: &str, first_line: usize, found: &m
     }
 }
 
+/// A boundary the Plan names in `## Implementation context`: `- Boundary: <text>`
+/// (§6.3, D-31). The text is kept as written and never compared with the code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Boundary {
+    /// After `Boundary:`, trimmed, with the item's continuation lines joined to it by
+    /// one space, as a wrapped criterion's are.
+    pub text: String,
+    /// The 1-based line of the item.
+    pub line: usize,
+}
+
+/// The form of an item's text, after its list marker.
+const BOUNDARY: &str = "Boundary:";
+
+/// What an item of `## Implementation context` says of a boundary.
+enum BoundaryItem<'a> {
+    /// `- Boundary: <text>`, with its text.
+    Valid(&'a str),
+    /// An item whose first word is `boundary` in any case, and that is not that form.
+    Malformed(&'a str),
+    None,
+}
+
+fn boundary_item(visible: &str) -> BoundaryItem<'_> {
+    let (is_item, text) = read_line(visible);
+    if !is_item {
+        return BoundaryItem::None;
+    }
+    let first = text
+        .split(|c: char| c.is_whitespace() || c == ':')
+        .next()
+        .unwrap_or("");
+    if !first.eq_ignore_ascii_case("boundary") {
+        return BoundaryItem::None;
+    }
+    match text.strip_prefix(BOUNDARY).map(str::trim) {
+        Some(rest) if !rest.is_empty() => BoundaryItem::Valid(rest),
+        _ => BoundaryItem::Malformed(text),
+    }
+}
+
+/// The boundaries `## Implementation context` names, whose `content` starts at line
+/// `first_line`, in file order. An item [`check_boundaries`] would refuse is not one:
+/// an approved Plan is not held to the form (D-31).
+pub(super) fn boundaries(content: &str, first_line: usize) -> Vec<Boundary> {
+    let mut found: Vec<Boundary> = Vec::new();
+    // Whether the last item was a boundary, so that its continuation lines join it.
+    let mut open = false;
+    let mut in_comment = false;
+    for (index, (raw, _)) in super::split_lines(content).into_iter().enumerate() {
+        let visible = without_comments(raw, &mut in_comment);
+        let (is_item, text) = read_line(&visible);
+        if is_item {
+            open = false;
+            if let BoundaryItem::Valid(text) = boundary_item(&visible) {
+                found.push(Boundary {
+                    text: text.to_owned(),
+                    line: first_line + index,
+                });
+                open = true;
+            }
+        } else if text.is_empty() || !raw.starts_with([' ', '\t']) {
+            open = false;
+        } else if open && let Some(last) = found.last_mut() {
+            last.text.push(' ');
+            last.text.push_str(text);
+        }
+    }
+    found
+}
+
+/// Check the form of the items `## Implementation context` means as boundaries
+/// (§6.3). For a draft and a new approval only (D-31).
+pub(super) fn check_boundaries(content: &str, first_line: usize, found: &mut Diagnostics) {
+    let mut in_comment = false;
+    for (index, (raw, _)) in super::split_lines(content).into_iter().enumerate() {
+        let visible = without_comments(raw, &mut in_comment);
+        if let BoundaryItem::Malformed(text) = boundary_item(&visible) {
+            let what = if text.starts_with(BOUNDARY) {
+                "`Boundary:` names nothing".to_owned()
+            } else {
+                format!("`{text}` is not a boundary item")
+            };
+            found.at(
+                first_line + index,
+                format!(
+                    "{what}; name the boundary a locked test goes through as \
+                     `- Boundary: <text>`, with `Boundary` exactly as written, then `:` and \
+                     the text (plan-header.md §6.3)"
+                ),
+            );
+        }
+    }
+}
+
 /// What `## Acceptance tests to change` allows for one path (§6.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestAction {
