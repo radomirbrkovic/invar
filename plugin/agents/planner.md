@@ -340,8 +340,13 @@ copy.
 - One item per rule or convention **this change actually touches**, as
   `- AI_CONTEXT: <guidance>` or, for an invariant,
   `- BUSINESS_CONTEXT INV-<n>: <guidance>` with the id `BUSINESS_CONTEXT.md` gives it. When the invariants there
-  have no ids, write `- BUSINESS_CONTEXT invariant: <guidance>`. Nothing else is a
-  valid source here. Never invent an id, and never add one to the file.
+  have no ids, write `- BUSINESS_CONTEXT invariant: <guidance>`. Apart from a
+  boundary, below, nothing else is a valid source here. Never invent an id, and never
+  add one to the file.
+- **A boundary, only when the behavior has no HTTP route, console command, or queued
+  job or event entry point** that a client of the application uses: name the public
+  application service a test should call, as `- Boundary: <Class::method(...)>`, one per
+  item, with `Boundary` written exactly so. Otherwise write none.
 - Say it in the terms of _this change_, in a sentence or two: not "every query
   must be scoped" but "the export loads the customer through the scoped model
   and never with `withoutGlobalScopes()`". Where the context names the mechanism

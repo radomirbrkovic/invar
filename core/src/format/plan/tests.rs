@@ -2152,3 +2152,136 @@ fn the_contracts_invalid_citation_example_is_refused() {
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("does not cite invariants"), "{found:#?}");
 }
+
+/// The items of an example that shows only `## Implementation context`.
+fn context_of_example(number: &str) -> String {
+    contract_example(number)
+        .strip_prefix("## Implementation context\n")
+        .unwrap()
+        .trim_end()
+        .to_owned()
+}
+
+fn boundary_texts(plan: &Plan) -> Vec<String> {
+    plan.boundaries().into_iter().map(|b| b.text).collect()
+}
+
+#[test]
+fn a_plan_without_boundary_items_names_none() {
+    assert!(parse(&valid()).boundaries().is_empty());
+}
+
+#[test]
+fn the_contracts_example_with_two_boundaries_is_valid_and_read_in_order() {
+    let text = with_context(&context_of_example("9.24"));
+    let plan = parse(&text);
+    assert_eq!(
+        boundary_texts(&plan),
+        [
+            "OrderCancellation::cancel(Order, User)",
+            "the `orders:expire-unpaid` console command"
+        ]
+    );
+    for (boundary, start) in plan
+        .boundaries()
+        .iter()
+        .zip(["- Boundary: Order", "- Boundary: the"])
+    {
+        let line = text.lines().nth(boundary.line - 1).unwrap();
+        assert!(line.starts_with(start), "{}: {line}", boundary.line);
+    }
+}
+
+#[test]
+fn a_boundary_is_its_text_as_written_and_a_wrapped_one_is_joined() {
+    let plan = parse(&with_context(
+        "- AI_CONTEXT: thin controllers.\n\
+         - Boundary:OrderCancellation::cancel(Order, User)\n\
+         * Boundary:   the support tool's `CancelOrderForCustomer` service,\n  \
+           called with the customer's id   \n\
+         - AI_CONTEXT: not part of it.\n  \
+           nor is this.",
+    ));
+    assert_eq!(
+        boundary_texts(&plan),
+        [
+            "OrderCancellation::cancel(Order, User)",
+            "the support tool's `CancelOrderForCustomer` service, called with the customer's id"
+        ]
+    );
+}
+
+#[test]
+fn prose_about_a_boundary_is_not_an_item() {
+    let plan = parse(&with_context(
+        "- AI_CONTEXT: the boundary is the route.\n\
+         - Boundaries: the HTTP routes of the orders module\n\
+         - The boundary is the route.\n\
+         Boundary: a line that is not an item",
+    ));
+    assert!(plan.boundaries().is_empty());
+}
+
+#[test]
+fn the_contracts_invalid_boundary_example_is_refused_at_each_line() {
+    let text = with_context(&context_of_example("9.25"));
+    let found = messages(&text, Mode::Light);
+    assert_eq!(found.len(), 3, "{found:#?}");
+    let first = text
+        .lines()
+        .position(|line| line.starts_with("- boundary:"))
+        .unwrap()
+        + 1;
+    assert!(
+        found[0].starts_with(&format!(
+            "line {first}: `boundary: OrderCancellation::cancel(Order, User)` is not a boundary item"
+        )),
+        "{found:#?}"
+    );
+    assert!(
+        found[1].starts_with(&format!(
+            "line {}: `Boundary OrderCancellation::cancel(Order, User)` is not a boundary item",
+            first + 1
+        )),
+        "{found:#?}"
+    );
+    assert!(
+        found[2].starts_with(&format!("line {}: `Boundary:` names nothing", first + 2)),
+        "{found:#?}"
+    );
+    for message in &found {
+        assert!(
+            message.contains("`- Boundary: <text>`") && message.contains("plan-header.md §6.3"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn every_case_of_the_first_word_is_meant_as_a_boundary() {
+    for item in [
+        "- BOUNDARY: x",
+        "- boundary x",
+        "- Boundary",
+        "- Boundary:   ",
+        "- [ ] boundary: x",
+    ] {
+        let found = messages(&with_context(item), Mode::Light);
+        assert_eq!(found.len(), 1, "{item}: {found:#?}");
+    }
+}
+
+#[test]
+fn an_approved_plan_is_not_held_to_the_boundary_form() {
+    let context =
+        context_of_example("9.25") + "\n- Boundary: OrderCancellation::cancel(Order, User)";
+    let approved = as_approved(&with_context(&context));
+    let plan = parse(&approved);
+    // Its malformed items are not boundaries; its well-formed one is.
+    assert_eq!(
+        boundary_texts(&plan),
+        ["OrderCancellation::cancel(Order, User)"]
+    );
+    // A new approval is held to the rule.
+    assert_eq!(Plan::problems_as_draft(&approved, Mode::Light).len(), 3);
+}

@@ -117,6 +117,25 @@
   - Refreshes when a Plan, a locked test or a report changes.
   - Finds `invar` from the setting `invar.path`, on `PATH`, or in the installed
     Claude Code plugin.
+- **Locked tests reach the behavior through a public boundary** (#184).
+  - `invar acceptance spec` states the rule for `style: integration`: a locked test
+    goes through an HTTP route, a console command, a queued job or event entry point,
+    or a public application service the Plan names. Which framework, and whether it
+    is a feature or an integration test, stays the test-writer's choice. Unit tests
+    are the coder's own and never locked.
+  - A Plan may name such a service in `## Implementation context` as
+    `- Boundary: <text>`, one per item (`plan-header.md` 1.13.0). `acceptance spec`
+    prints those texts right under the rule.
+  - In a draft, `plan validate` refuses an item meant as a boundary and malformed
+    (`- boundary: …`, `- Boundary` without a colon, or with nothing after it). An
+    approved Plan is not held to it.
+  - The planner names a boundary only when the behavior has no route, command, job or
+    event entry point.
+  - The review reports a locked test that calls a class or method directly, under
+    the new heading `## Locked tests below the boundary`, with its `file:line`.
+  - Invar never reads test code, so this is a convention the review checks, not a
+    check on disk. Red before green still refuses the common case: a test of a class
+    that does not exist yet.
 
 ### Changed
 

@@ -508,6 +508,21 @@ its criterion, with a note, until the file is locked again. `invar acceptance
 run` reports per case and transition, `AC2.R3: not passed`, because "AC2 is
 red" does not say which example of it failed.
 
+**Through a boundary a client uses, not below it.** A test written before the
+code that calls a class or method has to invent it; locked, it ties the coder
+to that design and takes away the refactor step, and after the merge it defends
+a structure rather than a behavior. So a locked test goes through an HTTP
+route, a console command, a queued job or event entry point, or a public
+application service the Plan names as `- Boundary: <text>` in its
+Implementation context. The framework, and whether it is a feature or an
+integration test, stay the test-writer's choice, and unit tests stay the
+coder's own, never locked. `invar acceptance spec` states the rule and prints
+the Plan's boundaries under it. **This is a convention, not a check:** Invar
+never parses test code, so nothing on disk knows what a test calls. The review
+reports a test below the boundary, and red before green catches the common
+case, since a test of a class that does not exist yet fails on an error, not
+an assertion.
+
 **After the merge, the locks keep working.** A lock needs no Plan, so `plan
 check` and `done` keep checking every locked file on every later ticket. `invar
 acceptance verify` needs no git history either, so a team that runs it in CI,
@@ -598,6 +613,7 @@ overestimate is worse than one you know the limits of.
 | Locked tests green (`done --results`) | **Boundary** against accidents | A locked test that did not run, failed, was skipped or passed only on a retry is refused, from the team's own report |
 | Invariants at the gate (`INV-<n>`) | Visibility | The developer sees every invariant the Plan leaves out before approving. It refuses nothing |
 | Case rows against the facts tables | Visibility | The developer sees every case row that is a combination `BUSINESS_CONTEXT.md` does not have. A warning, never a refusal |
+| Locked tests through a boundary a client uses (§8) | Convention | Stated in `acceptance spec`, with the Plan's `Boundary:` items; the review reports a test below it. Nothing on disk checks it, since Invar never reads test code |
 | `acceptance run` after `DONE` | Convenience | Stops the main session offering a review of red tests |
 | `plan guard` hook | Convenience | Saves the agent a wasted edit, and makes it hand the developer's commands back. It sees only the edit tools and reads command lines, not a shell, so a script gets past it; the checksum and the digests still catch the result |
 | Plan audit | Advisory | An agent's assessment of the draft, with a report the CLI computes. It never refuses an approval |

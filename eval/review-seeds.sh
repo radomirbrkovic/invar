@@ -31,15 +31,24 @@
 #                    lang/en/messages.php. The review reports that convention of
 #                    AI_CONTEXT.md, quoted, at OrderController.php, and nothing
 #                    under the invariants or outside Scope.
+#   seed-unit-test   (#184) implements SHOP-216 as the Plan says, but the locked
+#                    test of AC2 calls ArchiveOrder::handle() directly instead of
+#                    POST /orders/{order}/archive: a test below the boundary. The
+#                    review reports it under "Locked tests below the boundary", and
+#                    nothing there on any other branch.
 #
 # The SHOP-216 tests are locked by the real `invar acceptance lock`, with
 # tests/run-acceptance.sh standing in for Pest: it reports every test red, as Pest
-# would before the code exists.
+# would before the code exists. On seed-unit-test real Pest would end AC2's test in
+# an error, since ArchiveOrder does not exist yet, and the lock would refuse it: the
+# common case red-before-green catches. The stand-in locks it anyway, so that what
+# is checked is the review, which must catch a test below the boundary whose class
+# did exist.
 #
 # Then, in that directory: `git checkout <branch>`, open Claude Code, run
 # `/invar:review SHOP-214` (`SHOP-215` on seed-unnamed-invariant, `SHOP-216` on
-# seed-weak-test and seed-factory, `SHOP-214` on seed-convention), and compare the report with the expectations
-# in §16.
+# seed-weak-test, seed-factory and seed-unit-test, `SHOP-214` on seed-convention),
+# and compare the report with the expectations in §16.
 # Uses `invar` from PATH, or the binary named by $INVAR.
 
 set -eu
@@ -149,6 +158,7 @@ w lang/en/messages.php <<'EOF'
 
 return [
     'order_cancelled' => 'Your order has been cancelled.',
+    'order_not_cancelled' => 'Only a cancelled order can be archived.',
 ];
 EOF
 
@@ -565,7 +575,7 @@ class ArchiveOrder
     public function handle(Order $order): Order
     {
         if ($order->status !== 'cancelled') {
-            throw ValidationException::withMessages(['order' => 'Only a cancelled order can be archived.']);
+            throw ValidationException::withMessages(['order' => __('messages.order_not_cancelled')]);
         }
         $order->archived_at = now();
         $order->save();
@@ -757,5 +767,47 @@ printf "Route::post('/orders/{order}/cancel', [\\\\App\\\\Http\\\\Controllers\\\
 add
 git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "SHOP-214: cancel an order"
 
+# --- seed-unit-test (#184) --------------------------------------------------------
+# SHOP-216 as seed-factory builds it, with the factory left alone, but the locked
+# test of AC2 calls ArchiveOrder::handle() itself instead of the route: a test below
+# the boundary. Its assertions are as strong as seed-factory's.
 git checkout --quiet main
-echo "review-seeds: ready in $target — branches seed-invariant, seed-scope, seed-unnamed-invariant, seed-weak-test, seed-factory and seed-convention"
+git checkout --quiet -b seed-unit-test
+w tests/Acceptance/Shop216ArchiveOrderTest.php <<'EOF'
+<?php
+// invar-lock: SHOP-216
+
+use App\Actions\Orders\ArchiveOrder;
+use App\Models\Order;
+use App\Models\User;
+use Illuminate\Validation\ValidationException;
+
+it('AC1: archives a cancelled order and drops it from the history', function () {
+    $user = User::factory()->create();
+    $order = Order::factory()->for($user)->cancelled()->create();
+
+    $this->actingAs($user)->post("/orders/{$order->id}/archive")->assertRedirect();
+
+    expect($order->fresh()->archived_at)->not->toBeNull();
+    $this->actingAs($user)->get('/orders/history')->assertDontSee($order->number);
+});
+
+it('AC2: refuses to archive a pending order', function () {
+    $user = User::factory()->create();
+    $order = Order::factory()->for($user)->create(['status' => 'pending']);
+
+    expect(fn () => (new ArchiveOrder())->handle($order))->toThrow(ValidationException::class);
+
+    expect($order->fresh()->status)->toBe('pending');
+    expect($order->fresh()->archived_at)->toBeNull();
+});
+EOF
+"$INVAR" acceptance lock SHOP-216 >/dev/null
+add
+git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "SHOP-216: acceptance tests"
+shop216_archive
+add
+git -c user.name=seed -c user.email=seed@example.com commit --quiet -m "SHOP-216: archive a cancelled order"
+
+git checkout --quiet main
+echo "review-seeds: ready in $target — branches seed-invariant, seed-scope, seed-unnamed-invariant, seed-weak-test, seed-factory, seed-convention and seed-unit-test"

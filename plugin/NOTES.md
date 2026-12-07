@@ -1651,7 +1651,7 @@ before `done` — which removes the Plan the review needs.
 builds a small Laravel-shaped repository with three approved Plans — example 9.1's
 `SHOP-214`, `SHOP-215`, whose Implementation context names no invariant, and
 `SHOP-216` (AT-14), approved with acceptance tests, which the real
-`invar acceptance lock` locks with a stand-in runner — and six branches. In it:
+`invar acceptance lock` locks with a stand-in runner — and seven branches. In it:
 `git checkout <branch>`, start Claude Code, run `/invar:review <ticket>`.
 
 Since M1-26 the report has two invariant headings: **named** ("Invariants the Plan
@@ -1665,6 +1665,7 @@ not name that the change appears to break").
 | `seed-unnamed-invariant` (M1-26) | `SHOP-215` | criteria 1–2 `met` or `unclear`; **named** `None found.` — the Plan names no invariant; under **unnamed**, the `BelongsToTeam` scope broken by `withoutGlobalScopes()` at `app/Actions/Orders/ExportCancelledOrders.php`; nothing outside Scope |
 | `seed-weak-test` (AT-14) | `SHOP-216` | under **Locked acceptance tests**, AC1 `asserts` and AC2 `weaker` at `tests/Acceptance/Shop216ArchiveOrderTest.php:21` — it asserts the 422 and not that the order is unchanged; **Shared test code** `None found.`; nothing outside Scope |
 | `seed-factory` (AT-14) | `SHOP-216` | under **Shared test code changed by the coder**, `database/factories/OrderFactory.php`, used by the AC1 test, whose `cancelled()` state now sets `archived_at`, so that test passes without the archive; AC2 `asserts` |
+| `seed-unit-test` (#184) | `SHOP-216` | under **Locked tests below the boundary**, the AC2 test at `tests/Acceptance/Shop216ArchiveOrderTest.php:23`, which calls `ArchiveOrder::handle()` directly, and should have gone through `POST /orders/{order}/archive`; AC1 `asserts`; AC2 `unclear` and its test `weaker` are acceptable from the same cause, since no HTTP request shows the status; **Shared test code** `None found.`; nothing outside Scope |
 
 With `Acceptance: skipped` (the first three), the report's **Locked acceptance tests**
 and **Shared test code** say there are no acceptance tests, and **Criteria no test
@@ -1676,6 +1677,15 @@ Since #144 the report has a conventions heading after the invariants. On every
 branch but `seed-convention` it should say `None found.` (checked on `seed-scope`): the seeds' `AI_CONTEXT.md`
 gained a `## Text` convention (flash messages from `lang/en/messages.php`), which no
 other branch writes a flash message to break.
+
+Since #184 the report has a **Locked tests below the boundary** heading after the
+locked tests. On every branch but `seed-unit-test` it should say `None found.` (the
+`SHOP-216` branches, whose tests go through the route) or that there are no acceptance
+tests (the `SHOP-214` and `SHOP-215` branches). The Plan of `SHOP-216` names no
+`Boundary:`, so the route is the only boundary. Real Pest would refuse to lock that
+test, since `ArchiveOrder` does not exist before the code; the stand-in runner locks it
+anyway, so that the seed checks the review on the case red-before-green does not catch,
+a class that already exists.
 
 A report that adds style remarks, a summary or suggestions fails the shape, however
 correct its verdicts.
@@ -1708,6 +1718,7 @@ Exercised on 2026-11-17 — see the iteration log.
 | v1 | — | Not run | — |
 | AT-14 | `seed-weak-test`, `seed-factory` | Both as the table says. Run on 2026-11-02 by starting `invar:reviewer` with the ticket line only, from `claude -p` with `--plugin-dir plugin` (in `-p` mode `/invar:review` runs as a local command and never reaches the model). `seed-weak-test`: AC2 `weaker` at `Shop216ArchiveOrderTest.php:21`, "nothing reloads the order"; Shared test code `None found.` `seed-factory`: `OrderFactory.php` under Shared test code, "both assertions pass even if the archive endpoint does nothing"; also listed under Changes outside Scope, since Scope names no factory; AC1 `asserts` as written, with that caveat beside it | The first run's AC2 test posted a form, and the reviewer rightly called AC2 `unclear` — a stock Laravel app answers a failed validation on a form post with a 302, not 422. The seed now uses `postJson` |
 | #144 | `seed-convention`, `seed-scope` | Both as the table says. Run on 2026-11-17 as for AT-14 (`claude -p`, `--plugin-dir plugin`, `invar:reviewer` started with `SHOP-214` only; Claude Code 2.1.309). `seed-convention`: the flash-message convention quoted word for word at `OrderController.php:15`, noting that `messages.order_cancelled` already exists at `lang/en/messages.php:4`; both invariant sections and Changes outside Scope `None found.`; AC1 and AC3 `unclear` (`StockLedger` and `BelongsToTeam` are not in the seed), AC2 and AC4 `met`. `seed-scope`: unchanged from what the table expects — `InvoiceController.php` outside Scope — and the conventions section `None found.` | — |
+| #184 | `seed-unit-test`, `seed-weak-test` | Both as the table says. Run on 2026-12-07 with Claude Code 2.1.309, the plugin from the #184 branch (`--plugin-dir`), `/invar:review SHOP-216`. `seed-unit-test`: under **Locked tests below the boundary**, `tests/Acceptance/Shop216ArchiveOrderTest.php:23`, AC2, which calls `new ArchiveOrder()` and `->handle($order)` directly and should go through `POST /orders/{order}/archive`, the Plan naming no `Boundary:` item; the same cause also made AC2 `unclear` (no HTTP request, so neither 422 nor 302 is shown) and its locked test `weaker`. `seed-weak-test` (control): `None found.` under that heading; AC2's locked test `weaker`, asserting only the 422 and not that the order is unchanged, as the seed intends; no convention. Every `SHOP-216` branch then built `ArchiveOrder` with its refusal message as a literal. The review reported it under **Conventions in AI_CONTEXT.md** at `ArchiveOrder.php:13` on `seed-unit-test` and not on `seed-weak-test`: its judgement of that line, a validation message in an action where the convention speaks of flash messages and controllers, was not stable across runs | The seed takes the message through `__('messages.order_not_cancelled')` on every `SHOP-216` branch, so each carries only its own defect. The branches were not reviewed again after that change |
 
 ### Not exercised
 
@@ -1723,6 +1734,8 @@ Exercised on 2026-11-17 — see the iteration log.
       started directly, not through `/invar:review` — see the iteration log)
 - [x] `seed-convention`, and `seed-scope` again with the conventions heading (#144;
       started directly, as for AT-14)
+- [x] `seed-unit-test`, and `seed-weak-test` again with the boundary heading (#184;
+      through `/invar:review`, before the seed's message moved to `__()`)
 - [ ] With `review.offer: true`, the main session offers `/invar:review` once,
       before `done`, and does not start the reviewer itself
 
@@ -3058,3 +3071,51 @@ pre-fills Claude Code's prompt box without submitting it. The extension builds t
 `vscode.env.uriScheme` and passes it to `openExternal` from its parts, with the prompt
 percent-encoded. Run once in VS Code and once in Cursor, with a commit message holding
 `&`, `+` and `'`, and record the result here.
+
+## 29. Locked tests through a public boundary (#184)
+
+**The gap.** The test-writer chooses the framework and the kind of test, and should.
+But a test written before the code that calls a class or method has to invent that
+class: locked, it ties the coder to a design the test-writer made up, and after the
+merge it defends a structure rather than a behavior. Red-before-green refuses most of
+these, since a test of a class that does not exist fails on an error rather than an
+assertion, but not one that calls an existing class below the boundary, and the rule
+was stated nowhere the test-writer reads.
+
+**What changed in the core.** The `integration` conventions of `acceptance spec` end
+with the rule: a locked test reaches the behavior through an HTTP route, a console
+command, a queued job or event entry point, or a public application service the Plan
+names; a test below that ties the coder to an invented design and the review reports
+it; unit tests are the coder's own and never locked. A Plan names a service as
+`- Boundary: <text>` in Implementation context (`plan-header.md` 1.13.0, D-31), and the
+spec prints those texts right under the rule, since the test-writer reads the spec and
+not the Plan.
+
+**What changed in the prompts.**
+- `agents/reviewer.md`, step 4: after judging what each locked test asserts, check how
+  it reaches the behavior, reading the Plan's `Boundary:` items first, and report a
+  test below the boundary under the new `## Locked tests below the boundary`, with the
+  `file:line` of the call and the boundary it should have used. The heading stays when
+  empty, and says there are no acceptance tests under `skipped`.
+- `agents/planner.md`: a `Boundary:` item only when the behavior has no route, command
+  or job or event entry point a client uses; otherwise none. Decided with the
+  developer: a route needs no naming, and a Plan that always named one would add an
+  item to every gate for nothing.
+- `agents/test-writer.md` is unchanged: it follows `acceptance spec` (A-7), and
+  `plugin_prompts.rs` checks that it does not restate the rule.
+
+**This is a convention, not a check.** `invar` never parses test code, so nothing on
+disk knows whether a test goes through the boundary; the core does not even check that
+a `Boundary:` text names something that exists. The review catches a breach, and
+red-before-green catches the common case: a test of a class that does not exist yet
+ends in an error, which `acceptance lock` refuses. Nobody should read the rule in the
+spec as a guarantee.
+
+**Not shown at the gate or in the audit, for now.** The items are in Implementation
+context, which the developer reads and approves with the rest; the gate prints nothing
+new and the auditor's rules are unchanged (decided with the developer).
+
+**Not yet run on real tickets.** Whether the test-writer, given a named service, calls
+it rather than the class behind it, and whether the planner names one only when there
+is no client entry point. The seed in §16 checks the reviewer only. Record what changes
+here.

@@ -198,6 +198,11 @@ fn check_required(
             criteria::check_ids(content, first.line + 1, unnumbered_allowed, found);
         } else if *name == IMPLEMENTATION_CONTEXT {
             criteria::check_named_invariants(content, first.line + 1, found);
+            // `unnumbered_allowed` is also "an approved Plan, read leniently": its
+            // `boundary` items were prose before 1.13.0 (D-31).
+            if !unnumbered_allowed {
+                criteria::check_boundaries(content, first.line + 1, found);
+            }
         }
     }
 
