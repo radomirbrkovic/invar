@@ -384,6 +384,105 @@ pub fn branch_diff(dir: &Path, base: &str) -> Result<BranchDiff, GitError> {
     })
 }
 
+/// How a file differs between the merge base and `HEAD`, as `git diff --name-status`
+/// tells it with renames found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeKind {
+    Added,
+    Modified,
+    Deleted,
+    Renamed,
+}
+
+/// One file the branch changed (#185): its path relative to `dir`, the directory the
+/// diff ran in, with `/` separators, and the old one of a rename.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    pub kind: ChangeKind,
+    pub path: String,
+    /// The path before a rename; `None` for every other kind.
+    pub old_path: Option<String>,
+    /// Lines added and deleted; `None` for a binary file.
+    pub lines: Option<(u64, u64)>,
+}
+
+/// Every file committed on the branch since `fork`, in `dir` and below, with `.invar/`
+/// left out, as [`branch_diff`] compares them: sorted by path, a rename by its new one.
+///
+/// `--relative`, unlike the patch, because the caller matches these paths against
+/// patterns written relative to the project root. `-z`, so that no path is quoted.
+pub fn branch_files(dir: &Path, fork: &str) -> Result<Vec<ChangedFile>, GitError> {
+    const COMMAND: &str = "git diff --name-status";
+    let names = review_diff(dir, fork, &["--relative", "--name-status", "-z"])?;
+    let counts = review_diff(dir, fork, &["--relative", "--numstat", "-z"])?;
+
+    let mut lines = std::collections::BTreeMap::new();
+    let mut fields = counts.split('\0');
+    while let Some(record) = fields.next().filter(|record| !record.is_empty()) {
+        // `<added>\t<deleted>\t<path>`, or `<added>\t<deleted>\t` then the two names of
+        // a rename as fields of their own; `-` for both counts of a binary file.
+        let mut parts = record.splitn(3, '\t');
+        let (added, deleted, path) = (parts.next(), parts.next(), parts.next());
+        let path = match path {
+            Some("") => {
+                fields.next();
+                fields.next()
+            }
+            other => other,
+        };
+        if let (Some(added), Some(deleted), Some(path)) = (added, deleted, path) {
+            let counted = added.parse().ok().zip(deleted.parse().ok());
+            lines.insert(path.to_owned(), counted);
+        }
+    }
+
+    let mut files = Vec::new();
+    let mut fields = names.split('\0');
+    while let Some(status) = fields.next().filter(|status| !status.is_empty()) {
+        let unexpected = || GitError::UnexpectedOutput {
+            command: COMMAND,
+            output: names.trim().to_owned(),
+        };
+        // A rename carries a similarity score (`R087`) and two paths; a change of a file's
+        // type (`T`) is a change of the file. Copies are not looked for.
+        let (kind, old_path) = match status.as_bytes()[0] {
+            b'A' | b'C' => (ChangeKind::Added, None),
+            b'M' | b'T' => (ChangeKind::Modified, None),
+            b'D' => (ChangeKind::Deleted, None),
+            b'R' => (
+                ChangeKind::Renamed,
+                Some(fields.next().ok_or_else(unexpected)?.to_owned()),
+            ),
+            _ => return Err(unexpected()),
+        };
+        let path = fields.next().ok_or_else(unexpected)?.to_owned();
+        files.push(ChangedFile {
+            kind,
+            lines: lines.get(&path).copied().flatten(),
+            path,
+            old_path,
+        });
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+/// The patch of [`branch_diff`] limited to `paths`, relative to `dir`: each taken as
+/// written, never as a pattern. Give both names of a rename, so that it is still found.
+pub fn branch_patch(dir: &Path, fork: &str, paths: &[&str]) -> Result<String, GitError> {
+    let literal: Vec<String> = paths
+        .iter()
+        .map(|path| format!(":(literal){path}"))
+        .collect();
+    let literal: Vec<&str> = literal.iter().map(String::as_str).collect();
+    review_diff_of(
+        dir,
+        fork,
+        &["--unified=3", "--inter-hunk-context=0"],
+        &literal,
+    )
+}
+
 /// The commit where `HEAD` left `base`: `git merge-base`. A shallow clone may not have
 /// one, and then git's own words say so.
 pub fn merge_base(dir: &Path, base: &str) -> Result<String, GitError> {
@@ -937,10 +1036,22 @@ fn blob(dir: &Path, oid: &str) -> Result<Vec<u8>, GitError> {
 }
 
 fn review_diff(dir: &Path, fork: &str, extra: &[&str]) -> Result<String, GitError> {
+    review_diff_of(dir, fork, extra, &["."])
+}
+
+/// [`review_diff`] of `paths` only, `.invar/` still left out.
+fn review_diff_of(
+    dir: &Path,
+    fork: &str,
+    extra: &[&str],
+    paths: &[&str],
+) -> Result<String, GitError> {
     const COMMAND: &str = "git diff";
     let mut args: Vec<&str> = REVIEW_DIFF.to_vec();
     args.extend_from_slice(extra);
-    args.extend([fork, "HEAD", "--", ".", ":(exclude).invar"]);
+    args.extend([fork, "HEAD", "--"]);
+    args.extend_from_slice(paths);
+    args.push(":(exclude).invar");
     let output = run(dir, &args)?;
     if !output.status.success() {
         return Err(failed(COMMAND, &output));

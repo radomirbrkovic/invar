@@ -32,7 +32,12 @@
 //! 4. the **diff** of the branch against the base branch (`git::branch_diff`).
 //!    Above [`DIFF_BUDGET`] characters the patch is left out and the changed
 //!    files are listed with their line counts instead; the reviewer reads what
-//!    it needs from the repository itself.
+//!    it needs from the repository itself;
+//! 5. the **tests changed on the branch** (#185): the changed files
+//!    `review.test_paths` matches, each with its status, then their patch, under a
+//!    budget of its own, so that a large change of code never pushes the tests
+//!    out. A file locked for the ticket reviewed is listed and marked, and its
+//!    patch left out: it is judged under the locked tests (invar-yaml.md §3.10).
 //!
 //! What it never contains: the decision log (`.invar/` is left out of the
 //! diff, and the log is not read), and anything of the coder's session. The
@@ -44,9 +49,11 @@ use crate::acceptance::ids;
 use crate::acceptance::verify::no_section_warning;
 use crate::context::Binding;
 use crate::context::invariants::Invariants;
+use crate::format::glob;
+use crate::format::lock;
 use crate::format::plan::{ACCEPTANCE_TESTS_TO_CHANGE, Plan};
 use crate::fs::ProjectRoot;
-use crate::git::{self, GitError};
+use crate::git::{self, ChangeKind, ChangedFile, GitError};
 use crate::pr_body::acceptance::{LockedFile, Tests};
 use crate::pr_body::strip_blank_edges;
 
@@ -99,6 +106,129 @@ pub fn collect(root: &ProjectRoot, base: &str, budget: usize) -> Result<Diff, Gi
     Ok(choose(branch.patch, &branch.numstat, budget))
 }
 
+/// The test files the branch changed (invar-yaml.md §3.10), as they will be shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestChanges {
+    /// `review.test_paths` is absent or empty.
+    NotSet,
+    /// The changed files the patterns match, sorted by path; none is the empty list.
+    Changed {
+        files: Vec<TestFile>,
+        diffs: TestDiffs,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestFile {
+    pub change: ChangedFile,
+    /// Whose locked test it is, read from its lock line.
+    pub locked: Option<LockedFor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LockedFor {
+    /// The ticket reviewed: judged under the locked tests, not here (D-23).
+    Reviewed,
+    /// Another ticket, named (D-24).
+    Other(String),
+}
+
+/// The patch of the listed files but those locked for the ticket reviewed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestDiffs {
+    /// Every listed file is locked for the ticket reviewed, or none is listed.
+    Nothing,
+    Full(String),
+    /// Over the budget: left out.
+    Over {
+        chars: usize,
+        budget: usize,
+    },
+}
+
+/// Which changed files of the branch in `root` are tests, by `patterns`, with their
+/// patch within `budget`. `acceptance_dir` is where a lock line is looked for, when the
+/// `acceptance` section is present; `ticket` is the ticket reviewed.
+pub fn collect_tests(
+    root: &ProjectRoot,
+    base: &str,
+    patterns: &[String],
+    acceptance_dir: Option<&str>,
+    ticket: &str,
+    budget: usize,
+) -> Result<TestChanges, GitError> {
+    if patterns.is_empty() {
+        return Ok(TestChanges::NotSet);
+    }
+    let dir = root.path();
+    let fork = git::merge_base(dir, base)?;
+    let mut files = Vec::new();
+    for change in git::branch_files(dir, &fork)? {
+        let is_test = |path: &str| glob::first_match(patterns, path).is_some();
+        if !is_test(&change.path) && !change.old_path.as_deref().is_some_and(is_test) {
+            continue;
+        }
+        let locked = match acceptance_dir {
+            Some(acceptance) if under(&change.path, acceptance) => {
+                // A deleted file's lock line is the one it had.
+                let rev = if change.kind == ChangeKind::Deleted {
+                    fork.as_str()
+                } else {
+                    "HEAD"
+                };
+                locked_for(git::file_at(dir, rev, &change.path)?.as_deref(), ticket)
+            }
+            _ => None,
+        };
+        files.push(TestFile { change, locked });
+    }
+
+    let mut shown: Vec<&str> = Vec::new();
+    for file in files
+        .iter()
+        .filter(|file| file.locked != Some(LockedFor::Reviewed))
+    {
+        shown.extend(file.change.old_path.as_deref());
+        shown.push(&file.change.path);
+    }
+    let diffs = if shown.is_empty() {
+        TestDiffs::Nothing
+    } else {
+        let patch = git::branch_patch(dir, &fork, &shown)?;
+        let chars = patch.chars().count();
+        if patch.trim().is_empty() {
+            TestDiffs::Nothing
+        } else if chars <= budget {
+            TestDiffs::Full(patch)
+        } else {
+            TestDiffs::Over { chars, budget }
+        }
+    };
+    Ok(TestChanges::Changed { files, diffs })
+}
+
+/// Whether `path` is in the directory `dir`, both relative to the project root.
+fn under(path: &str, dir: &str) -> bool {
+    let dir = dir.trim_start_matches("./").trim_end_matches('/');
+    dir.is_empty()
+        || dir == "."
+        || path
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whose lock a file's lock line records. A pending line, or one that cannot be read,
+/// marks nothing.
+pub fn locked_for(bytes: Option<&[u8]>, ticket: &str) -> Option<LockedFor> {
+    let line = lock::read(bytes?).ok()??;
+    line.recorded.as_ref()?;
+    Some(if line.ticket == ticket {
+        LockedFor::Reviewed
+    } else {
+        LockedFor::Other(line.ticket)
+    })
+}
+
 /// The whole patch when it fits in `budget` characters, the file list when it
 /// does not.
 pub fn choose(patch: String, numstat: &str, budget: usize) -> Diff {
@@ -146,6 +276,7 @@ pub fn render(
     base: &str,
     diff: &Diff,
     tests: &Tests,
+    test_changes: &TestChanges,
 ) -> String {
     let header = plan.header();
     let mut out = String::new();
@@ -230,7 +361,94 @@ pub fn render(
             let _ = writeln!(out, "=== end of changed files ===");
         }
     }
+    write_test_changes(&mut out, base, &header.ticket, test_changes);
     out
+}
+
+/// `=== Tests changed on the branch ===` (invar-yaml.md §3.10).
+fn write_test_changes(out: &mut String, base: &str, ticket: &str, changes: &TestChanges) {
+    let _ = writeln!(out);
+    let _ = writeln!(
+        out,
+        "=== Tests changed on the branch against {base} — the files review.test_paths \
+         matches; .invar/ left out ==="
+    );
+    let _ = writeln!(out);
+    match changes {
+        TestChanges::NotSet => {
+            let _ = writeln!(
+                out,
+                "review.test_paths is not set in invar.yaml, so no file is picked out as a \
+                 test: take the test files from the diff of the branch, and say which ones you \
+                 took."
+            );
+        }
+        TestChanges::Changed { files, .. } if files.is_empty() => {
+            let _ = writeln!(
+                out,
+                "No file matching review.test_paths changed on this branch."
+            );
+        }
+        TestChanges::Changed { files, diffs } => {
+            let counted = matches!(diffs, TestDiffs::Over { .. });
+            for file in files {
+                let change = &file.change;
+                if counted {
+                    let _ = match change.lines {
+                        Some((added, deleted)) => write!(out, "+{added} -{deleted}  "),
+                        None => write!(out, "binary  "),
+                    };
+                }
+                let status = match change.kind {
+                    ChangeKind::Added => "added",
+                    ChangeKind::Modified => "modified",
+                    ChangeKind::Deleted => "deleted",
+                    ChangeKind::Renamed => "renamed",
+                };
+                let _ = match &change.old_path {
+                    Some(old) => write!(out, "{status}  {old} → {}", change.path),
+                    None => write!(out, "{status}  {}", change.path),
+                };
+                if change.lines.is_none() {
+                    out.push_str(" — binary");
+                }
+                match &file.locked {
+                    Some(LockedFor::Reviewed) => {
+                        let _ = write!(
+                            out,
+                            " — locked for {ticket}, the ticket reviewed: judged under the \
+                             locked tests, not here"
+                        );
+                    }
+                    Some(LockedFor::Other(other)) => {
+                        let _ = write!(out, " — locked for {other}");
+                    }
+                    None => {}
+                }
+                out.push('\n');
+            }
+            match diffs {
+                TestDiffs::Nothing => {}
+                TestDiffs::Full(patch) => {
+                    let _ = writeln!(out);
+                    out.push_str(patch);
+                    if !patch.ends_with('\n') {
+                        out.push('\n');
+                    }
+                }
+                TestDiffs::Over { chars, budget } => {
+                    let _ = writeln!(out);
+                    let _ = writeln!(
+                        out,
+                        "The diffs are {chars} characters, over the budget of {budget}, so they \
+                         are not included: read the files you need from the repository."
+                    );
+                }
+            }
+        }
+    }
+    let _ = writeln!(out);
+    let _ = writeln!(out, "=== end of tests changed on the branch ===");
 }
 
 /// Each invariant of `BUSINESS_CONTEXT.md` by id, marked by whether the Plan's
