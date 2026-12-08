@@ -1,12 +1,12 @@
 # Contract: the signed approval
 
-**Version:** 1.0.0 — initial version; see §9
+**Version:** 1.1.0 — a `revised` entry cancels an approval as a `failed` one does; see §9
 **Status:** stable
 **Implements:** #154 (an approval the agent cannot produce); builds on
 `plan-header.md` §5.3 (what `plan approve` writes) and `invar-yaml.md` §3.7
 (`approval.signed`)
-**Read by:** the core (`plan approve` signs, `decision record --type failed`
-removes the signature, `approval verify` checks it, §6); any later
+**Read by:** the core (`plan approve` signs, a `failed` or `revised` decision
+entry removes the signature, `approval verify` checks it, §6); any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made
@@ -105,8 +105,8 @@ SIGNATURE-----`), made with the namespace `invar-approval`, over the statement o
 §3. Its line endings are LF.
 
 It belongs to one approval: a new approval of the Plan replaces it. It is
-deleted with the Plan directory by `invar done`. A `failed` entry, which returns
-the Plan to `draft`, deletes it, and puts it back if the entry cannot be written,
+deleted with the Plan directory by `invar done`. A `failed` or `revised` entry,
+which returns the Plan to `draft`, deletes it, and puts it back if the entry cannot be written,
 as it does the Plan (`decision-entry.md` §7). That is for clarity, not security:
 the file stays in git's history, and what keeps it from being put back is the
 replay rule (§6.3, D-7).
@@ -225,13 +225,14 @@ passes.
      at any commit that a ref of the repository reaches (`git log --all`) and
      that is not in `<merge base>..HEAD`: the base's history and every other
      branch, tag and remote-tracking branch included;
-   - in a `failed` entry under `.invar/decisions/` at `<base>`, whose
-     `approval-id` records the approval it cancelled (`decision-entry.md` §7).
+   - in a `failed` or `revised` entry under `.invar/decisions/` at `<base>`,
+     whose `approval-id` records the approval it cancelled (`decision-entry.md`
+     §7; `revised` since 1.1.0).
 
    The refusal names the commit, and a ref that holds it where git can tell,
    or the entry. Only commits a ref reaches are searched: a commit of a branch
    that was deleted, or never fetched (a shallow or single-branch fetch), is
-   not seen, and a `failed` entry survives a deleted branch only if it was
+   not seen, and a `failed` or `revised` entry survives a deleted branch only if it was
    merged to the base. So the verifier needs a checkout that fetched every
    branch: `fetch-depth: 0`, with which `actions/checkout` fetches them all.
 
@@ -343,8 +344,8 @@ What a verifier adds over `Approved-checksum` holds only where the agent cannot
 change it: in CI, with the list read from the base branch.
 
 The replay rule (§6.3, rule 6) sees what a ref reaches, and the base's
-`failed` entries. An approval taken from a branch that was deleted without being
-merged, whose `failed` entry was never merged either, is not refused. A ref that
+`failed` and `revised` entries. An approval taken from a branch that was deleted without being
+merged, whose entry was never merged either, is not refused. A ref that
 holds an earlier version of the branch being checked, such as the pushed branch
 before a rebase is pushed, or a branch stacked on it, holds its approvals too,
 and an honest approval then reads as a replay: run the check on the branch as it
@@ -439,6 +440,19 @@ agent's. A squash merge drops the trailers, which does not matter: the checks ru
 on the pull request, before it.
 
 ## 9. Version history
+
+**1.1.0 — a `revised` entry cancels an approval (#186).**
+
+- §4 and §6.3, rule 6: a `revised` entry (`decision-entry.md` 1.6.0) deletes
+  `approval.sig` and records the `approval-id` it cancels, as a `failed` entry
+  does, and a verifier refuses that approval if it is put back.
+
+**Why:** a `revised` entry returns an approved Plan to draft after a PR review,
+exactly as `failed` does. An approval it cancelled could otherwise be restored
+from history, and the gate on the revised Plan skipped.
+
+**Compatibility:** nothing changes for a repository without `revised` entries. A
+verifier from 1.0.0 does not read them, and passes such a restored approval.
 
 **1.0.0** — initial version (#154). Released in 0.3.0; it was changed in place
 before that release, as listed below. Any later change bumps the version.

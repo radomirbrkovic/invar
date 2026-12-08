@@ -1,12 +1,16 @@
 # Contract: Decision entry
 
-**Version:** 1.5.0 — a `failed` entry records the `approval-id` it cancels; see §4.1,
-§7 and the version history
+**Version:** 1.6.0 — a `revised` entry returns an approved Plan to draft after a PR
+review, and records the `approved-checksum` it cancels; see §5, §7 and the version
+history
 **Status:** stable
 **Implements:** §7 (Decision log), §4c (a `failed` entry resets the cycle),
-§12 (the entry survives the Plan); light mode L-1, L-4 (`docs/TASKS-M1.md`)
+§12 (the entry survives the Plan); light mode L-1, L-4 (`docs/TASKS-M1.md`);
+#186 (a `revised` entry takes review comments into the cycle)
 **Read by:** the core (`format/decision`), `invar decision log`,
 `invar decision validate` and `invar decision approve` (the draft),
+`invar plan approve` (the newest `revised` entry, plan-header.md §5.3),
+`invar approval verify` (the cancelled `approval-id`),
 `invar context show` (M1-14), the `/invar:log` and
 `/invar:log-approve` skills, any later
 reimplementation and the post-MVP decision graph
@@ -86,10 +90,11 @@ The free-text body.
 | `date` | yes | `YYYY-MM-DDTHH:MM:SS` followed by `Z` or `±HH:MM` — the local time of writing, with its offset (D-2) |
 | `ticket` | yes | `^[A-Z][A-Z0-9]*-[0-9]+$`, the ticket of the cycle the entry belongs to (D-7) |
 | `module` | yes | `^[A-Za-z][A-Za-z0-9_]*$`, or `global`. Equal to `<module>` in the filename, letter for letter |
-| `type` | yes | `confirmed`, `correction`, `failed` or `note` (§5) |
+| `type` | yes | `confirmed`, `correction`, `failed`, `revised` or `note` (§5) |
 | `scenario` | **no** | The `.feature` scenario the entry is about, when `scenarios: true`. **Absent in light mode** (L-1) |
 | `acceptance` | **no** | `required` or `skipped`, lowercase, exactly: what the ticket's approved Plan decided about acceptance tests (§4.2). **Absent means unknown** |
-| `approval-id` | **no** | 32 lowercase hex digits: the Plan's `Approval-id` (plan-header.md §5) that a `failed` entry cancelled (§7). Written by the core on a `failed` entry only. **Absent means unknown** |
+| `approval-id` | **no** | 32 lowercase hex digits: the Plan's `Approval-id` (plan-header.md §5) that a `failed` or `revised` entry cancelled (§7). Written by the core on those two types only. **Absent means unknown** |
+| `approved-checksum` | **no** | `sha256:` and 64 lowercase hex digits: the Plan's `Approved-checksum` (plan-header.md §5) that a `revised` entry cancelled (§7, D-18). Written by the core on a `revised` entry only. **Absent means unknown** |
 
 Each key appears at most once. A key not listed here is permitted and ignored,
 so a newer writer cannot break an older reader.
@@ -122,13 +127,14 @@ key is where that decision survives, in a form that can be counted (D-13).
 
 ## 5. Types
 
-The four types of §7:
+The five types (§7; `revised` since 1.6.0):
 
 | Type | Meaning | Written by |
 |---|---|---|
 | `confirmed` | The cycle completed: what was built, including any deviation from the Plan | `invar decision approve`, from a draft (§8.1). Not written mechanically (D-12) |
 | `correction` | The developer corrected generated code, or changed something by hand outside the cycle | `invar decision record`, by the developer |
 | `failed` | The cycle could not be completed, or the approved Plan turned out to be impossible (§4c) | `invar decision approve`, from a draft, or `invar decision record`, by the developer — and it resets the cycle (§7) |
+| `revised` | The approved Plan changes because of what a PR review taught: the comments the developer chose to take into the ticket (D-16) | `invar decision approve`, from a draft, or `invar decision record`, by the developer — and it resets the cycle (§7) |
 | `note` | Anything else the developer wants the planner to know next time | `invar decision approve`, from a draft, or `invar decision record`, by the developer |
 
 ## 6. Insert-only
@@ -138,10 +144,10 @@ created with an exclusive create: if the name exists, the write does not
 replace it, it picks the next suffix (§2). The developer may edit or delete
 entries by hand; the tool neither detects nor cares (§7).
 
-## 7. `failed` resets the cycle
+## 7. `failed` and `revised` reset the cycle
 
-Writing a `failed` entry for a ticket also returns that ticket's Plan to
-`draft` (§4c, light-mode form):
+Writing a `failed` or a `revised` entry for a ticket also returns that ticket's
+Plan to `draft` (§4c, light-mode form; `revised` since 1.6.0):
 
 1. `Status` becomes `draft`, and `Approved-by`, `Approved-at` and
    `Approved-checksum` become empty. `Lockfile-checksum`, `Acceptance` and
@@ -154,18 +160,32 @@ Writing a `failed` entry for a ticket also returns that ticket's Plan to
    refuses the cancelled approval if it is put back, on any branch, once the
    entry is on the base (`approval-signature.md` §6.3, rule 6). An entry for a
    Plan without one has no key.
+   A `revised` entry also records the Plan's `Approved-checksum` as
+   `approved-checksum`, so that `plan approve` can find the approved text in git
+   and show what the revision changed (plan-header.md §5.3, D-18).
 4. There are no `.feature` files to reset in light mode.
 
 Without a Plan there is nothing to reset, and the command **refuses**: a
 `failed` entry promises that the approval it disproves is gone. A failure
 without a Plan is recorded as a `note`.
 
+A `revised` entry also **refuses a Plan whose `Status` is not `approved`** (D-17):
+it records that an approval was cancelled because of a review, and a draft has
+none. What a review taught about a draft is recorded as a `note`. A Plan that says
+`approved` but has changed since, or lacks an approval value, is still reset; the
+entry records the `Approved-checksum` the header holds, or no key when it is empty.
+
 The two writes happen Plan first, entry second. If the entry cannot be
 written, the Plan is restored to the exact bytes it had, and `approval.sig`
-with it (D-8).
+with it (D-8). This holds for `revised` as for `failed`.
 
 The entry's `acceptance` (§4.2) is what the Plan said **before** the reset: the
 reset clears `Acceptance`, and the entry records the approval it disproves.
+
+**A `revised` entry is not a failure** (D-16). Both reset the Plan, and the log
+keeps them apart: `failed` says the approved Plan was impossible, `revised` says
+it was possible and the review changed what the ticket should do. The body says
+what the review taught, with the links of the comments the developer chose.
 
 ## 8. Who writes, and when
 
@@ -176,7 +196,8 @@ and **the person writes it** (D-12):
   is at that moment, and deletes the draft. It is the developer's, run through
   `/invar:log-approve`.
 - `invar decision record` writes an entry the developer types themselves: a
-  `correction`, or a `note`. Its `--acceptance required|skipped` gives the
+  `correction`, a `failed` or `revised` entry, or a `note`. Its
+  `--acceptance required|skipped` gives the
   `acceptance` key; without it the key is absent, and the command invents no
   value (§4.2). A value that disagrees with the ticket's approved Plan is refused,
   naming both.
@@ -204,17 +225,19 @@ matter, `---`, a non-empty body — with these fields:
 |---|---|---|
 | `ticket` | yes | As in §4.1, and equal to the `<TICKET>` of the Plan directory it is in |
 | `module` | yes | As in §4.1 |
-| `type` | yes | `confirmed`, `failed` or `note` (D-11) |
+| `type` | yes | `confirmed`, `failed`, `revised` or `note` (D-11) |
 | `scenario` | **no** | As in §4.1 |
 | `acceptance` | **no** | As in §4.1, and equal to what the Plan says (§4.2); checked when the draft is recorded |
 | `id`, `date` | **must be absent** | Assigned when the draft is recorded (D-10) |
-| `approval-id` | **must be absent** | Taken from the Plan when a `failed` draft is recorded (§7), never from the draft |
+| `approval-id` | **must be absent** | Taken from the Plan when a `failed` or `revised` draft is recorded (§7), never from the draft |
+| `approved-checksum` | **must be absent** | Taken from the Plan when a `revised` draft is recorded (§7), never from the draft |
 
 A key not listed is permitted and ignored, as for an entry.
 
 **The type follows the cycle:** `confirmed` for a cycle that finished,
 `failed` after the coder answered `BLOCKED` or the approved Plan turned out to
-be impossible, `note` otherwise.
+be impossible, `revised` after the developer chose review comments of the PR to
+take into the ticket (`/invar:comments`), `note` otherwise.
 
 **`acceptance`** is copied from the `acceptance:` line that
 `invar plan check <TICKET>` prints, never from the conversation (D-15). When
@@ -245,8 +268,9 @@ The `acceptance` check, against the Plan as it is before any reset (§7):
 | no key | a value | records the Plan's value, and says so in its output |
 | no key | nothing | records no key: unknown |
 | another value | — | **refuses**, as for any malformed key |
- A `failed`
-draft resets the cycle as any `failed` entry does (§7, D-8). It refuses, and
+
+A `failed` or `revised` draft resets the cycle as any entry of its type does
+(§7, D-8). It refuses, and
 writes nothing, when there is no draft or the draft is not valid. A draft that
 cannot be deleted after its entry is written is reported; approving it again
 would record it twice.
@@ -340,7 +364,7 @@ is when it is recorded, and the `id` is minted then so it is unique in the log
 as it is at that moment (D-4). A draft that carried them would invite copying a
 stale date into the log.
 
-**D-11 — A draft is `confirmed`, `failed` or `note`, never `correction`.** A
+**D-11 — A draft is `confirmed`, `failed`, `revised` or `note`, never `correction`.** A
 `correction` records something the developer changed by hand outside the cycle;
 the agent did not see it happen and cannot draft it truthfully. The developer
 records a correction directly with `invar decision record`.
@@ -378,6 +402,30 @@ disagreement rather than choose. A draft without the key is filled in from the
 Plan: it can only be the Plan's value, and leaving it out would turn a known
 answer into an unknown one. A `failed` entry reads the Plan before its reset,
 which is what clears the value (§7).
+
+**D-16 — A review that changes the Plan is `revised`, not `failed`** (1.6.0,
+#186). Review comments arrive after the code was written, and some of them change
+what the ticket should do. Taking one in must not bypass the Plan: the coder reads
+only an approved Plan, and the planner cannot edit one. `failed` returns the Plan to
+draft, but it says the Plan was impossible, and the planner reading the log on a
+later ticket would learn the wrong lesson. `revised` resets the Plan the same way
+and says what is true: the Plan was possible, and a review taught something it did
+not know. The developer writes it, as every entry; only the comments they chose
+reach the planner.
+
+**D-17 — `revised` needs an approved Plan** (1.6.0, #186). The entry records an
+approval that a review cancelled, and the gate later shows what changed since it
+(D-18). A draft has neither. `failed` accepts a draft, because "the cycle could not
+be completed" can be true before an approval; a review comes after one.
+
+**D-18 — `revised` records the `approved-checksum` it cancels** (1.6.0, #186). The
+gate on the revised Plan shows what changed since the cancelled approval
+(plan-header.md §5.3), and reads that text from git. `approval-id` finds it only
+for a signed approval. `Approved-checksum` exists for every approval, and the
+approved `spec.md` is in git once the PR is open, so the commit whose `spec.md`
+holds that value, and matches it, is found by a deterministic search. It is
+written on `revised` only: nothing reads it on `failed`, where the Plan was
+impossible and the next approval starts again.
 
 ## 11. Open questions
 
@@ -425,7 +473,7 @@ type: fixed
 Reservation is released on cancel.
 ```
 
-**Why:** `id` is required, and `fixed` is not one of the four types (§5). A
+**Why:** `id` is required, and `fixed` is not one of the five types (§5). A
 reader reports both.
 
 ### 12.3 Invalid — disagrees with its filename, and has no body
@@ -569,7 +617,55 @@ it. `invar decision approve` refuses it and writes nothing: the draft says
 (D-15). The fix is to copy the value from `invar plan check SHOP-214`, or to
 remove the line and let the Plan's value be recorded.
 
+### 12.10 Valid — a `revised` entry after a PR review
+
+File: `.invar/decisions/2026-10-09-101500-orders-cancel-unpaid-order.md`
+
+```markdown
+---
+id: d-5b20e7c3
+date: 2026-10-09T12:15:00+02:00
+ticket: SHOP-214
+module: orders
+type: revised
+acceptance: required
+approval-id: 9f2c4e7a1b3d5f6081a2c3e4f5a6b7c8
+approved-checksum: sha256:3b7e0c9f4a1d2e8b6c5f0a7d9e3b1c4f8a2d6e0b9c7f5a3e1d8b4c2f6a0e9d7b
+---
+
+The review asked that cancelling a pending order also notifies the customer, which
+no criterion covered (https://github.com/example/shop/pull/88#discussion_r101), and
+that the 403 for a paid order names the refund flow
+(https://github.com/example/shop/pull/88#discussion_r102). Refunds are handled by
+the payments team, so the message links their page.
+```
+
+**Why it is valid:** `revised` is one of the five types, and the two keys the core
+writes on it are well formed. The body says what the review taught, with the
+comments' links.
+
 ## 13. Version history
+
+**1.6.0 — the `revised` entry (#186).**
+
+- §5: a fifth type, `revised`: the approved Plan changes because of what a PR
+  review taught. Written by the developer, from a draft or with `decision record`.
+- §7: a `revised` entry resets the Plan as `failed` does, both writes or none
+  (D-8), and records the cancelled `Approval-id`. It refuses a Plan that is not
+  `approved` (D-17).
+- §4.1: the optional key `approved-checksum`, the Plan's `Approved-checksum`,
+  written by the core on a `revised` entry; `approval-id` is written on `revised`
+  too. §8.1: a draft may be `revised`, and must not have `approved-checksum`.
+- New D-16 to D-18, example 12.10.
+
+**Why:** review comments changed the code without the Plan, the gate or the review
+knowing (#186). They now enter the cycle through the Plan, and the Plan can only
+return to draft through an entry. `failed` would say the Plan was impossible.
+
+**Compatibility:** every entry and draft that was valid stays valid. An older
+reader reports `type: revised` as an unknown type, as it would any value it does
+not know, and goes on (§9); it ignores `approved-checksum` (§4.1). A draft that
+holds an `approved-checksum` key, which no tool wrote, is now refused.
 
 **1.5.0 — a `failed` entry records the approval it cancels (#168).**
 
