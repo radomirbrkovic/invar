@@ -220,7 +220,12 @@ fn an_unchanged_plan_says_nothing_changed() {
     assert!(line.starts_with(&format!(
         "Changed since the approval that {entry} cancelled ("
     )));
-    assert!(line.ends_with("): nothing"), "{line}");
+    assert!(
+        line.ends_with(
+            "): nothing — this is the Plan the entry cancelled; the review's comments are not in it"
+        ),
+        "{line}"
+    );
 }
 
 #[test]

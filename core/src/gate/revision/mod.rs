@@ -335,7 +335,13 @@ pub fn gate_text(revision: &Revision) -> String {
                 entry.display()
             );
             if changes.is_empty() {
-                let _ = writeln!(out, "{head}: nothing");
+                // An empty revision is easy to approve by mistake, as when the gate runs
+                // before the planner did: the line says what it means.
+                let _ = writeln!(
+                    out,
+                    "{head}: nothing — this is the Plan the entry cancelled; the review's \
+                     comments are not in it"
+                );
             } else {
                 let _ = writeln!(out, "{head}:");
                 for change in changes {

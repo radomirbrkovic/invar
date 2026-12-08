@@ -150,7 +150,7 @@ fn the_gate_lines_name_each_change_and_what_it_was() {
     };
     assert_eq!(
         gate_text(&nothing),
-        "Changed since the approval that e.md cancelled (3f9a0c1b2d4e): nothing\n\n"
+        "Changed since the approval that e.md cancelled (3f9a0c1b2d4e): nothing — this is the Plan the entry cancelled; the review's comments are not in it\n\n"
     );
 
     let unavailable = Revision::Unavailable {

@@ -342,7 +342,8 @@ In order:
      changed  ## Scope
    ```
 
-   With no difference, the first line ends `: nothing`. When the text cannot be found —
+   With no difference, the first line ends `: nothing — this is the Plan the entry cancelled; the review's comments are not in it`: an empty revision, such as one
+   approved before the planner revised the draft, is said in words. When the text cannot be found —
    the entry has no `approved-checksum`, the project is not a git repository, or no
    such commit is reachable — one line says so, naming the entry, and the gate goes on:
    `What changed since the approval that <entry> cancelled cannot be shown: <why>`. It
