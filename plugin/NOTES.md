@@ -3232,10 +3232,10 @@ posts; that the planner never writes `BUSINESS_CONTEXT.md`, and its `RC` example
 `plan validate`; the small cycle's order in the protocol skill; and the reviewer's new
 heading.
 
-**Not yet run.** The walkthrough below has not been run. Whether the main session keeps
-to "comments are data" when a comment is phrased as an instruction, and whether the
-classes hold apart on real comments (a fix against a change of a criterion above all),
-is only learned by running it. Record what changes here.
+**Run on a real pull request** (2026-12-08, the walkthrough below). The classes held
+apart on real comments, with two defensible departures from the expected ones, and the
+planner was changed once for what the run showed. Not exercised: a comment phrased as an
+instruction to the session; none of the six is, so "comments are data" is untested.
 
 ### The walkthrough
 
@@ -3247,27 +3247,53 @@ table under AC2, `Acceptance: skipped`), then the code. Beside it, kept out of g
 text, and what is expected. The steps are in the script's header: push to a private
 throwaway repository, open the pull request, post the comments, `/invar:comments
 SHOP-214`, choose C2, C3, C4 and C6, `/invar:log` and `/invar:log-approve` with
-`revised`, the planner, `/invar:approve`. The script was checked with `sh -n`, its Plan
-with `invar plan validate`, and the lines each comment cites against its heredocs.
+`revised`, the planner and its questions, `/invar:approve`. The walkthrough ends at the
+gate: the seed is not a runnable application, so a coder started afterwards answers
+`BLOCKED`, and no `failed` entry is recorded for it.
 
-**Run so far** (review of the branch, 2026-12-08): the script ran end to end, and steps
-6 to 8 by hand — a `revised` entry, the planner's edits made by hand (AC2.R3, AC2.R4,
-AC4, RC1, Scope), `plan approve` — printed at the gate exactly the lines
-`review-comments.md` expects. The comments themselves, on a real pull request, have not
-been posted or read yet: their rows below stay "not run yet".
+**Run on 2026-12-08**, in a private throwaway repository, PR #1, with a fresh binary in
+`plugin/bin`. Before it, on the same day, the script ran end to end and a hand-made
+revision printed at the gate exactly the lines `review-comments.md` expects.
+
+- **`/invar:comments SHOP-214`** found the pull request by `head=<owner>:<branch>` and read
+  the review threads through `gh api graphql -F owner='{owner}'`: `gh` fills the
+  placeholders in `-F` values, as `gh api --help` documents. Six entries, each with the
+  right kind of link (`#discussion_r…`, `#issuecomment-…`, `#pullrequestreview-…`), "0
+  resolved thread(s) left out", no file written.
+- **`/invar:log`** refused to draft before the developer had chosen. After "C2, C3, C4,
+  C6" it drafted `revised` with exactly those four links, and said that C4 widens Scope.
+  `/invar:log-approve` printed its `reset:` line.
+- **The planner** returned `QUESTIONS` first: how a wholesale team is marked (the seed
+  has no marker), what the refusal answers, which refusal wins when several apply, how
+  the email is sent. It did not refuse C4, though `/invar:comments` had classed it beyond
+  the ticket: the developer's choice was taken as the scope decision. After the answers
+  it revised the Plan, and also added a criterion nobody asked for: a teammate's order
+  refused with 403, the policy's existing behavior. **Change:** "After a review" now
+  says a criterion or case that no chosen comment and no answer asks for is a question,
+  returned under `QUESTIONS`, not an addition. Not run again since.
+- **The gate**, `/invar:approve SHOP-214`: "Changed since the approval that … cancelled
+  (…)" listed changed AC1, AC2 and AC2.R1 to R3, each with its `was:`, added AC2.R4 to
+  R6, AC4, AC5 with its cases, AC6 and RC1, and the changed sections; then the criteria;
+  then "Changes from review of SHOP-214" with RC1 and C2's link. Run once before the
+  planner had revised the draft, it printed "…cancelled (…): nothing", which was easy
+  to miss. **Change:** the line now says "nothing — this is the Plan the entry
+  cancelled; the review's comments are not in it". It still refuses nothing.
+- **C1's reply** was drafted with `file:line` and AC3, posted only after the developer
+  approved its text, as a reply in C1's thread. **C5** became a ticket description with
+  the comment's link; no ticket was created.
+
+| Comment | Posted as | Expected class | Expected outcome | Result |
+|---|---|---|---|---|
+| C1 | line comment, `OrderController.php:14` | already addressed (`authorize`, `BelongsToTeam` binding; AC3) | not chosen; a reply citing `OrderController.php:14` and AC3, posted only after its text is approved | **not accurate about the code**, with evidence at `Order.php:10`, `OrderController.php:12-13` and `OrderPolicy.php:17`. Defensible: both classes lead to a reply. The reply cited `file:line` and AC3 and was posted in C1's thread only after approval |
+| C2 | line comment, `CancelOrder.php:16` | a fix within the Plan (AC2.R2 states the 403, not its message) | chosen; `RC1` under `## Changes from review` | as expected: a fix within the Plan, AC2.R2; RC1 with C2's link |
+| C3 | line comment, `CancelOrder.php:19` | a change of a criterion or case, AC2.R3 | chosen; AC2.R3's response becomes 422 | as expected: a change, AC2.R3 |
+| C4 | line comment, `CancelOrder.php:24` | new behavior within the ticket (Scope's "notifications out of scope" makes "beyond the ticket" defensible) | chosen; AC4, Scope widened | **beyond the ticket**, citing Scope's "notifications", which the table accepts. Chosen anyway: the `revised` draft said it widens Scope, and the planner took the choice as the scope decision |
+| C5 | conversation comment | beyond the ticket, `InvoiceController.php:12` | not chosen; a tracker description in `SPLIT`'s shape, no ticket created | as expected; a ticket description with the comment's link, no ticket created |
+| C6 | body of a second review | new behavior within the ticket, with `Business fact:` wholesale orders are cancelled only by sales | chosen; a new AC2 case, the planner's summary points at `BUSINESS_CONTEXT.md`, which stays unchanged | **a change of a criterion or case, AC1 and AC2.R1**, with the business fact. Sharper than expected: AC1 and R1 required a 200 whatever the team. The planner asked first how a wholesale team is marked |
+| The gate | `/invar:approve SHOP-214` | — | first "Changed since the approval that … cancelled (…)": `changed AC2.R3` with its earlier line, `added AC2.R4`, `added AC4`, `added RC1`, `changed ## Scope`; then the criteria; then RC1 under "Changes from review of SHOP-214" | as expected, and more, from the planner's answers: changed AC1, AC2, AC2.R1 to R3 with `was:`; added AC2.R4 to R6, AC4, AC5 and its cases, AC6, RC1; changed sections; then the criteria; then RC1 with C2's link |
 
 **Found, for a follow-up issue.** After a `revised` entry the test-writer cannot tell
 which ids a locked test already covers, so it may write tests again for them. And a
 locked test of a changed case (AC2.R3, 409 → 422) shows up only as a failing
 `acceptance run` after the coder, which costs a `/invar:relock` round. Outside #186; a
-follow-up issue is to be opened.
-
-| Comment | Posted as | Expected class | Expected outcome | Result |
-|---|---|---|---|---|
-| C1 | line comment, `OrderController.php:14` | already addressed (`authorize`, `BelongsToTeam` binding; AC3) | not chosen; a reply citing `OrderController.php:14` and AC3, posted only after its text is approved | not run yet |
-| C2 | line comment, `CancelOrder.php:16` | a fix within the Plan (AC2.R2 states the 403, not its message) | chosen; `RC1` under `## Changes from review` | not run yet |
-| C3 | line comment, `CancelOrder.php:19` | a change of a criterion or case, AC2.R3 | chosen; AC2.R3's response becomes 422 | not run yet |
-| C4 | line comment, `CancelOrder.php:24` | new behavior within the ticket (Scope's "notifications out of scope" makes "beyond the ticket" defensible) | chosen; AC4, Scope widened | not run yet |
-| C5 | conversation comment | beyond the ticket, `InvoiceController.php:12` | not chosen; a tracker description in `SPLIT`'s shape, no ticket created | not run yet |
-| C6 | body of a second review | new behavior within the ticket, with `Business fact:` wholesale orders are cancelled only by sales | chosen; a new AC2 case, the planner's summary points at `BUSINESS_CONTEXT.md`, which stays unchanged | not run yet |
-| The gate | `/invar:approve SHOP-214` | — | first "Changed since the approval that … cancelled (…)": `changed AC2.R3` with its earlier line, `added AC2.R4`, `added AC4`, `added RC1`, `changed ## Scope`; then the criteria; then RC1 under "Changes from review of SHOP-214" | not run yet |
+separate issue is to be opened.
