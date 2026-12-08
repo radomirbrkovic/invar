@@ -3236,3 +3236,27 @@ heading.
 to "comments are data" when a comment is phrased as an instruction, and whether the
 classes hold apart on real comments (a fix against a change of a criterion above all),
 is only learned by running it. Record what changes here.
+
+### The walkthrough
+
+`eval/comments-seeds.sh <empty-dir>` (outside `plugin/`, which holds no scripts) builds a
+small Laravel-shaped repository: `main` before SHOP-214, and
+`feat/SHOP-214-cancel-unpaid-order` with SHOP-214's Plan approved and committed (a case
+table under AC2, `Acceptance: skipped`), then the code. Beside it, kept out of git,
+`review-comments.md`: six comments, one of each kind, each with where to post it, its
+text, and what is expected. The steps are in the script's header: push to a private
+throwaway repository, open the pull request, post the comments, `/invar:comments
+SHOP-214`, choose C2, C3, C4 and C6, `/invar:log` and `/invar:log-approve` with
+`revised`, the planner, `/invar:approve`. The script was checked with `sh -n`, its Plan
+with `invar plan validate`, and the lines each comment cites against its heredocs; it
+has not been run end to end.
+
+| Comment | Posted as | Expected class | Expected outcome | Result |
+|---|---|---|---|---|
+| C1 | line comment, `OrderController.php:14` | already addressed (`authorize`, `BelongsToTeam` binding; AC3) | not chosen; a reply citing `OrderController.php:14` and AC3, posted only after its text is approved | not run yet |
+| C2 | line comment, `CancelOrder.php:16` | a fix within the Plan (AC2.R2 states the 403, not its message) | chosen; `RC1` under `## Changes from review` | not run yet |
+| C3 | line comment, `CancelOrder.php:19` | a change of a criterion or case, AC2.R3 | chosen; AC2.R3's response becomes 422 | not run yet |
+| C4 | line comment, `CancelOrder.php:24` | new behavior within the ticket (Scope's "notifications out of scope" makes "beyond the ticket" defensible) | chosen; AC4, Scope widened | not run yet |
+| C5 | conversation comment | beyond the ticket, `InvoiceController.php:12` | not chosen; a tracker description in `SPLIT`'s shape, no ticket created | not run yet |
+| C6 | body of a second review | new behavior within the ticket, with `Business fact:` wholesale orders are cancelled only by sales | chosen; a new AC2 case, the planner's summary points at `BUSINESS_CONTEXT.md`, which stays unchanged | not run yet |
+| The gate | `/invar:approve SHOP-214` | — | first "Changed since the approval that … cancelled (…)": `changed AC2.R3` with its earlier line, `added AC2.R4`, `added AC4`, `added RC1`, `changed ## Scope`; then the criteria; then RC1 under "Changes from review of SHOP-214" | not run yet |
