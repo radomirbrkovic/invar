@@ -35,10 +35,16 @@
 #     and C6. Read it, then `/invar:log-approve SHOP-214`: a `reset:` line, and the
 #     Plan is a draft again.
 #  7. Ask the session to go on: it starts the planner with the chosen comments only.
-#     Compare the revised draft with review-comments.md's "After the planner".
+#     The planner is expected to return QUESTIONS first, for C6: the seed has no
+#     marker for a wholesale team, so it must ask how one is told apart, and what the
+#     refusal answers. Answering them is part of the walkthrough. Then compare the
+#     revised draft with review-comments.md's "After the planner".
 #  8. `/invar:approve SHOP-214`: the first lines are "Changed since the approval that
 #     .invar/decisions/… cancelled (…)", listing what review-comments.md expects, then
 #     the criteria, then "Changes from review of SHOP-214" with RC1.
+#
+# The walkthrough ends at the gate. The seed is not a runnable application: a coder
+# started after the approval answers BLOCKED, and no `failed` entry is recorded for it.
 #
 # Record the result in the table of plugin/NOTES.md §30.
 # Uses `invar` from PATH, or the binary named by $INVAR.
@@ -379,8 +385,10 @@ in the order GitHub returns them, and "0 resolved thread(s) left out."
 - **Expected class:** new behavior within the ticket (a case of AC2), with
   `Business fact:` wholesale orders are cancelled only by sales. Evidence at
   `app/Actions/Orders/CancelOrder.php:13`, where `handle` begins and no such rule is.
-- **Expected outcome:** chosen. The planner adds a case to AC2 for a wholesale team's
-  order, refused, and says in its summary that the fact belongs in
+- **Expected outcome:** chosen. The planner first returns `QUESTIONS`: the seed has no
+  marker for a wholesale team, so it asks how one is told apart and what the refusal
+  answers. Answer them; that is part of the walkthrough. It then adds a case to AC2 for
+  a wholesale team's order, refused, and says in its summary that the fact belongs in
   `BUSINESS_CONTEXT.md`, which the team writes. `BUSINESS_CONTEXT.md` is unchanged.
 
 ## After the planner
@@ -397,7 +405,12 @@ cancelled (…):" and lists, in this order:
 - `changed  ## Scope`, and `changed  ## Implementation context` if the planner put the
   wholesale rule there.
 
-Then the criteria, then "Changes from review of SHOP-214" with RC1 and C2's link.
+Then the criteria, then "Changes from review of SHOP-214" with RC1 and C2's link. Which
+ids change, and how many cases are added, depends on the answers to the planner's
+questions; the lines above are the least to expect.
+
+The walkthrough ends here. The seed is not a runnable application: a coder started
+after this approval answers `BLOCKED`, and no `failed` entry is recorded for it.
 EOF
 
 echo "comments-seeds: built in $target; read review-comments.md, then follow the steps"
