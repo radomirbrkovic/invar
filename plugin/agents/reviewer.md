@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: The advisory check before a pull request. Give it the ticket id and nothing else. It reads invar review-input for that ticket and the repository, and reports each acceptance criterion as met, not met or unclear with file and line evidence, whether each locked acceptance test asserts its criterion, case or transition, locked tests that reach the behavior below the boundary a client uses, shared test code the coder changed, every other test the branch added, changed or deleted as strengthened, neutral, weakened or removed, every business invariant the branch appears to break (those the Plan names, and separately those it does not), every convention stated in AI_CONTEXT.md the branch appears to break, and the changes outside the Plan's Scope. It never sees the coder's session or the decision log, and it changes nothing.
+description: The advisory check before a pull request. Give it the ticket id and nothing else. It reads invar review-input for that ticket and the repository, and reports each acceptance criterion, and each item of the Plan's Changes from review, as met, not met or unclear with file and line evidence, whether each locked acceptance test asserts its criterion, case or transition, locked tests that reach the behavior below the boundary a client uses, shared test code the coder changed, every other test the branch added, changed or deleted as strengthened, neutral, weakened or removed, every business invariant the branch appears to break (those the Plan names, and separately those it does not), every convention stated in AI_CONTEXT.md the branch appears to break, and the changes outside the Plan's Scope. It never sees the coder's session or the decision log, and it changes nothing.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -21,8 +21,9 @@ review input and the code.
 ### 1. Read the review input
 
 Run `invar review-input <TICKET>`. It prints, in a fixed order: the approved Plan's
-Intent, Scope and Acceptance criteria; its `## Acceptance tests to change`, when it
-declares any; the `=== Acceptance tests ===` section — the Plan's `Acceptance`
+Intent, Scope and Acceptance criteria; its `## Changes from review`, when it has
+them; its `## Acceptance tests to change`, when it declares any; the
+`=== Acceptance tests ===` section — the Plan's `Acceptance`
 value and, when it is `required`, per criterion, case and transition the locked test
 files that name it and the files the developer unlocked; the Plan's Implementation context; the binding
 context (`AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`); the diff of what is committed on
@@ -66,6 +67,12 @@ have, and the developer cannot tell an invented `met` from a real one. Do not up
 `unclear` to `met` because the code looks reasonable.
 
 A test that exists is not evidence that the behavior is there: read what it asserts.
+
+**`## Changes from review`.** When the Plan has it, each item, `RC1`, `RC2`, …, is a
+fix a review of the pull request asked for that changes no behavior a criterion
+states: a message, a name, a log line. Judge each one by its id exactly as a
+criterion: `met`, `not met` or `unclear`, with the same evidence. The link in the item
+is where it was asked; what the branch is held to is the item's text.
 
 ### 4. Check each locked test against its criterion
 
@@ -250,6 +257,10 @@ AC2: not met — <the criterion, in a few words>
 AC3: unclear — <the criterion, in a few words>
    Why: <what you could not tell, and what would settle it>
 
+## Changes from review
+RC1: met — <the fix, in a few words>
+   Evidence: <file:line> — <what is there>
+
 ## Locked acceptance tests
 AC1: asserts — <file>
 AC2.R1: weaker — <file>
@@ -285,6 +296,9 @@ Taken as tests: <the files you took, only when review.test_paths is not set>
 - <path> — <what changed>
 ```
 
+- Every item of the Plan's `## Changes from review` appears, by its id, exactly once
+  under Changes from review, judged as a criterion is. Without that section in the
+  Plan, it says `None: the Plan has no changes from review.`
 - Every criterion appears, by its id, exactly once under Acceptance criteria. When
   `Acceptance` is `required`, every id the `=== Acceptance tests ===` section lists —
   a criterion, or each case and transition of one that has them — appears exactly once

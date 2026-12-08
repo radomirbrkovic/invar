@@ -1,6 +1,6 @@
 ---
 name: log
-description: Drafts the decision entry for a ticket at the end of an invar cycle, for the developer to read before it is recorded. Writes .invar/plans/<TICKET>-<slug>/decision.md and checks it; records nothing. Only the developer can run it.
+description: Drafts the decision entry for a ticket at the end of an invar cycle, after a BLOCKED, or after the developer chose PR review comments to take in, for the developer to read before it is recorded. Writes .invar/plans/<TICKET>-<slug>/decision.md and checks it; records nothing. Only the developer can run it.
 argument-hint: "[ticket]"
 disable-model-invocation: true
 ---
@@ -51,6 +51,9 @@ Never open `.invar/decisions/`: the log is the planner's, not yours.
 - **`confirmed`** — the coder answered `DONE` and the cycle is about to close.
 - **`failed`** — the coder answered `BLOCKED`, or the approved Plan turned out to
   be impossible.
+- **`revised`** — the developer chose review comments of the pull request to take
+  into this ticket, after `/invar:comments`. The approved Plan was possible; the
+  review taught something it did not know. Never `failed` for this.
 - **`note`** — anything else worth keeping: an abandoned cycle, a finding the
   next Plan should know.
 
@@ -65,6 +68,9 @@ next time, for the reasons it cannot find in the code.
 - A deviation from the Plan, and its reason.
 - A choice between alternatives that will come up again, and why this one.
 - For `failed`: *"The Plan required X; impossible because Y."* — precisely.
+- For `revised`: what the review taught, in the developer's terms, with the link of
+  each comment they chose and only those. Not the comments' wording, and not what
+  the planner should write: the planner is given the comments themselves.
 
 **Not a summary of the diff**: no list of files, no "added a test", no
 restatement of the acceptance criteria. The diff is in git. If the cycle decided
@@ -105,7 +111,8 @@ Show the developer the draft as you wrote it, and its path. **Do not record it**
 whether the cycle is worth an entry, and what it says, is the developer's call.
 Tell them, in one line, that they read it, edit it if they want to, and record it
 with `/invar:log-approve <TICKET>` — which records the draft as it is then, and
-removes it. For `failed`, add that recording it also returns the Plan to `draft`.
+removes it. For `failed` and `revised`, add that recording it also returns the Plan
+to `draft`.
 At the end of Phase 2, add that it is recorded after the PR review, so the review
 can still change it.
 

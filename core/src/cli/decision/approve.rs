@@ -10,7 +10,7 @@
 //!
 //! Prints `recorded: <path> (<id>, <type>, <module>)`, then `acceptance: …` when
 //! the value was the Plan's because the draft had none (decision-entry.md §8.1),
-//! then `reset: …` for a `failed` entry, as `decision record` does. A draft that is not valid is
+//! then `reset: …` for a `failed` or `revised` entry, as `decision record` does. A draft that is not valid is
 //! reported like `decision validate` reports it — `<path>:<line>: <problem>` on
 //! stdout — and nothing is written.
 

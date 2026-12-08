@@ -10,8 +10,9 @@
 //! The input is, in this order:
 //!
 //! 1. the approved Plan's **Intent, Scope, Acceptance criteria and
-//!    Implementation context**, with **Acceptance tests to change** after the
-//!    criteria when the Plan declares any — what the branch is judged against.
+//!    Implementation context**, with **Changes from review** (#186) and
+//!    **Acceptance tests to change** after the criteria when the Plan has them —
+//!    what the branch is judged against.
 //!    Not the pasted ticket, the questions or the rejected alternatives: they
 //!    explain how the Plan came about, and a reviewer reading them starts to
 //!    weigh the planner's reasons instead of the result;
@@ -51,7 +52,7 @@ use crate::context::Binding;
 use crate::context::invariants::Invariants;
 use crate::format::glob;
 use crate::format::lock;
-use crate::format::plan::{ACCEPTANCE_TESTS_TO_CHANGE, Plan};
+use crate::format::plan::{ACCEPTANCE_TESTS_TO_CHANGE, CHANGES_FROM_REVIEW, Plan};
 use crate::fs::ProjectRoot;
 use crate::git::{self, ChangeKind, ChangedFile, GitError};
 use crate::pr_body::acceptance::{LockedFile, Tests};
@@ -286,16 +287,24 @@ pub fn render(
         out,
         "The Plan below was approved by {} on {} and has not changed since. Judge the \
          branch against it and the binding context, and nothing else: each acceptance \
-         criterion `met`, `not met` or `unclear`, with file:line \
+         criterion{items} `met`, `not met` or `unclear`, with file:line \
          evidence; every invariant of BUSINESS_CONTEXT.md the \
          change appears to break, whether the Plan names it or not; changes outside Scope.",
         header.approved_by.as_deref().unwrap_or("(not approved)"),
         header.approved_at.as_deref().unwrap_or("(not approved)"),
+        items = if plan.changes_from_review().is_some() {
+            ", and each item of Changes from review,"
+        } else {
+            ""
+        },
     );
 
     for heading in SECTIONS {
         write_section(&mut out, plan, heading);
         if heading == "Acceptance criteria" {
+            if plan.changes_from_review().is_some() {
+                write_section(&mut out, plan, CHANGES_FROM_REVIEW);
+            }
             if plan.acceptance_tests_to_change().is_some() {
                 write_section(&mut out, plan, ACCEPTANCE_TESTS_TO_CHANGE);
             }

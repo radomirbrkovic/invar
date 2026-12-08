@@ -202,18 +202,23 @@ impl Project {
 
     /// The reset of a failed cycle.
     fn fail(&self) {
+        self.reset("failed");
+    }
+
+    /// The reset of a `failed` or `revised` entry, committed.
+    fn reset(&self, kind: &str) {
         self.invar(&[
             "decision",
             "record",
             "--ticket",
             "SHOP-214",
             "--type",
-            "failed",
+            kind,
             "-m",
             "did not hold",
         ])
         .success();
-        self.commit_all("chore: SHOP-214 failed");
+        self.commit_all(&format!("chore: SHOP-214 {kind}"));
     }
 
     fn code(&self, message: &str) {
@@ -721,11 +726,16 @@ fn a_merge_of_the_base_into_the_branch_is_followed_along_the_branch() {
 /// Branch `a`: the Plan, a signed approval at commit A, then a `failed` reset. Then
 /// branch `b` from `main`, checked out. Returns commit A.
 fn failed_on_another_branch(project: &Project) -> String {
+    reset_on_another_branch(project, "failed")
+}
+
+/// An approval on branch A, cancelled there by an entry of `kind`; then branch B.
+fn reset_on_another_branch(project: &Project, kind: &str) -> String {
     project.git(&["checkout", "-q", "-B", "feat/SHOP-214-a", "main"]);
     project.draft();
     project.approve(&["--commit", "chore: approve SHOP-214"]);
     let approved = project.git(&["rev-parse", "HEAD"]).trim().to_owned();
-    project.fail();
+    project.reset(kind);
     project.git(&["checkout", "-q", "-B", "feat/SHOP-214-b", "main"]);
     approved
 }
@@ -770,8 +780,19 @@ fn a_new_approval_on_a_new_branch_after_a_failed_one_passes() {
 
 #[test]
 fn an_approval_from_a_deleted_branch_is_refused_through_its_merged_failed_entry() {
+    refused_through_its_merged_entry("failed");
+}
+
+#[test]
+fn an_approval_from_a_deleted_branch_is_refused_through_its_merged_revised_entry() {
+    // decision-entry.md §7, approval-signature.md 1.1.0: a review's reset cancels the
+    // approval as a failure's does.
+    refused_through_its_merged_entry("revised");
+}
+
+fn refused_through_its_merged_entry(kind: &str) {
     let (project, _) = Project::signed();
-    let approved = failed_on_another_branch(&project);
+    let approved = reset_on_another_branch(&project, kind);
     let copied: Vec<(&str, String)> = [SPEC, SIGNATURE]
         .into_iter()
         .map(|path| (path, project.git(&["show", &format!("{approved}:{path}")])))
@@ -796,7 +817,7 @@ fn an_approval_from_a_deleted_branch_is_refused_through_its_merged_failed_entry(
     let out = stdout(&assert);
     assert!(
         out.contains(&format!(
-            "this approval is replayed: its `Approval-id` {} is the one the `failed` entry \
+            "this approval is replayed: its `Approval-id` {} is the one the `{kind}` entry \
              {entry} on main cancelled",
             project.field("Approval-id")
         )),

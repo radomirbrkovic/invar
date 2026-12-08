@@ -1,7 +1,7 @@
 //! The decision log, `.invar/decisions/` (§7): writing one entry, and reading
 //! them all.
 //!
-//! Implements `contracts/formats/decision-entry.md` v1.4.1; the draft of
+//! Implements `contracts/formats/decision-entry.md` v1.6.0; the draft of
 //! §8.1 is checked and recorded in [`draft`].
 //!
 //! **Insert-only** (§6). An entry is created with an exclusive create, so an
@@ -15,10 +15,12 @@
 //! record`). Never the agent, and never a hook: `plan guard` denies the agent
 //! both commands.
 //!
-//! **`failed` resets the cycle** (§7, §4c). The ticket's Plan returns to
-//! `draft` with its approval values cleared, and its body untouched, and its
-//! `approval.sig` is removed (approval-signature.md §4). The Plan is written
-//! first and restored, with the signature, if the entry cannot be (D-8).
+//! **`failed` and `revised` reset the cycle** (§7, §4c). The ticket's Plan
+//! returns to `draft` with its approval values cleared, and its body untouched,
+//! and its `approval.sig` is removed (approval-signature.md §4). The Plan is
+//! written first and restored, with the signature, if the entry cannot be (D-8).
+//! `revised` needs an approved Plan (D-17), and records its `Approved-checksum`
+//! for the gate that follows (D-18).
 //!
 //! **`acceptance` is the Plan's** (§4.2, D-15). What an entry says about
 //! acceptance tests is checked against the ticket's Plan, read before any
@@ -66,7 +68,7 @@ pub struct Request {
 pub struct Recorded {
     pub path: PathBuf,
     pub entry: Entry,
-    /// The Plan returned to `draft`, for a `failed` entry.
+    /// The Plan returned to `draft`, for a `failed` or `revised` entry.
     pub reset: Option<PathBuf>,
     /// The `approval.sig` that reset removed, when there was one.
     pub signature_removed: Option<PathBuf>,
@@ -105,7 +107,7 @@ pub fn record(
     }
 
     // The ticket's Plan, if it has one: it supplies the module and the slug,
-    // and it is what `failed` resets.
+    // and it is what `failed` and `revised` reset.
     let plan = match plans::find(root, &ticket) {
         Ok(dir) => {
             let spec = dir.spec_path();
@@ -182,7 +184,7 @@ pub fn record(
 }
 
 /// What the Plan's text says about acceptance tests (§4.2), read as it is now
-/// — before a `failed` entry resets it, which clears the value (§7). Nothing
+/// — before a `failed` or `revised` entry resets it, which clears the value (§7). Nothing
 /// for a draft, and nothing for a Plan that cannot be parsed: neither has a
 /// decision to hold an entry to.
 fn plan_acceptance(text: &str, mode: Mode) -> Option<Acceptance> {
@@ -195,7 +197,7 @@ fn plan_acceptance(text: &str, mode: Mode) -> Option<Acceptance> {
 /// `module` and `scenario` are the draft's, taken as written — the developer
 /// read them, and a draft may say `global` for a ticket whose Plan names a
 /// module. The draft sits next to its Plan, which supplies the slug, and which
-/// a `failed` entry returns to `draft`.
+/// a `failed` or `revised` entry returns to `draft`.
 ///
 /// Its `acceptance` is checked against the Plan, as the Plan is before any
 /// reset (§8.1, D-15): the same value is recorded, another is refused, and a
@@ -277,8 +279,8 @@ struct Resolved {
     plan: Option<(PathBuf, String)>,
 }
 
-/// Write the entry — after returning the Plan to `draft`, for `failed`, and
-/// putting it back if the entry cannot be written (D-8).
+/// Write the entry — after returning the Plan to `draft`, for `failed` and
+/// `revised`, and putting it back if the entry cannot be written (D-8).
 fn write(
     root: &ProjectRoot,
     resolved: Resolved,
@@ -296,22 +298,42 @@ fn write(
         plan,
     } = resolved;
 
-    // The approval a `failed` entry cancels, read before the reset clears it (§7).
-    let approval_id = match (kind, &plan) {
-        (Type::Failed, Some((_, text))) => Plan::parse(text, mode)
+    // The approval a `failed` or `revised` entry cancels, read before the reset
+    // clears it (§7); its checksum only for `revised` (D-18).
+    let header = match (kind.resets(), &plan) {
+        (true, Some((_, text))) => Plan::parse(text, mode)
             .ok()
-            .and_then(|plan| plan.header().approval_id.clone()),
+            .map(|plan| plan.header().clone()),
+        _ => None,
+    };
+    let approval_id = header
+        .as_ref()
+        .and_then(|header| header.approval_id.clone());
+    let approved_checksum = match (kind, &header) {
+        (Type::Revised, Some(header)) => header.approved_checksum.clone(),
         _ => None,
     };
 
-    // `failed`: return the Plan to `draft` before writing anything else.
-    let (reset, signature) = if kind == Type::Failed {
+    // `failed` and `revised`: return the Plan to `draft` before writing anything else.
+    let (reset, signature) = if kind.resets() {
         let Some((spec, text)) = &plan else {
             return Err(RecordError::NoPlanToReset {
                 ticket,
+                kind,
                 plans_dir: root.plans_dir(),
             });
         };
+        // D-17: a review cancels an approval; a draft has none. A Plan that
+        // cannot be parsed is left to `reset_plan`, which names its problems.
+        if kind == Type::Revised
+            && let Ok(parsed) = Plan::parse(text, mode)
+            && parsed.header().status != Status::Approved
+        {
+            return Err(RecordError::RevisedDraft {
+                ticket,
+                spec: spec.clone(),
+            });
+        }
         reset_plan(spec, text, mode)?;
         (Some(spec.clone()), remove_signature(spec, text, mode)?)
     } else {
@@ -334,6 +356,7 @@ fn write(
                 scenario,
                 acceptance,
                 approval_id,
+                approved_checksum,
                 body,
             };
             let name = FileName {
@@ -646,12 +669,18 @@ pub enum RecordError {
         spec: PathBuf,
         given: Acceptance,
     },
-    /// `failed` without a Plan to reset.
+    /// `failed` or `revised` without a Plan to reset.
     NoPlanToReset {
         ticket: String,
+        kind: Type,
         plans_dir: PathBuf,
     },
-    /// `failed` on a Plan that is not valid, so it cannot be rewritten.
+    /// `revised` on a Plan that is not approved (D-17).
+    RevisedDraft {
+        ticket: String,
+        spec: PathBuf,
+    },
+    /// `failed` or `revised` on a Plan that is not valid, so it cannot be rewritten.
     PlanInvalid {
         spec: PathBuf,
         problems: Diagnostics,
@@ -749,12 +778,24 @@ impl fmt::Display for RecordError {
                 given.as_str(),
                 spec.display()
             ),
-            Self::NoPlanToReset { ticket, plans_dir } => write!(
+            Self::NoPlanToReset {
+                ticket,
+                kind,
+                plans_dir,
+            } => write!(
                 f,
-                "there is no Plan for {ticket} in {}, so a `failed` entry has nothing to \
+                "there is no Plan for {ticket} in {}, so a `{kind}` entry has nothing to \
                  reset: it returns the ticket's Plan to `draft`, and that is part of what it \
-                 records. Record the failure with `--type note` instead",
+                 records. Record it with `--type note` instead",
                 plans_dir.display()
+            ),
+            Self::RevisedDraft { ticket, spec } => write!(
+                f,
+                "the Plan for {ticket} ({}) is not approved, so a `revised` entry has no \
+                 approval to cancel: it records that a review changed an approved Plan. \
+                 Nothing was written. Revise the draft with the planner, and record what the \
+                 review taught as a `note` if it is worth keeping",
+                spec.display()
             ),
             Self::PlanInvalid { spec, problems } => {
                 let count = problems.len();
@@ -788,7 +829,7 @@ impl fmt::Display for RecordError {
             } => write!(
                 f,
                 "the entry could not be written ({entry_error}), and {} could not be put \
-                 back as it was ({source}): the Plan is now `draft` without a `failed` entry. \
+                 back as it was ({source}): the Plan is now `draft` without its entry. \
                  Restore it with git, or record the entry again",
                 spec.display()
             ),

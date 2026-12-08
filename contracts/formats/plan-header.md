@@ -1,12 +1,13 @@
 # Contract: Plan header and required sections
 
-**Version:** 1.13.0 — `Boundary:` items in Implementation context, naming the boundary locked tests go through; see §10 for what changed and why
+**Version:** 1.14.0 — the optional `## Changes from review` section, and what the gate shows of a Plan a review returned to draft; see §10 for what changed and why
 **Status:** stable
 **Implements:** §4a (Plan document structure), §4d (Checksums), §5c (Context
 delivery), §12 (Plan lifecycle); light mode L-1, L-2, L-5
 (`docs/TASKS-M1.md`); A-3, A-5, A-6 (`docs/TASKS-AT.md`); #158 (invariant ids, with
 `business-context.md`); #178 (case tables and state diagrams); #179 (invariants per
-case row, facts tables); #184 (the boundary of locked tests)
+case row, facts tables); #184 (the boundary of locked tests); #186 (review comments
+through the Plan)
 **Read by:** the core (`format/`), the planner and coder agents (as prose),
 `/invar:review` (M1-20), any later reimplementation
 
@@ -118,7 +119,7 @@ once canonicalized (§4d), which ignores a BOM and trailing whitespace (D-19).
 |---|---|---|---|
 | `Ticket` | yes | `^[A-Z][A-Z0-9]*-[0-9]+$`; must match the directory name | Agent |
 | `Module` | yes | `^[A-Za-z][A-Za-z0-9_]*$`, or `global`; case is kept as written (D-15) | Agent |
-| `Status` | yes | `draft` or `approved`, lowercase, exactly | `plan approve` sets `approved`; `decision record --type failed` sets `draft`; the agent writes `draft` on creation |
+| `Status` | yes | `draft` or `approved`, lowercase, exactly | `plan approve` sets `approved`; a `failed` or `revised` decision entry sets `draft` (`decision-entry.md` §7); the agent writes `draft` on creation |
 | `Approved-by` | key present always; value only when `Status: approved` | Non-empty; a git `user.name`. Text: with a signed approval, the signature says who approved (`approval-signature.md` §6.4) | **Command only** (`plan approve`) |
 | `Approved-at` | key present always; value only when `Status: approved` | `YYYY-MM-DD` | **Command only** (`plan approve`) |
 | `Approved-checksum` | key present always; value only when `Status: approved` | `sha256:` + 64 lowercase hex, over the **body**, and over the `Acceptance` value when there is one (§5.3, D-19) | **Command only** (`plan approve`) |
@@ -253,7 +254,8 @@ In order:
      newline or a ` #` in it is not — and a pair that is not is refused here,
      before anything is shown.
 4. **Print `## Acceptance criteria`** — what the code will be judged against —
-   and one line with the value of `Acceptance` and where it came from:
+   then `## Changes from review` when the Plan has it (§6.9, *new in 1.14.0*), and
+   one line with the value of `Acceptance` and where it came from:
    `Acceptance: required (from --acceptance)`,
    `Acceptance: skipped (from --no-acceptance)`,
    `Acceptance: required (kept from the earlier approval)`,
@@ -300,6 +302,52 @@ In order:
    unlabelled edge may change what a person reads the diagram to mean, even though
    no test refers to it. The file, as written, is what is approved, and the PR shows
    it rendered.
+
+   **`## Changes from review`** follows the criteria, under its own line, each line
+   as written and indented as the criteria are:
+
+   ```
+   Changes from review of SHOP-214 — fixes no criterion covers; the review judges each:
+
+     - RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 message names the refund page
+   ```
+
+   **Before the criteria, what a review changed** (*new in 1.14.0*, D-33), only for a
+   Plan with `Status: draft` whose ticket's newest `failed` or `revised` decision
+   entry (`decision-entry.md` §9 order; entries that cannot be parsed are passed over)
+   is `revised`. The approval that entry cancelled is found in git by its
+   `approved-checksum` (`decision-entry.md` D-18): the newest commit reachable from
+   `HEAD` that changes the Plan's `spec.md`, at its current path, and in which that
+   file is a Plan whose `Approved-checksum` is that value and equals its approval
+   digest (step 6). The Plan in that commit is compared with the Plan as it is:
+
+   - each criterion by its id: its text, as one line, and its citation;
+   - each case and transition by its reference, `AC2.R3`, `AC3.T1`: the line step 4
+     prints for it;
+   - each item of `## Changes from review` by its id (§6.9): its link and text;
+   - every other level-2 section by its heading: its text, canonicalized (§4d).
+
+   One line per difference, `added`, `changed` or `removed`, then the id or
+   `## <heading>`; a changed or removed criterion, case, transition or item is
+   followed by its earlier text after `was:`. Criteria come in id order, each followed
+   by its cases and transitions, then the items, then the sections in Plan order and
+   the removed ones after them. The current text is not repeated: the criteria follow.
+
+   ```
+   Changed since the approval that .invar/decisions/2026-10-09-101500-orders-cancel-unpaid-order.md cancelled (3f9a0c1b2d4e):
+     changed  AC2
+       was: Given a paid order, when its owner cancels it, then the response is 403.
+     added    AC2.R3
+     added    RC1
+     changed  ## Scope
+   ```
+
+   With no difference, the first line ends `: nothing — this is the Plan the entry cancelled; the review's comments are not in it`: an empty revision, such as one
+   approved before the planner revised the draft, is said in words. When the text cannot be found —
+   the entry has no `approved-checksum`, the project is not a git repository, or no
+   such commit is reachable — one line says so, naming the entry, and the gate goes on:
+   `What changed since the approval that <entry> cancelled cannot be shown: <why>`. It
+   refuses nothing either way.
 
    **Between the criteria and that line, the invariants** (§6.6, D-22), when
    `BUSINESS_CONTEXT.md` gives them ids: one line per invariant, in file order, with
@@ -390,8 +438,10 @@ light mode. If a Plan contains them anyway, they are ordinary additional
 sections: the core ignores them, and the rules of §6.2 and D-5 do not apply
 (D-9).
 
-One section is **optional** in light mode: `## Acceptance tests to change`, right
-after `## Acceptance criteria` (§6.5). Absent means none.
+Two sections are **optional** in light mode: `## Changes from review`, right after
+`## Acceptance criteria` (§6.9, *new in 1.14.0*), and `## Acceptance tests to
+change`, after the criteria and after `## Changes from review` when both are there
+(§6.5). Absent means none.
 
 **`scenarios: true`.** Eight headings, as specified in version 1.0.0:
 
@@ -439,6 +489,7 @@ additional sections: the rules of §6.4 and §6.5 do not apply (D-17).
 | `## Open questions / answers` | The clarifying questions of Phase 1 and the developer's answers | Yes — with an explicit line saying none were needed |
 | `## Rejected alternatives` | Approaches considered and dropped, with the reason | Yes — same |
 | `## Acceptance criteria` | What the change will be judged against, as numbered items (§6.4) — light mode | **No** — and no placeholder counts as content (D-8, D-14) |
+| `## Changes from review` | Fixes from a PR review that no criterion covers, one numbered item each (§6.9) — light mode, **optional** | Absent means none; if present, at least one item |
 | `## Acceptance tests to change` | Another ticket's locked tests this ticket changes or deletes (§6.5) — light mode, **optional** | Absent means none; if present, not blank — `_none_` when there are none |
 | `## Scenarios to write` | A machine-readable list (§6.2) — `scenarios: true` only | No |
 | `## Scenarios to delete` | A machine-readable list (§6.2) — `scenarios: true` only | Yes — written `_none_`, never left blank (D-5) |
@@ -661,8 +712,9 @@ is allowed to change or remove another ticket's locked acceptance tests: the
 change is declared in the Plan, so it passes the gate and a person sees it (§4c,
 A-3). Absent means none.
 
-It comes right after `## Acceptance criteria`, and in any case before
-`## Implementation context`. The list form is that of §6.2:
+It comes right after `## Acceptance criteria`, or after `## Changes from review` when
+the Plan has both (§6.9), and in any case before `## Implementation context`. The
+list form is that of §6.2:
 
 ```
 - <path> — change — <reason>
@@ -980,6 +1032,52 @@ one, are checked for nothing here, as before 1.12.0.
 **An approved Plan is not held to the facts again**, as it is not to the invariants
 (D-22): `plan validate` of an approved Plan, `plan check`, `done`, `review-input` and
 `pr-body` print no such warning. The file may move on after the approval.
+
+### 6.9 `## Changes from review`
+
+*New in 1.14.0.* **Optional, and light mode only.** A PR review can ask for a fix
+that changes no behavior a criterion states: a message, a name, a log line, a
+missing guard the criteria already imply. When the developer takes such a comment
+into the ticket (`decision-entry.md` §7, a `revised` entry), the planner writes it
+here, so that it passes the gate and the review judges it like a criterion (D-32).
+Absent means none.
+
+**Never a change of behavior.** A comment that changes what a criterion or a case
+says changes that criterion or case, and new behavior within the ticket is a new
+criterion or case: those are judged by the locked tests and the review as before.
+This section is for the rest. The core cannot tell the two apart; the planner and
+the developer at the gate do.
+
+It comes right after `## Acceptance criteria`, and before `## Acceptance tests to
+change` and `## Implementation context`. One numbered item per fix:
+
+```markdown
+## Changes from review
+- RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 for a paid
+  order names the refund page instead of saying "Forbidden".
+- RC2 (https://github.com/example/shop/pull/88#discussion_r104): the cancel action
+  logs the order id at `info`.
+```
+
+These rules are checked, in every Plan that has the section, draft or approved:
+
+- An item is a line that starts `- RC`, unindented. Its id is `RC` and a positive
+  integer with no leading zero, then one space, `(`, the link, `)`, `:` and a space,
+  then the text.
+- The link is `https://` and at least one more character, none of them whitespace or
+  `)`: where the comment is, for the developer and the review to open.
+- The text is content (§6, D-14) and not a placeholder (§6.4).
+- Ids are unique, contiguous from `RC1`, and in order, as criterion ids are (§6.4).
+- An item may wrap: a line indented by two spaces or a tab belongs to it.
+- Blank lines and comments are allowed. Any other line of real text is an error,
+  and so is a section that holds no item: there is no `_none_` here, since an absent
+  section already says none.
+
+Each problem is reported at its line, with the Plan's other problems, in one run.
+`Approved-checksum` covers the section, as it does the criteria. The gate prints it
+after the criteria (§5.3 step 4); `invar review-input` and the PR description show it
+right after the criteria, under its heading, as written, and the review reports each
+item by its id as `met`, `not met` or `unclear`.
 
 ## 7. Decisions and their reasons
 
@@ -1337,6 +1435,34 @@ test-writer never sees is worse than none. An approved Plan is not held to the f
 as for tables (D-28): `- boundary: …` was prose before 1.13.0, and an approval must not
 need renewing for a rule written after it.
 
+**D-32 — Fixes from a review go through the Plan, in a section of their own** (1.14.0,
+#186). A review comment implemented in a chat changes what the code does without the
+Plan, the gate, the locked tests or the review knowing. So it enters the cycle the way
+everything else does: the developer chooses it, a `revised` entry returns the Plan to
+draft, the planner writes it into the Plan, the developer approves the Plan again, and
+the coder reads only the Plan. A comment that changes behavior changes a criterion or a
+case, where the tests and the review already look. What is left, a fix no criterion
+covers, would otherwise have nowhere to stand: a criterion for a log line inflates the
+criteria and asks for a locked test, and prose in Implementation context is guidance
+the review does not judge. One item per comment, with its link, so the developer and
+the review can go back to what was asked. Numbered like criteria, so the review can
+answer per item. The rules hold for every Plan, draft or approved.
+
+**D-33 — The gate shows what a review changed, read from git** (1.14.0, #186). A Plan a
+review returned to draft is approved a second time, and the developer has already read
+it once: what they need first is what is different. The approved text is gone from the
+work tree after the reset, but it is in git, since the approval came before the PR. The
+`revised` entry names its `approved-checksum` (`decision-entry.md` D-18), which every
+approval has, signed or not; the newest commit reachable from `HEAD` whose Plan holds
+that checksum, and matches it, is found by the same search every time. The comparison
+is by id and heading, because those are what the developer and the review talk about;
+a line diff of a Plan would show wrapped prose as changed. Only `revised`: after a
+`failed` entry the Plan was impossible, and the next approval reads it whole. When the
+text cannot be found, one line says so and the gate goes on: showing the difference is
+a help to the person approving, not a condition of the approval.
+
+## 8. Open questions
+
 ## 8. Open questions
 
 **OQ-1 — Re-approving an already approved Plan.** *Resolved in 1.3.0 by
@@ -1351,7 +1477,7 @@ Decide in the milestone that introduces `.feature` files; until then the
 
 ## 9. Examples
 
-Examples 9.1 to 9.3 and 9.5 to 9.20 are light mode. Example 9.4 applies when
+Examples 9.1 to 9.3 and 9.5 to 9.28 are light mode. Example 9.4 applies when
 `scenarios: true`.
 
 ### 9.1 Valid — a light-mode draft, as the agent creates it
@@ -2056,7 +2182,81 @@ has no colon; the fourth names nothing. Each is an error at its line (§6.3). Th
 prose: its first word is not `boundary`. In an approved Plan the same items are not
 errors, and none of them is a boundary (D-31).
 
+### 9.26 Valid — example 9.1 with `## Changes from review`
+
+```markdown
+## Acceptance criteria
+- AC1: Given an unpaid order, when its owner cancels it, then it is cancelled and its
+  reserved stock is released.
+
+## Changes from review
+- RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 for a paid
+  order names the refund page instead of saying "Forbidden".
+
+## Implementation context
+- AI_CONTEXT: controllers stay thin.
+```
+
+**Why valid:** one item, `RC1`, with a link and a text, right after the criteria. The
+wrapped line belongs to it (§6.9).
+
+### 9.27 Invalid — a gap, no link, and a line that is not an item
+
+```markdown
+## Changes from review
+- RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 names the refund page.
+- RC4 (https://github.com/example/shop/pull/88#discussion_r104): log the order id.
+- RC5: rename the button.
+Also tidy the controller.
+```
+
+**Why invalid:** `RC4` follows `RC1`, a gap of two ids, more than the one malformed item
+could fill (§6.4); `RC5` has no link; the last line is real text and not an item. Each
+is reported at its line (§6.9).
+
+### 9.28 Invalid — the section in the wrong place
+
+```markdown
+## Acceptance criteria
+- AC1: Given an unpaid order, when its owner cancels it, then it is cancelled.
+
+## Acceptance tests to change
+_none_
+
+## Changes from review
+- RC1 (https://github.com/example/shop/pull/88#discussion_r103): log the order id.
+```
+
+**Why invalid:** `## Changes from review` comes right after the criteria, before
+`## Acceptance tests to change` (§6).
+
 ## 10. Version history
+
+**1.14.0 — `## Changes from review`, and the gate after a review (#186).**
+
+- New §6.9: an optional section, light mode only, right after `## Acceptance
+  criteria` and before `## Acceptance tests to change`: one item per fix a PR review
+  asked for that no criterion covers, `- RC<n> (<https link>): <what changes>`, ids
+  contiguous from `RC1`, in order. Never a change of behavior. Checked in every Plan
+  that has it. §6, §6.1, §6.5: its place among the sections.
+- §5.3 step 4: the gate prints the section after the criteria; and before the
+  criteria, for a draft whose ticket's newest resetting entry is `revised`
+  (`decision-entry.md` 1.6.0), what changed since the approval that entry cancelled,
+  read from git at the commit that holds its `approved-checksum`, by criterion, case,
+  transition, item and section. One line, and no refusal, when it cannot be found.
+- §5: a `revised` entry sets `Status: draft`, as a `failed` one does.
+- `invar review-input` and the PR description show the section after the criteria.
+- New D-32 and D-33, examples 9.26 to 9.28.
+
+**Why:** review comments changed the code without the Plan, the gate or the review
+knowing (#186). They now go through the Plan, and a fix that changes no criterion needs
+a place there. A developer approving a revised Plan needs to see what the revision
+changed before reading it again.
+
+**Compatibility:** a Plan without the section is read, digested and shown as before. The
+gate prints the new lines only for a Plan that has the section, or that a `revised`
+entry reset.
+
 
 **1.13.0 — `Boundary:` items in Implementation context (#184).**
 

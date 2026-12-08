@@ -654,3 +654,23 @@ fn without_ids_the_description_is_as_before() {
     .unwrap();
     assert_eq!(stdout_of(&project.pr_body(&["SHOP-214"]).success()), before);
 }
+
+// --- `## Changes from review` (plan-header.md §6.9, #186) ------------------------------
+
+#[test]
+fn a_plan_with_changes_from_review_renders_them_after_the_criteria() {
+    let context = "## Implementation context\n";
+    let draft = draft_plan().replacen(
+        context,
+        &format!(
+            "## Changes from review\n\
+             - RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 for a \
+             paid\n  order names the refund page.\n\n\
+             ## Acceptance tests to change\n{TESTS_TO_CHANGE}\n{context}"
+        ),
+        1,
+    );
+    let project = Project::new(&approved_as_drafted(&draft));
+    let stdout = stdout_of(&project.pr_body(&["SHOP-214"]).success().stderr(""));
+    assert_snapshot("pr-body-shop-214-changes-from-review.md", &stdout);
+}

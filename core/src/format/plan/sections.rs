@@ -9,7 +9,8 @@ use std::ops::Range;
 
 use crate::diagnostics::Diagnostics;
 
-use super::{Mode, criteria};
+use super::review::CHANGES_FROM_REVIEW;
+use super::{Mode, criteria, review};
 
 pub(super) const ACCEPTANCE_CRITERIA: &str = "Acceptance criteria";
 
@@ -154,6 +155,7 @@ pub(super) fn scan(
         found,
     );
     if mode == Mode::Light {
+        check_changes_from_review(rest, &sections, &heading_like, found);
         check_tests_to_change(rest, &sections, &heading_like, found);
     }
     sections
@@ -336,6 +338,56 @@ fn check_tests_to_change(
         );
     }
     criteria::check_tests_to_change(&rest[first.content.clone()], first.line, found);
+}
+
+/// `## Changes from review`, when it is there: once, spelled exactly, right after
+/// the criteria and before the tests to change and the Implementation context, and
+/// well-formed (§6.9). Absent means none.
+fn check_changes_from_review(
+    rest: &str,
+    sections: &[Section],
+    heading_like: &[HeadingLike],
+    found: &mut Diagnostics,
+) {
+    let name = CHANGES_FROM_REVIEW;
+    // A misspelled heading would otherwise be an additional section, and its fixes
+    // would reach neither the gate nor the review.
+    report_misspelled(name, sections, heading_like, found);
+
+    let line_of = |heading: &str| {
+        sections
+            .iter()
+            .find(|s| s.heading == heading)
+            .map(|s| s.line)
+    };
+    let matches: Vec<&Section> = sections.iter().filter(|s| s.heading == name).collect();
+    let Some(first) = matches.first() else {
+        return;
+    };
+    for duplicate in &matches[1..] {
+        found.at(
+            duplicate.line,
+            format!(
+                "`## {name}` appears again (first on line {}); it appears once — merge the two",
+                first.line
+            ),
+        );
+    }
+    let after_criteria = line_of(ACCEPTANCE_CRITERIA).is_none_or(|line| first.line > line);
+    let before = [ACCEPTANCE_TESTS_TO_CHANGE, IMPLEMENTATION_CONTEXT]
+        .into_iter()
+        .all(|heading| line_of(heading).is_none_or(|line| first.line < line));
+    if !(after_criteria && before) {
+        found.at(
+            first.line,
+            format!(
+                "`## {name}` is out of order: it comes right after `## {ACCEPTANCE_CRITERIA}`, \
+                 before `## {ACCEPTANCE_TESTS_TO_CHANGE}` and `## {IMPLEMENTATION_CONTEXT}` \
+                 (plan-header.md §6.9)"
+            ),
+        );
+    }
+    review::check(&rest[first.content.clone()], first.line, found);
 }
 
 /// Does the section hold written content (§6, D-14)?

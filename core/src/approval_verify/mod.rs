@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use crate::cycle::{self, CycleError, short};
 use crate::format::config::{self, ConfigError, FILE_NAME};
-use crate::format::decision::{self, Type};
+use crate::format::decision;
 use crate::format::plan::{Mode, Plan, Status};
 use crate::fs::plans::{SIGNATURE_FILE, SPEC_FILE};
 use crate::gate::approval;
@@ -345,7 +345,8 @@ struct Walk<'a> {
     /// Every `Approval-id` written at a commit a ref reaches outside the branch, with
     /// where: candidates for rule 6, each checked when an approval has its id.
     outside: HashMap<String, Vec<(String, String)>>,
-    /// Every `Approval-id` a `failed` entry at the base cancelled, with the entry.
+    /// Every `Approval-id` a `failed` or `revised` entry at the base cancelled, with
+    /// the entry.
     cancelled: HashMap<String, String>,
     mode: Mode,
     approvers: &'a Approvers,
@@ -495,7 +496,7 @@ impl Walk<'_> {
                         None => self.cancelled.get(id).map(|entry| {
                             format!(
                                 "this approval is replayed: its `Approval-id` {id} is the one \
-                                 the `failed` entry {entry} on {} cancelled \
+                                 the {entry} on {} cancelled \
                                  (approval-signature.md §6.3, rule 6). Approve the Plan again",
                                 self.base
                             )
@@ -730,8 +731,8 @@ fn outside_ids(
     Ok(outside)
 }
 
-/// Every `Approval-id` a `failed` entry under `.invar/decisions/` at the base
-/// cancelled, with the entry's path (§6.3, rule 6; `decision-entry.md` §7). One `git
+/// Every `Approval-id` a `failed` or `revised` entry under `.invar/decisions/` at the base
+/// cancelled, with the entry's type and path, as the refusal names it (§6.3, rule 6; `decision-entry.md` §7). One `git
 /// grep` finds the entries that name one; only those are read.
 fn cancelled_ids(dir: &Path, base_commit: &str) -> Result<HashMap<String, String>, VerifyError> {
     let mut cancelled = HashMap::new();
@@ -740,10 +741,12 @@ fn cancelled_ids(dir: &Path, base_commit: &str) -> Result<HashMap<String, String
             continue;
         };
         if let Ok(entry) = decision::parse(&String::from_utf8_lossy(&bytes))
-            && entry.kind == Type::Failed
+            && entry.kind.resets()
             && let Some(id) = entry.approval_id
         {
-            cancelled.entry(id).or_insert(path);
+            cancelled
+                .entry(id)
+                .or_insert_with(|| format!("`{}` entry {path}", entry.kind));
         }
     }
     Ok(cancelled)

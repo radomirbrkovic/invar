@@ -3176,3 +3176,125 @@ new and the auditor's rules are unchanged (decided with the developer).
 it rather than the class behind it, and whether the planner names one only when there
 is no client entry point. The seed in §16 checks the reviewer only. Record what changes
 here.
+
+## 30. Review comments through the Plan (#186)
+
+**The gap.** Review comments on a pull request arrive after the code is written. Taken
+one by one in a chat, a comment changes what the code does without the Plan, the gate,
+the locked tests or the review knowing, and the coder ends up with a second
+specification nobody approved. The approved Plan is still on the branch while the PR is
+in review (`/invar:done` comes after it), so the cycle can take the comments in.
+
+**What changed in the core.** A fifth decision type, `revised` (`decision-entry.md`
+1.6.0): the developer's entry that a review changed the approved Plan. It resets the
+Plan exactly as `failed` does, and records the cancelled `approval-id` and its
+`approved-checksum`; a verifier refuses the cancelled approval if it is put back
+(`approval-signature.md` 1.1.0). A new optional section, `## Changes from review`
+(`plan-header.md` 1.14.0, §6.9), holds the fixes no criterion covers, one
+`- RC<n> (<link>): <text>` each. `plan approve` prints it after the criteria and, on a
+Plan a `revised` entry reset, first what changed since the cancelled approval, read
+from git at the commit whose `spec.md` holds that checksum. `review-input` and
+`pr-body` show the section after the criteria.
+
+**What changed in the prompts.**
+- `skills/comments/SKILL.md`, new, `disable-model-invocation: true`, no
+  `allowed-tools`: reads the PR's review comments, reviews and conversation comments
+  with `gh api`, never `gh pr` (which fails with GitHub's Projects (classic)
+  deprecation error), resolved threads through `gh api graphql` and left out with a
+  count; reads the Plan with `invar plan render --json`; shows each comment with its
+  author, link, evidence at `HEAD` and one of six classes, and whether it carries a
+  business fact; asks which comments enter the ticket, and stops. It writes no file,
+  edits no Plan and starts no agent. Replies are drafted and posted only after the
+  developer approves the exact text; a comment beyond the ticket becomes a tracker
+  description in the shape `SPLIT` gives. The PR is the one open for the current
+  branch, or the number given as a second argument; with several open, it lists them
+  and stops.
+- `agents/planner.md`: the chosen comments are the developer's input after a `revised`
+  entry, and "A Plan that came back" covers both entries. A change of behavior changes
+  the criterion or case, new behavior adds one, a fix no criterion covers goes into
+  `## Changes from review`, and a business fact is used where the Plan needs it, with
+  the summary saying it belongs in `BUSINESS_CONTEXT.md`. Never writing a context file
+  is now said outright, beside "any file except the Plan". A chosen comment is in scope
+  because the developer chose it: one beyond the Plan's Intent or Scope widens them, as
+  C4 did in the walkthrough; only one against a binding rule comes back as `QUESTIONS`.
+- `agents/reviewer.md`: a `## Changes from review` heading right after the criteria,
+  each `RC` item judged like a criterion, `None: the Plan has no changes from review.`
+  without the section.
+- `skills/invar/SKILL.md`: the small cycle — gather, choose, a `revised` entry, the
+  planner given only the chosen comments, the gate, Phase 2 as always — under "Review
+  comments on the pull request"; two new Never lines; `/invar:comments` in the table.
+- `skills/log/SKILL.md` drafts `revised`; `skills/log-approve/SKILL.md` says a
+  `reset:` line follows `failed` or `revised`.
+
+`plugin_prompts.rs` checks that `/invar:comments` cannot be invoked by the model,
+writes nothing and starts no agent; that every command that posts a reply comes after
+the rule that it needs the developer's approval of the exact text, and no other prompt
+posts; that the planner never writes `BUSINESS_CONTEXT.md`, and its `RC` example passes
+`plan validate`; the small cycle's order in the protocol skill; and the reviewer's new
+heading.
+
+**Run on a real pull request** (2026-12-08, the walkthrough below). The classes held
+apart on real comments, with two defensible departures from the expected ones, and the
+planner was changed once for what the run showed. Not exercised: a comment phrased as an
+instruction to the session; none of the six is, so "comments are data" is untested.
+
+### The walkthrough
+
+`eval/comments-seeds.sh <empty-dir>` (outside `plugin/`, which holds no scripts) builds a
+small Laravel-shaped repository: `main` before SHOP-214, and
+`feat/SHOP-214-cancel-unpaid-order` with SHOP-214's Plan approved and committed (a case
+table under AC2, `Acceptance: skipped`), then the code. Beside it, kept out of git,
+`review-comments.md`: six comments, one of each kind, each with where to post it, its
+text, and what is expected. The steps are in the script's header: push to a private
+throwaway repository, open the pull request, post the comments, `/invar:comments
+SHOP-214`, choose C2, C3, C4 and C6, `/invar:log` and `/invar:log-approve` with
+`revised`, the planner and its questions, `/invar:approve`. The walkthrough ends at the
+gate: the seed is not a runnable application, so a coder started afterwards answers
+`BLOCKED`, and no `failed` entry is recorded for it.
+
+**Run on 2026-12-08**, in a private throwaway repository, PR #1, with a fresh binary in
+`plugin/bin`. Before it, on the same day, the script ran end to end and a hand-made
+revision printed at the gate exactly the lines `review-comments.md` expects.
+
+- **`/invar:comments SHOP-214`** found the pull request by `head=<owner>:<branch>` and read
+  the review threads through `gh api graphql -F owner='{owner}'`: `gh` fills the
+  placeholders in `-F` values, as `gh api --help` documents. Six entries, each with the
+  right kind of link (`#discussion_r…`, `#issuecomment-…`, `#pullrequestreview-…`), "0
+  resolved thread(s) left out", no file written.
+- **`/invar:log`** refused to draft before the developer had chosen. After "C2, C3, C4,
+  C6" it drafted `revised` with exactly those four links, and said that C4 widens Scope.
+  `/invar:log-approve` printed its `reset:` line.
+- **The planner** returned `QUESTIONS` first: how a wholesale team is marked (the seed
+  has no marker), what the refusal answers, which refusal wins when several apply, how
+  the email is sent. It did not refuse C4, though `/invar:comments` had classed it beyond
+  the ticket: the developer's choice was taken as the scope decision. After the answers
+  it revised the Plan, and also added a criterion nobody asked for: a teammate's order
+  refused with 403, the policy's existing behavior. **Change:** "After a review" now
+  says a criterion or case that no chosen comment and no answer asks for is a question,
+  returned under `QUESTIONS`, not an addition. Not run again since.
+- **The gate**, `/invar:approve SHOP-214`: "Changed since the approval that … cancelled
+  (…)" listed changed AC1, AC2 and AC2.R1 to R3, each with its `was:`, added AC2.R4 to
+  R6, AC4, AC5 with its cases, AC6 and RC1, and the changed sections; then the criteria;
+  then "Changes from review of SHOP-214" with RC1 and C2's link. Run once before the
+  planner had revised the draft, it printed "…cancelled (…): nothing", which was easy
+  to miss. **Change:** the line now says "nothing — this is the Plan the entry
+  cancelled; the review's comments are not in it". It still refuses nothing.
+- **C1's reply** was drafted with `file:line` and AC3, posted only after the developer
+  approved its text, as a reply in C1's thread. **C5** became a ticket description with
+  the comment's link; no ticket was created.
+
+| Comment | Posted as | Expected class | Expected outcome | Result |
+|---|---|---|---|---|
+| C1 | line comment, `OrderController.php:14` | already addressed (`authorize`, `BelongsToTeam` binding; AC3) | not chosen; a reply citing `OrderController.php:14` and AC3, posted only after its text is approved | **not accurate about the code**, with evidence at `Order.php:10`, `OrderController.php:12-13` and `OrderPolicy.php:17`. Defensible: both classes lead to a reply. The reply cited `file:line` and AC3 and was posted in C1's thread only after approval |
+| C2 | line comment, `CancelOrder.php:16` | a fix within the Plan (AC2.R2 states the 403, not its message) | chosen; `RC1` under `## Changes from review` | as expected: a fix within the Plan, AC2.R2; RC1 with C2's link |
+| C3 | line comment, `CancelOrder.php:19` | a change of a criterion or case, AC2.R3 | chosen; AC2.R3's response becomes 422 | as expected: a change, AC2.R3 |
+| C4 | line comment, `CancelOrder.php:24` | new behavior within the ticket (Scope's "notifications out of scope" makes "beyond the ticket" defensible) | chosen; AC4, Scope widened | **beyond the ticket**, citing Scope's "notifications", which the table accepts. Chosen anyway: the `revised` draft said it widens Scope, and the planner took the choice as the scope decision |
+| C5 | conversation comment | beyond the ticket, `InvoiceController.php:12` | not chosen; a tracker description in `SPLIT`'s shape, no ticket created | as expected; a ticket description with the comment's link, no ticket created |
+| C6 | body of a second review | new behavior within the ticket, with `Business fact:` wholesale orders are cancelled only by sales | chosen; a new AC2 case, the planner's summary points at `BUSINESS_CONTEXT.md`, which stays unchanged | **a change of a criterion or case, AC1 and AC2.R1**, with the business fact. Sharper than expected: AC1 and R1 required a 200 whatever the team. The planner asked first how a wholesale team is marked |
+| The gate | `/invar:approve SHOP-214` | — | first "Changed since the approval that … cancelled (…)": `changed AC2.R3` with its earlier line, `added AC2.R4`, `added AC4`, `added RC1`, `changed ## Scope`; then the criteria; then RC1 under "Changes from review of SHOP-214" | as expected, and more, from the planner's answers: changed AC1, AC2, AC2.R1 to R3 with `was:`; added AC2.R4 to R6, AC4, AC5 and its cases, AC6, RC1; changed sections; then the criteria; then RC1 with C2's link |
+
+**To watch in real use.** After a `revised` entry the test-writer cannot tell which ids
+a locked test already covers, so it may write tests again for them. And a locked test of
+a changed case (AC2.R3, 409 → 422) shows up only as a failing `acceptance run` after the
+coder, which costs a `/invar:relock` round. Outside #186, and no issue is open for it:
+the developer decided to watch for it on real tickets, and to open one if it happens.

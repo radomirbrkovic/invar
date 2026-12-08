@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 use crate::acceptance::verify::no_section_warning;
 use crate::context::invariants::Invariants;
 use crate::digest;
-use crate::format::plan::{ACCEPTANCE_TESTS_TO_CHANGE, Plan};
+use crate::format::plan::{ACCEPTANCE_TESTS_TO_CHANGE, CHANGES_FROM_REVIEW, Plan};
 
 pub mod acceptance;
 
@@ -36,7 +36,8 @@ mod tests;
 /// Plan derived from it. `## Acceptance tests to change` is not part of it
 /// either: it comes right after the criteria, and only when the Plan declares
 /// any, because it is what a reviewer must see of a change to another ticket's
-/// locked tests (plan-header.md §6.5).
+/// locked tests (plan-header.md §6.5). `## Changes from review` comes before it,
+/// when the Plan has it: fixes a review asked for, judged like the criteria (§6.9).
 const SECTIONS: [&str; 6] = [
     "Intent",
     "Scope",
@@ -84,10 +85,13 @@ pub fn render(
     }
     for heading in SECTIONS {
         write_section(&mut out, heading, plan.section(heading));
-        if heading == "Acceptance criteria"
-            && let Some(content) = plan.acceptance_tests_to_change()
-        {
-            write_section(&mut out, ACCEPTANCE_TESTS_TO_CHANGE, Some(content));
+        if heading == "Acceptance criteria" {
+            if let Some(content) = plan.changes_from_review() {
+                write_section(&mut out, CHANGES_FROM_REVIEW, Some(content));
+            }
+            if let Some(content) = plan.acceptance_tests_to_change() {
+                write_section(&mut out, ACCEPTANCE_TESTS_TO_CHANGE, Some(content));
+            }
         }
     }
     digest::canonicalize(&out)

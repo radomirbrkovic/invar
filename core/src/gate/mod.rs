@@ -11,5 +11,6 @@ pub mod check;
 pub mod facts;
 pub mod guard;
 pub mod invariants;
+pub mod revision;
 pub mod stop;
 pub mod validate;

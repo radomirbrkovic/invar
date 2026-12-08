@@ -58,15 +58,18 @@ No hook approves a Plan, records a decision, unlocks a test or closes a cycle.
 - **Slash commands for the developer:** `/invar:approve`, `/invar:relock`,
   `/invar:log-approve` and `/invar:done` record a person's decision: approving a
   Plan, unlocking a wrong test, recording a decision entry, closing the cycle.
-  `/invar:plan-audit`, `/invar:review` and `/invar:log` start the audit of a draft
-  Plan, the review and the draft of a decision entry.
-  All seven have model invocation disabled, so only you can run them, and the
+  `/invar:plan-audit`, `/invar:review`, `/invar:comments` and `/invar:log` start the
+  audit of a draft Plan, the review, the reading of a pull request's review comments
+  against the Plan, and the draft of a decision entry.
+  All eight have model invocation disabled, so only you can run them, and the
   `PreToolUse` hook denies the model the commands behind the four decisions
   (`invar plan approve`, `invar acceptance unlock`, `invar decision approve`,
   `invar decision record`, `invar done`), and `invar plan audit begin`, when it
   tries them through `Bash`.
-  `/invar:review` and `/invar:log` begin with a short shell snippet that finds
-  the ticket's Plan under `.invar/plans/`; it only reads and prints.
+  `/invar:review`, `/invar:comments` and `/invar:log` begin with a short shell
+  snippet that finds the ticket's Plan under `.invar/plans/`; it only reads and
+  prints. `/invar:comments` reads the pull request with `gh api`, and posts a reply
+  only after you approve its exact text.
 
 ### Files it writes or changes in your project
 

@@ -371,12 +371,13 @@ fn the_help_says_it_is_advisory_and_never_shows_the_log() {
 /// Example 9.1 with `content` as its `## Acceptance tests to change`, under
 /// example 9.2's header with the checksum of this body: approved, and current.
 fn approved_with_tests_to_change(content: &str) -> String {
+    approved_with_sections(&format!("## Acceptance tests to change\n{content}\n"))
+}
+
+/// The approved Plan with `sections` right before `## Implementation context`.
+fn approved_with_sections(sections: &str) -> String {
     let context = "## Implementation context\n";
-    let draft = draft_plan().replacen(
-        context,
-        &format!("## Acceptance tests to change\n{content}\n{context}"),
-        1,
-    );
+    let draft = draft_plan().replacen(context, &format!("{sections}{context}"), 1);
     let body = draft.split_once("\n---\n").unwrap().1;
 
     let scratch = tempfile::tempdir().unwrap();
@@ -974,4 +975,29 @@ fn the_patterns_are_relative_to_a_project_below_the_repository_top() {
         "{section}"
     );
     assert!(!section.contains("Outside"), "{section}");
+}
+
+// --- `## Changes from review` (plan-header.md §6.9, #186) ------------------------------
+
+const CHANGES: &str = "## Changes from review\n\
+    - RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 for a paid\n  \
+    order names the refund page.\n\n";
+
+#[test]
+fn a_plan_with_changes_from_review_prints_them_after_the_criteria() {
+    let plan = approved_with_sections(&format!(
+        "{CHANGES}## Acceptance tests to change\n{TESTS_TO_CHANGE}\n"
+    ));
+    let out = stdout_of(&Repo::new(&plan).review_input().success());
+    assert!(
+        out.contains("each acceptance criterion, and each item of Changes from review, `met`"),
+        "{out}"
+    );
+    assert_snapshot("review-input-shop-214-changes-from-review.txt", &out);
+}
+
+#[test]
+fn a_plan_without_changes_from_review_prints_no_such_section() {
+    let out = stdout_of(&Repo::new(&approved_plan()).review_input().success());
+    assert!(!out.contains("Changes from review"), "{out}");
 }

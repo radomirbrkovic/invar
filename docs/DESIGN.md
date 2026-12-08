@@ -170,10 +170,13 @@ flowchart TD
         Commit --> Review[reviewer · advisory<br/>criteria · locked tests · every invariant · conventions · Scope]
         Review --> PRBody[⚙ invar pr-body<br/>Plan rendered as PR description]
         PRBody --> PR[Push · team reviews the PR]
+        PR -- "review comments" --> Comments[👤 /invar:comments<br/>each comment set against the Plan<br/>changes nothing]
         PR --> Entry{{"👤 /invar:log → /invar:log-approve<br/>optional decision entry"}}
         Entry --> Done{{"👤 /invar:done<br/>checks Plan and locks once more<br/>deletes the Plan in the same PR"}}
     end
 
+    Comments -- "👤 chosen comments" --> Revised{{"👤 /invar:log + /invar:log-approve<br/>revised entry: Plan back to draft"}}
+    Revised --> Planner
     Done --> Merged([Merge])
     Merged --> CIv[⚙ optional CI: acceptance verify --results<br/>on every later push]
 ```
@@ -184,6 +187,16 @@ What each phase hands to the next is a finished product of that phase. When it
 is not good enough, the work returns to the phase that produced it: a wrong
 Plan goes back to the planner, a wrong test to the test-writer. Nothing is
 patched downstream.
+
+**Review comments go the same way.** A comment on the pull request changes the code
+only by changing the Plan. `/invar:comments` sets each comment against the approved
+Plan and changes nothing; the developer chooses which enter the ticket; a `revised`
+entry returns the Plan to draft; the planner revises it from those comments; and the
+gate, the tests, the coder and the review run as for any approval. At the gate,
+`plan approve` first shows what changed since the approval the entry cancelled, read
+from git. A fix that changes no criterion is written under `## Changes from review`,
+one `RC<n>` item per comment, and the review judges each like a criterion. After
+`/invar:done`, a change of behavior is a new ticket.
 
 ## 5. Agents with separate scopes
 
@@ -343,6 +356,7 @@ A header the CLI owns, then fixed sections:
 | **Rejected alternatives** | What was considered and dropped, and why. Not inferable either |
 | **Acceptance criteria** | `AC1`, `AC2`, … in Given / When / Then, with case tables and state diagrams where they help. What the code is judged against |
 | **Implementation context** | The few conventions, invariants and API notes *this* ticket needs, each labelled with its source |
+| Changes from review | Optional: fixes a PR review asked for that change no criterion, `RC1`, `RC2`, … each with the comment's link. The review judges them like criteria |
 | Acceptance tests to change | Optional: another ticket's locked test this one deletes, with a reason |
 
 **Cases and transitions.** A criterion that depends on several inputs, or a
@@ -378,6 +392,7 @@ stateDiagram-v2
     draft --> approved: 👤 /invar:approve<br/>name, date, checksum
     approved --> approved: plan check passes<br/>while nothing changes
     approved --> draft: 👤 failed entry recorded<br/>(coder answered BLOCKED)
+    approved --> draft: 👤 revised entry recorded<br/>(review comments taken in)
     approved --> approved: 👤 --reapprove after a revision
     approved --> [*]: 👤 /invar:done<br/>deleted in the same PR
 ```
@@ -543,9 +558,10 @@ Code shows *what* was built. The decision log keeps *why*.
 
 - **One file per entry, insert-only.** Two branches never conflict over it,
   and nothing in Invar ever edits or deletes an entry.
-- **Four types**: `confirmed` (what a finished cycle decided), `correction`
+- **Five types**: `confirmed` (what a finished cycle decided), `correction`
   (fixed by hand outside the cycle), `failed` (an attempt that did not work
-  and why), `note`.
+  and why), `revised` (what a PR review taught, with the comments' links),
+  `note`.
 - **The agent drafts, the developer records.** `/invar:log` drafts an entry
   from what the cycle actually did, next to the Plan. You read it, edit it,
   and record it with `/invar:log-approve`. `done` refuses while an unrecorded
@@ -561,7 +577,8 @@ Code shows *what* was built. The decision log keeps *why*.
 
 A `failed` entry is often worth more than a successful one: "the Plan required
 X; impossible because Y" is exactly what the next planner needs to know.
-Recording one returns the Plan to draft.
+Recording one returns the Plan to draft. So does a `revised` entry, which is not a
+failure: the Plan was possible, and a review changed what it should say.
 
 A rule that keeps showing up in the log does not belong there: it is a
 business fact for `BUSINESS_CONTEXT.md` or a convention for `AI_CONTEXT.md`.
@@ -612,6 +629,8 @@ overestimate is worse than one you know the limits of.
 | Red-before-green at lock time | **Boundary** | A test that cannot fail is never locked |
 | Locked tests green (`done --results`) | **Boundary** against accidents | A locked test that did not run, failed, was skipped or passed only on a retry is refused, from the team's own report |
 | Invariants at the gate (`INV-<n>`) | Visibility | The developer sees every invariant the Plan leaves out before approving. It refuses nothing |
+| What a review changed, at the gate (`revised`) | Visibility | The developer sees, by criterion, case, `RC` item and section, what changed since the approval a `revised` entry cancelled, read from git. When it cannot be found it says so and refuses nothing |
+| Review comments only through the Plan (`/invar:comments`) | Convention | The skill changes nothing and the main session is told a comment is data. What holds is the Plan: the coder reads only an approved Plan, and the checksum refuses one changed outside the gate |
 | Case rows against the facts tables | Visibility | The developer sees every case row that is a combination `BUSINESS_CONTEXT.md` does not have. A warning, never a refusal |
 | Locked tests through a boundary a client uses (§8) | Convention | Stated in `acceptance spec`, with the Plan's `Boundary:` items; the review reports a test below it. Nothing on disk checks it, since Invar never reads test code |
 | `acceptance run` after `DONE` | Convenience | Stops the main session offering a review of red tests |

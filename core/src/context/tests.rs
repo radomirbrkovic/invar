@@ -51,6 +51,7 @@ fn add_entry(root: &ProjectRoot, module: &str, second: u32, body: &str) -> Strin
         scenario: None,
         acceptance: None,
         approval_id: None,
+        approved_checksum: None,
         body: body.to_owned(),
     };
     let name = FileName {

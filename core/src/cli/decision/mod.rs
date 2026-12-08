@@ -22,9 +22,10 @@ pub enum Command {
     /// `invar decision approve` records it. No agent and no hook runs this
     /// command; `plan guard` denies it to the agent (decision-entry.md §8).
     ///
-    /// `--type failed` also returns the ticket's Plan to `draft`: `Status`
-    /// becomes `draft` and the approval values are cleared, the body is
-    /// untouched. It refuses when the ticket has no Plan.
+    /// `--type failed` and `--type revised` also return the ticket's Plan to
+    /// `draft`: `Status` becomes `draft` and the approval values are cleared,
+    /// the body is untouched. They refuse when the ticket has no Plan, and
+    /// `revised` when the Plan is not approved.
     Record(record::Args),
 
     /// Record the draft entry the developer has read, and remove the draft.
@@ -32,8 +33,8 @@ pub enum Command {
     /// Reads `.invar/plans/<TICKET>-<slug>/decision.md` as it is now — with
     /// any edits made while reading it — validates it, writes it to
     /// `.invar/decisions/<date>-<time>-<module>-<slug>.md` with a new `id` and
-    /// the current `date`, and deletes `decision.md`. A `failed` draft also
-    /// returns the Plan to `draft`.
+    /// the current `date`, and deletes `decision.md`. A `failed` or `revised`
+    /// draft also returns the Plan to `draft`.
     ///
     /// Refuses, writing nothing, when there is no draft or the draft is not
     /// valid. The developer's gate: run through `/invar:log-approve`; no agent
@@ -48,7 +49,7 @@ pub enum Command {
     /// The draft is what the agent writes for the developer to read before an
     /// entry is recorded (`/invar:log`); `invar decision approve` records it.
     /// It has an entry's front matter — `ticket`, `module`, `type`
-    /// (`confirmed`, `failed` or `note`), optionally `scenario` — but no `id`
+    /// (`confirmed`, `failed`, `revised` or `note`), optionally `scenario` — but no `id`
     /// and no `date`, which are assigned when it is recorded; and a body that
     /// says what was decided and why.
     ///
