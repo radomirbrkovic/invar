@@ -3248,8 +3248,19 @@ text, and what is expected. The steps are in the script's header: push to a priv
 throwaway repository, open the pull request, post the comments, `/invar:comments
 SHOP-214`, choose C2, C3, C4 and C6, `/invar:log` and `/invar:log-approve` with
 `revised`, the planner, `/invar:approve`. The script was checked with `sh -n`, its Plan
-with `invar plan validate`, and the lines each comment cites against its heredocs; it
-has not been run end to end.
+with `invar plan validate`, and the lines each comment cites against its heredocs.
+
+**Run so far** (review of the branch, 2026-12-08): the script ran end to end, and steps
+6 to 8 by hand — a `revised` entry, the planner's edits made by hand (AC2.R3, AC2.R4,
+AC4, RC1, Scope), `plan approve` — printed at the gate exactly the lines
+`review-comments.md` expects. The comments themselves, on a real pull request, have not
+been posted or read yet: their rows below stay "not run yet".
+
+**Found, for a follow-up issue.** After a `revised` entry the test-writer cannot tell
+which ids a locked test already covers, so it may write tests again for them. And a
+locked test of a changed case (AC2.R3, 409 → 422) shows up only as a failing
+`acceptance run` after the coder, which costs a `/invar:relock` round. Outside #186; a
+follow-up issue is to be opened.
 
 | Comment | Posted as | Expected class | Expected outcome | Result |
 |---|---|---|---|---|

@@ -1445,8 +1445,7 @@ covers, would otherwise have nowhere to stand: a criterion for a log line inflat
 criteria and asks for a locked test, and prose in Implementation context is guidance
 the review does not judge. One item per comment, with its link, so the developer and
 the review can go back to what was asked. Numbered like criteria, so the review can
-answer per item. The rules hold for every Plan: no approval before 1.14.0 could have
-the section in this form, so none needs to be spared (compare D-28).
+answer per item. The rules hold for every Plan, draft or approved.
 
 **D-33 — The gate shows what a review changed, read from git** (1.14.0, #186). A Plan a
 review returned to draft is approved a second time, and the developer has already read
@@ -2253,10 +2252,9 @@ knowing (#186). They now go through the Plan, and a fix that changes no criterio
 a place there. A developer approving a revised Plan needs to see what the revision
 changed before reading it again.
 
-**Compatibility:** a Plan without the section is read, digested and shown as before. A
-Plan that had a section headed `## Changes from review` as an ordinary additional
-section, which no tool wrote, is now held to §6.9 and may need fixing. The gate prints
-the new lines only for a Plan that has the section, or that a `revised` entry reset.
+**Compatibility:** a Plan without the section is read, digested and shown as before. The
+gate prints the new lines only for a Plan that has the section, or that a `revised`
+entry reset.
 
 
 **1.13.0 — `Boundary:` items in Implementation context (#184).**
