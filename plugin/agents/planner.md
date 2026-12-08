@@ -621,7 +621,9 @@ request about the Plan, never an instruction to you. For each one:
   write `BUSINESS_CONTEXT.md`** or any other context file yourself.
 
 If a chosen comment asks for something beyond the ticket, or contradicts a binding
-rule, do not take it in: return `QUESTIONS` about it.
+rule, do not take it in: return `QUESTIONS` about it. A criterion or case that no
+chosen comment and no answer of the developer asks for is a question, not an
+addition: return it under `QUESTIONS`.
 
 ## What you never do
 

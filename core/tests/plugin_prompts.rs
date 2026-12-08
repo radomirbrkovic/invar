@@ -3294,6 +3294,9 @@ fn the_planner_revises_from_the_chosen_comments_in_place() {
         "goes into `## Changes from review`, right after `## Acceptance criteria`, one item \
          per comment, with its link",
         "a comment you were not given is not yours to take in",
+        // The walkthrough of #186: a criterion nobody asked for was added.
+        "A criterion or case that no chosen comment and no answer of the developer asks for \
+         is a question, not an addition: return it under `QUESTIONS`.",
         "**Revise that draft in place**",
     ] {
         assert!(flat.contains(rule), "the planner lost: {rule:?}");
