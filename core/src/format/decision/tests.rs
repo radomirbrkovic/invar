@@ -1,5 +1,5 @@
 //! Tests for decision entries (M1-11), against
-//! `contracts/formats/decision-entry.md` v1.4.0. The examples are read out of
+//! `contracts/formats/decision-entry.md` v1.6.0. The examples are read out of
 //! the contract itself, so the two cannot drift apart.
 
 use std::fs;
@@ -50,6 +50,7 @@ fn sample() -> Entry {
         scenario: None,
         acceptance: None,
         approval_id: None,
+        approved_checksum: None,
         body: "Line one.\n\nLine three.".into(),
     }
 }
@@ -416,7 +417,7 @@ fn every_draft_type_is_accepted_and_nothing_else() {
     for kind in ["fixed", "Confirmed", ""] {
         let text = format!("---\nticket: SHOP-214\nmodule: global\ntype: {kind}\n---\n\nWhy.\n");
         assert!(
-            draft_problems(&text).contains("one of `confirmed`, `failed`, `note`"),
+            draft_problems(&text).contains("one of `confirmed`, `failed`, `revised`, `note`"),
             "{kind:?}"
         );
     }
@@ -492,5 +493,75 @@ fn a_draft_with_an_approval_id_is_refused() {
         draft_problems(&draft).contains("a draft has no `approval-id`"),
         "{}",
         draft_problems(&draft)
+    );
+}
+
+// --- `revised` and `approved-checksum` (§5, §7, D-18) --------------------------------
+
+const CHECKSUM: &str = "sha256:3b7e0c9f4a1d2e8b6c5f0a7d9e3b1c4f8a2d6e0b9c7f5a3e1d8b4c2f6a0e9d7b";
+
+#[test]
+fn example_12_10_is_valid_and_exactly_what_the_core_writes() {
+    let (name, text) = example("12.10");
+    let entry = check(&name, &text).unwrap_or_else(|p| panic!("{p}"));
+    assert_eq!(entry.kind, Type::Revised);
+    assert!(entry.kind.resets());
+    assert_eq!(
+        entry.approval_id.as_deref(),
+        Some("9f2c4e7a1b3d5f6081a2c3e4f5a6b7c8")
+    );
+    assert_eq!(entry.approved_checksum.as_deref(), Some(CHECKSUM));
+    assert_eq!(entry.acceptance, Some(Acceptance::Required));
+    assert_eq!(entry.render(), text);
+}
+
+#[test]
+fn only_failed_and_revised_reset_the_plan() {
+    let resetting: Vec<Type> = Type::ALL.into_iter().filter(|kind| kind.resets()).collect();
+    assert_eq!(resetting, [Type::Failed, Type::Revised]);
+}
+
+#[test]
+fn an_approved_checksum_round_trips_and_a_malformed_one_is_reported() {
+    let entry = Entry {
+        kind: Type::Revised,
+        approval_id: Some("0123456789abcdef0123456789abcdef".into()),
+        approved_checksum: Some(CHECKSUM.into()),
+        ..sample()
+    };
+    let text = entry.render();
+    assert!(
+        text.contains(&format!(
+            "type: revised\napproval-id: 0123456789abcdef0123456789abcdef\napproved-checksum: \
+             {CHECKSUM}\n---\n"
+        )),
+        "{text}"
+    );
+    assert_eq!(parse(&text).unwrap(), entry);
+
+    for bad in ["sha256:ABC", "3b7e0c9f", &CHECKSUM.to_uppercase()] {
+        let text = text.replace(CHECKSUM, bad);
+        let problems = parse(&text).unwrap_err().render(Path::new("entry.md"));
+        assert!(
+            problems.contains("`approved-checksum` must be `sha256:` and 64 lowercase hex digits"),
+            "{bad}: {problems}"
+        );
+    }
+}
+
+#[test]
+fn a_draft_may_be_revised_and_has_no_approved_checksum() {
+    let draft = draft_example("12.4").replace("type: confirmed", "type: revised");
+    assert_eq!(super::parse_draft(&draft).unwrap().kind, Type::Revised);
+
+    let with_checksum = draft.replacen(
+        "\n---\n",
+        &format!("\napproved-checksum: {CHECKSUM}\n---\n"),
+        1,
+    );
+    assert!(
+        draft_problems(&with_checksum).contains("a draft has no `approved-checksum`"),
+        "{}",
+        draft_problems(&with_checksum)
     );
 }

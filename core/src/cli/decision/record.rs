@@ -17,8 +17,8 @@ pub struct Args {
     #[arg(long)]
     pub ticket: String,
 
-    /// `correction`, `failed`, `note` — or `confirmed`, which `invar done`
-    /// normally writes when it closes a cycle.
+    /// `correction`, `failed`, `revised`, `note` — or `confirmed`, which is
+    /// normally recorded from a draft when a cycle closes.
     #[arg(long = "type", value_name = "TYPE", value_parser = type_parser())]
     pub kind: Type,
 
@@ -38,7 +38,7 @@ pub struct Args {
     pub message: Option<String>,
 }
 
-/// The four types, taken from [`Type::ALL`] instead of being listed a second
+/// The five types, taken from [`Type::ALL`] instead of being listed a second
 /// time here: a type added there is accepted here, and nothing else is.
 fn type_parser() -> impl clap::builder::TypedValueParser<Value = Type> {
     PossibleValuesParser::new(Type::ALL.map(Type::as_str))

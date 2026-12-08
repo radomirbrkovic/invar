@@ -239,8 +239,8 @@ fn judge_plan(path: &Path, relative: &Path, name: &str, tool: &str, payload: &Va
                  approved, and `Approved-checksum` holds it fixed, so it is not edited \
                  during implementation — through any tool. If the Plan is wrong or \
                  incomplete, stop and tell the developer what should change. They decide \
-                 how it changes: they record a `failed` entry, which returns the Plan to \
-                 draft for the planner to revise and for them to approve again with \
+                 how it changes: they record a `failed` entry, or a `revised` one after a \
+                 PR review, which returns the Plan to draft for the planner to revise and for them to approve again with \
                  `/invar:approve {ticket}`, or they edit it themselves and approve it \
                  again with `invar plan approve {ticket} --reapprove`",
                 relative.display()

@@ -1104,3 +1104,216 @@ fn the_log_is_newest_first_and_skips_what_is_not_an_entry() {
         .collect();
     assert_eq!(tickets, ["invalid", "SHOP-2", "SHOP-1"]);
 }
+
+// --- `revised` (decision-entry.md §7, D-16 to D-18) -----------------------------------
+
+const APPROVED_CHECKSUM: &str =
+    "sha256:b017737bb6bfa67784b6eb2979946c4703c7e28f37ee363501ca0b886978aea5";
+
+#[test]
+fn revised_returns_the_plan_to_draft_as_failed_does() {
+    let original = approved_plan();
+    let (_dir, failed_root) = project(Some(&original));
+    record(
+        &failed_root,
+        request("SHOP-214", Type::Failed, None),
+        NOW,
+        Mode::Light,
+    )
+    .unwrap();
+    let (_dir, root) = project(Some(&original));
+    let recorded = record(
+        &root,
+        request("SHOP-214", Type::Revised, None),
+        NOW,
+        Mode::Light,
+    )
+    .unwrap();
+    assert_eq!(recorded.reset.as_deref(), Some(spec(&root).as_path()));
+    assert_eq!(recorded.entry.kind, Type::Revised);
+    // The same reset, byte for byte.
+    assert_eq!(
+        fs::read_to_string(spec(&root)).unwrap(),
+        fs::read_to_string(spec(&failed_root)).unwrap()
+    );
+}
+
+#[test]
+fn revised_records_the_approved_checksum_and_the_approval_id_it_cancels() {
+    let original = approved_plan().replace(
+        "Acceptance: skipped\n",
+        "Acceptance: skipped\nApproval-id: 0123456789abcdef0123456789abcdef\n",
+    );
+    let (_dir, root) = project(Some(&original));
+    let signature = spec(&root).with_file_name("approval.sig");
+    fs::write(&signature, SIGNATURE).unwrap();
+    let recorded = record(
+        &root,
+        request("SHOP-214", Type::Revised, None),
+        NOW,
+        Mode::Light,
+    )
+    .unwrap();
+    assert_eq!(
+        recorded.signature_removed.as_deref(),
+        Some(signature.as_path())
+    );
+    assert_eq!(
+        recorded.entry.approval_id.as_deref(),
+        Some("0123456789abcdef0123456789abcdef")
+    );
+    assert_eq!(
+        recorded.entry.approved_checksum.as_deref(),
+        Some(APPROVED_CHECKSUM)
+    );
+    assert_eq!(recorded.entry.acceptance, None);
+    let text = fs::read_to_string(&recorded.path).unwrap();
+    assert!(
+        text.contains(&format!(
+            "type: revised\napproval-id: 0123456789abcdef0123456789abcdef\napproved-checksum: \
+             {APPROVED_CHECKSUM}\n---\n"
+        )),
+        "{text}"
+    );
+}
+
+#[test]
+fn only_revised_records_an_approved_checksum() {
+    for kind in [Type::Failed, Type::Note] {
+        let (_dir, root) = project(Some(&approved_plan()));
+        let recorded = record(&root, request("SHOP-214", kind, None), NOW, Mode::Light).unwrap();
+        assert_eq!(recorded.entry.approved_checksum, None, "{kind}");
+    }
+}
+
+#[test]
+fn revised_on_a_draft_is_refused_and_writes_nothing() {
+    let draft = contract_example("9.1");
+    let (_dir, root) = project(Some(&draft));
+    match record(
+        &root,
+        request("SHOP-214", Type::Revised, None),
+        NOW,
+        Mode::Light,
+    ) {
+        Err(err @ RecordError::RevisedDraft { .. }) => {
+            let message = err.to_string();
+            assert!(message.contains("is not approved"), "{message}");
+            assert!(message.contains("`note`"), "{message}");
+        }
+        other => panic!("expected RevisedDraft, got {other:?}"),
+    }
+    assert_eq!(fs::read_to_string(spec(&root)).unwrap(), draft);
+    assert!(names(&root).is_empty());
+}
+
+#[test]
+fn revised_without_a_plan_is_refused_and_writes_nothing() {
+    let (_dir, root) = project(None);
+    match record(
+        &root,
+        request("SHOP-9", Type::Revised, Some("orders")),
+        NOW,
+        Mode::Light,
+    ) {
+        Err(err @ RecordError::NoPlanToReset { .. }) => {
+            let message = err.to_string();
+            assert!(
+                message.contains("a `revised` entry has nothing"),
+                "{message}"
+            );
+        }
+        other => panic!("expected NoPlanToReset, got {other:?}"),
+    }
+    assert!(names(&root).is_empty());
+}
+
+#[test]
+fn revised_on_an_invalid_plan_is_refused_and_writes_nothing() {
+    let broken = approved_plan().replace("## Scope\n", "## Scoop\n");
+    let (_dir, root) = project(Some(&broken));
+    assert!(matches!(
+        record(
+            &root,
+            request("SHOP-214", Type::Revised, None),
+            NOW,
+            Mode::Light
+        ),
+        Err(RecordError::PlanInvalid { .. })
+    ));
+    assert_eq!(fs::read_to_string(spec(&root)).unwrap(), broken);
+    assert!(names(&root).is_empty());
+}
+
+#[test]
+fn when_a_revised_entry_cannot_be_written_the_plan_and_signature_are_restored() {
+    let original = approved_plan();
+    let (_dir, root) = project(Some(&original));
+    let signature = spec(&root).with_file_name("approval.sig");
+    fs::write(&signature, SIGNATURE).unwrap();
+    fs::create_dir_all(root.decisions_dir().parent().unwrap()).unwrap();
+    fs::write(root.decisions_dir(), "not a directory").unwrap();
+
+    assert!(matches!(
+        record(
+            &root,
+            request("SHOP-214", Type::Revised, None),
+            NOW,
+            Mode::Light
+        ),
+        Err(RecordError::Io { .. })
+    ));
+    assert_eq!(fs::read_to_string(spec(&root)).unwrap(), original);
+    assert_eq!(fs::read_to_string(&signature).unwrap(), SIGNATURE);
+}
+
+#[test]
+fn revised_keeps_the_acceptance_the_plan_had_before_the_reset() {
+    let (_dir, root) = project(Some(&approved_plan()));
+    let mut request = request("SHOP-214", Type::Revised, None);
+    request.acceptance = Some(Acceptance::Skipped);
+    let recorded = record(&root, request, NOW, Mode::Light).unwrap();
+    assert_eq!(recorded.entry.acceptance, Some(Acceptance::Skipped));
+    assert!(
+        fs::read_to_string(spec(&root))
+            .unwrap()
+            .contains("\nAcceptance:\n")
+    );
+}
+
+#[test]
+fn approving_a_revised_draft_returns_the_plan_to_draft() {
+    let (_dir, root) = project(Some(&approved_plan()));
+    let path = write_draft(
+        &root,
+        "orders",
+        "revised",
+        "The review asked that a cancelled order notifies the customer.",
+    );
+    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
+        .unwrap()
+        .recorded;
+    assert_eq!(recorded.entry.kind, Type::Revised);
+    assert_eq!(recorded.reset, Some(spec(&root)));
+    assert_eq!(
+        recorded.entry.approved_checksum.as_deref(),
+        Some(APPROVED_CHECKSUM)
+    );
+    let plan = fs::read_to_string(spec(&root)).unwrap();
+    assert!(plan.contains("Status: draft"), "{plan}");
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_revised_draft_for_a_draft_plan_is_refused_and_kept() {
+    let (_dir, root) = project(Some(&contract_example("9.1")));
+    let path = write_draft(&root, "orders", "revised", "The review taught this.");
+    assert!(matches!(
+        draft::approve(&root, &path, NOW, Mode::Light),
+        Err(draft::ApproveError::Record(
+            RecordError::RevisedDraft { .. }
+        ))
+    ));
+    assert!(path.exists());
+    assert!(!root.decisions_dir().exists());
+}

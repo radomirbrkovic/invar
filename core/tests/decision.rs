@@ -218,7 +218,7 @@ fn an_unknown_type_is_refused_by_the_parser() {
         .failure()
         .code(1)
         .stderr(contains(
-            "possible values: confirmed, correction, failed, note",
+            "possible values: confirmed, correction, failed, revised, note",
         ));
 }
 
@@ -274,6 +274,65 @@ fn failed_without_a_plan_is_refused_with_a_clear_message() {
         .stderr(contains("has nothing to reset"))
         .stderr(contains("`--type note`"));
     assert!(project.entries().is_empty());
+}
+
+// --- revised (decision-entry.md §7, D-16 to D-18) -------------------------------------
+
+#[test]
+fn revised_resets_the_plan_records_what_it_cancelled_and_plan_check_then_refuses() {
+    let original = approved_plan();
+    let checksum = original
+        .lines()
+        .find_map(|line| line.strip_prefix("Approved-checksum: "))
+        .unwrap()
+        .to_owned();
+    let project = Project::new(Some(&original));
+    project
+        .record(&[
+            "--ticket",
+            "SHOP-214",
+            "--type",
+            "revised",
+            "-m",
+            "The review asked that a cancelled order notifies the customer.",
+        ])
+        .success()
+        .stdout(contains(", revised, orders)"))
+        .stdout(contains(format!("reset: {SPEC} is `draft` again")));
+
+    let reset = project.read(SPEC);
+    assert!(reset.contains("Status: draft\n"), "{reset}");
+    assert_eq!(
+        reset.split_once("\n---\n").unwrap().1,
+        original.split_once("\n---\n").unwrap().1,
+        "the body changed"
+    );
+    let entry = project.read(ENTRY);
+    assert!(
+        entry.contains(&format!(
+            "type: revised\napproved-checksum: {checksum}\n---\n"
+        )),
+        "{entry}"
+    );
+    project
+        .invar(&["plan", "check", "SHOP-214"])
+        .assert()
+        .failure()
+        .stderr(contains("is still a draft"));
+}
+
+#[test]
+fn revised_on_a_draft_plan_is_refused_and_writes_nothing() {
+    let draft = approved_plan().replace("Status: approved", "Status: draft");
+    let project = Project::new(Some(&draft));
+    project
+        .record(&["--ticket", "SHOP-214", "--type", "revised", "-m", "x"])
+        .failure()
+        .stderr(contains(
+            "is not approved, so a `revised` entry has no approval to cancel",
+        ));
+    assert!(project.entries().is_empty());
+    assert_eq!(project.read(SPEC), draft);
 }
 
 #[test]

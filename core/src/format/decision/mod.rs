@@ -1,7 +1,7 @@
 //! A decision entry: `.invar/decisions/<YYYY-MM-DD>-<HHMMSS>-<module>-<slug>.md`
 //! (§7).
 //!
-//! Implements `contracts/formats/decision-entry.md` v1.5.0, including the
+//! Implements `contracts/formats/decision-entry.md` v1.6.0, including the
 //! draft of §8.1; section numbers and decision ids below point into it.
 //!
 //! **Writing** produces one canonical text: LF line endings, the five keys in
@@ -24,7 +24,7 @@ use crate::format::values::{is_module, is_slug, is_ticket};
 #[cfg(test)]
 mod tests;
 
-/// The four types of §5.
+/// The five types of §5.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Type {
     /// The cycle completed: what was built. Drafted by the agent
@@ -35,18 +35,33 @@ pub enum Type {
     Correction,
     /// The cycle could not be completed; resets the Plan (§7).
     Failed,
+    /// A PR review changed what the approved Plan should say; resets the Plan
+    /// (§7), and is not a failure (D-16).
+    Revised,
     /// Anything else the developer wants the planner to know.
     Note,
 }
 
 impl Type {
-    pub const ALL: [Type; 4] = [Self::Confirmed, Self::Correction, Self::Failed, Self::Note];
+    pub const ALL: [Type; 5] = [
+        Self::Confirmed,
+        Self::Correction,
+        Self::Failed,
+        Self::Revised,
+        Self::Note,
+    ];
+
+    /// `failed` and `revised` return the ticket's Plan to `draft` (§7).
+    pub fn resets(self) -> bool {
+        matches!(self, Self::Failed | Self::Revised)
+    }
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Confirmed => "confirmed",
             Self::Correction => "correction",
             Self::Failed => "failed",
+            Self::Revised => "revised",
             Self::Note => "note",
         }
     }
@@ -77,8 +92,12 @@ pub struct Entry {
     /// What the Plan decided about acceptance tests (§4.2). `None` is
     /// unknown, never `skipped` (D-14).
     pub acceptance: Option<Acceptance>,
-    /// The `Approval-id` a `failed` entry cancelled (§4.1, §7). `None` is unknown.
+    /// The `Approval-id` a `failed` or `revised` entry cancelled (§4.1, §7).
+    /// `None` is unknown.
     pub approval_id: Option<String>,
+    /// The `Approved-checksum` a `revised` entry cancelled (§4.1, D-18). `None`
+    /// is unknown.
+    pub approved_checksum: Option<String>,
     /// Free text, without trailing newline.
     pub body: String,
 }
@@ -101,6 +120,9 @@ impl Entry {
         }
         if let Some(id) = &self.approval_id {
             out.push_str(&format!("approval-id: {id}\n"));
+        }
+        if let Some(checksum) = &self.approved_checksum {
+            out.push_str(&format!("approved-checksum: {checksum}\n"));
         }
         out.push_str("---\n\n");
         out.push_str(&self.body);
@@ -258,6 +280,7 @@ const TYPE: &str = "type";
 const SCENARIO: &str = "scenario";
 const ACCEPTANCE: &str = "acceptance";
 const APPROVAL_ID: &str = "approval-id";
+const APPROVED_CHECKSUM: &str = "approved-checksum";
 
 /// The front matter's `key: value` pairs, each with its line number, and the
 /// body.
@@ -343,13 +366,41 @@ impl Raw {
                 *line,
                 format!(
                     "`approval-id` must be 32 lowercase hex digits; found `{value}`. The core \
-                     writes it on a `failed` entry; remove the line: absent means unknown"
+                     writes it on a `failed` or `revised` entry; remove the line: absent means \
+                     unknown"
                 ),
             );
             return None;
         }
         Some(value.clone())
     }
+
+    /// `approved-checksum`, which is optional (§4.1): absent is unknown.
+    fn approved_checksum(&self, found: &mut Diagnostics) -> Option<String> {
+        let (_, value, line) = self.get(APPROVED_CHECKSUM)?;
+        if !is_sha256(value) {
+            found.at(
+                *line,
+                format!(
+                    "`approved-checksum` must be `sha256:` and 64 lowercase hex digits; found \
+                     `{value}`. The core writes it on a `revised` entry; remove the line: \
+                     absent means unknown"
+                ),
+            );
+            return None;
+        }
+        Some(value.clone())
+    }
+}
+
+/// `sha256:` and 64 lowercase hex digits, as a Plan's `Approved-checksum`.
+fn is_sha256(value: &str) -> bool {
+    value.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 const TICKET_EXPECTED: &str = "a ticket id such as `PROJ-412`";
@@ -468,11 +519,12 @@ pub fn parse(text: &str) -> Result<Entry, Diagnostics> {
         &mut found,
         TYPE,
         |value| Type::parse(value).is_some(),
-        "one of `confirmed`, `correction`, `failed`, `note`",
+        "one of `confirmed`, `correction`, `failed`, `revised`, `note`",
     );
     let scenario = raw.scenario(&mut found);
     let acceptance = raw.acceptance(&mut found);
     let approval_id = raw.approval_id(&mut found);
+    let approved_checksum = raw.approved_checksum(&mut found);
 
     match (id, date, ticket, module, kind) {
         (Some(id), Some(date), Some(ticket), Some(module), Some(kind)) if found.is_empty() => {
@@ -485,6 +537,7 @@ pub fn parse(text: &str) -> Result<Entry, Diagnostics> {
                 scenario,
                 acceptance,
                 approval_id,
+                approved_checksum,
                 body: raw.body,
             })
         }
@@ -499,7 +552,7 @@ pub const DRAFT_FILE: &str = "decision.md";
 
 /// The types a draft may have (D-11): not `correction`, which records what the
 /// developer changed by hand and the agent did not see.
-pub const DRAFT_TYPES: [Type; 3] = [Type::Confirmed, Type::Failed, Type::Note];
+pub const DRAFT_TYPES: [Type; 4] = [Type::Confirmed, Type::Failed, Type::Revised, Type::Note];
 
 /// A draft entry: an entry without its `id` and `date`, which are assigned
 /// when it is recorded (D-10).
@@ -527,8 +580,15 @@ pub fn parse_draft(text: &str) -> Result<Draft, Diagnostics> {
     if let Some((_, _, line)) = raw.get(APPROVAL_ID) {
         found.at(
             *line,
-            "a draft has no `approval-id`: it is taken from the Plan when a `failed` draft is \
-             recorded (decision-entry.md §7); remove this line",
+            "a draft has no `approval-id`: it is taken from the Plan when a `failed` or \
+             `revised` draft is recorded (decision-entry.md §7); remove this line",
+        );
+    }
+    if let Some((_, _, line)) = raw.get(APPROVED_CHECKSUM) {
+        found.at(
+            *line,
+            "a draft has no `approved-checksum`: it is taken from the Plan when a `revised` \
+             draft is recorded (decision-entry.md §7); remove this line",
         );
     }
     for key in [ID, DATE] {
@@ -550,7 +610,7 @@ pub fn parse_draft(text: &str) -> Result<Draft, Diagnostics> {
                 *line,
                 "a draft is not a `correction`: that records what the developer changed by \
                  hand, and the developer records it with `invar decision record` \
-                 (decision-entry.md D-11). Use `confirmed`, `failed` or `note`",
+                 (decision-entry.md D-11). Use `confirmed`, `failed`, `revised` or `note`",
             );
             None
         }
@@ -558,7 +618,7 @@ pub fn parse_draft(text: &str) -> Result<Draft, Diagnostics> {
             &mut found,
             TYPE,
             |value| DRAFT_TYPES.iter().any(|kind| kind.as_str() == value),
-            "one of `confirmed`, `failed`, `note`",
+            "one of `confirmed`, `failed`, `revised`, `note`",
         ),
     };
     let scenario = raw.scenario(&mut found);
