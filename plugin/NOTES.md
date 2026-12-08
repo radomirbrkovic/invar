@@ -3214,8 +3214,9 @@ from git at the commit whose `spec.md` holds that checksum. `review-input` and
   the criterion or case, new behavior adds one, a fix no criterion covers goes into
   `## Changes from review`, and a business fact is used where the Plan needs it, with
   the summary saying it belongs in `BUSINESS_CONTEXT.md`. Never writing a context file
-  is now said outright, beside "any file except the Plan". A chosen comment beyond the
-  ticket, or against a binding rule, comes back as `QUESTIONS`.
+  is now said outright, beside "any file except the Plan". A chosen comment is in scope
+  because the developer chose it: one beyond the Plan's Intent or Scope widens them, as
+  C4 did in the walkthrough; only one against a binding rule comes back as `QUESTIONS`.
 - `agents/reviewer.md`: a `## Changes from review` heading right after the criteria,
   each `RC` item judged like a criterion, `None: the Plan has no changes from review.`
   without the section.
@@ -3292,8 +3293,8 @@ revision printed at the gate exactly the lines `review-comments.md` expects.
 | C6 | body of a second review | new behavior within the ticket, with `Business fact:` wholesale orders are cancelled only by sales | chosen; a new AC2 case, the planner's summary points at `BUSINESS_CONTEXT.md`, which stays unchanged | **a change of a criterion or case, AC1 and AC2.R1**, with the business fact. Sharper than expected: AC1 and R1 required a 200 whatever the team. The planner asked first how a wholesale team is marked |
 | The gate | `/invar:approve SHOP-214` | — | first "Changed since the approval that … cancelled (…)": `changed AC2.R3` with its earlier line, `added AC2.R4`, `added AC4`, `added RC1`, `changed ## Scope`; then the criteria; then RC1 under "Changes from review of SHOP-214" | as expected, and more, from the planner's answers: changed AC1, AC2, AC2.R1 to R3 with `was:`; added AC2.R4 to R6, AC4, AC5 and its cases, AC6, RC1; changed sections; then the criteria; then RC1 with C2's link |
 
-**Found, for a follow-up issue.** After a `revised` entry the test-writer cannot tell
-which ids a locked test already covers, so it may write tests again for them. And a
-locked test of a changed case (AC2.R3, 409 → 422) shows up only as a failing
-`acceptance run` after the coder, which costs a `/invar:relock` round. Outside #186; a
-separate issue is to be opened.
+**To watch in real use.** After a `revised` entry the test-writer cannot tell which ids
+a locked test already covers, so it may write tests again for them. And a locked test of
+a changed case (AC2.R3, 409 → 422) shows up only as a failing `acceptance run` after the
+coder, which costs a `/invar:relock` round. Outside #186, and no issue is open for it:
+the developer decided to watch for it on real tickets, and to open one if it happens.
