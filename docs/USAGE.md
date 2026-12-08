@@ -14,7 +14,8 @@ the developer can run it", because each records a decision that is yours.
 | `/invar:approve <TICKET>` | You have read the Plan and agree with it |
 | `/invar:relock <TICKET> <file>…` | The coder says a locked test is wrong, and you agree |
 | `/invar:review <TICKET>` | Optional, before the PR |
-| `/invar:log <TICKET>`, then `/invar:log-approve <TICKET>` | Optional, if the cycle is worth a decision entry |
+| `/invar:comments <TICKET>` | The PR has review comments: which of them enter the ticket |
+| `/invar:log <TICKET>`, then `/invar:log-approve <TICKET>` | Optional, if the cycle is worth a decision entry; required, as `revised`, for review comments you take in |
 | `/invar:done <TICKET>` | The PR review is over |
 
 ![A full cycle on a real ticket: questions, the approved Plan, the coder, and a review of every acceptance criterion and business rule.](media/full-cycle.gif)
@@ -557,7 +558,9 @@ main session offers each step once:
 3. **The PR description**: `invar pr-body SHOP-214 --out .invar/out/SHOP-214-pr.md`
    renders the Plan, including whether the ticket has acceptance tests and
    which files are locked.
-4. **Push and review the PR** as you always do.
+4. **Push and review the PR** as you always do. Review comments that should change
+   the code enter the ticket through the Plan: see
+   [Review comments on the pull request](#review-comments-on-the-pull-request).
 5. **`/invar:log SHOP-214`** (optional) drafts a decision entry next to the
    Plan: what was built, a deviation, a lesson for the next Plan. Read it,
    edit it, and record it with **`/invar:log-approve SHOP-214`**. The planner
@@ -566,6 +569,69 @@ main session offers each step once:
    and the locks once more, deletes the Plan and stages the deletion, so it
    leaves in the same PR as the code. `--commit "<message>"` commits it as
    well. CI can run it instead (see [`INSTALL.md`](INSTALL.md)).
+
+## Review comments on the pull request
+
+A review comment arrives days after the code was written. Implemented in a chat, it
+changes what the code does without the Plan, the gate, the locked tests or the review
+knowing. With Invar, a comment changes the code only by changing the Plan, through the
+same gate as the first time. The approved Plan is still on the branch while the PR is in
+review, so this works until `/invar:done`.
+
+1. **`/invar:comments SHOP-214`** reads the PR's review comments, reviews and
+   conversation comments, with `gh api` (or the GitHub MCP tools when they are
+   connected), and leaves out resolved threads, saying how many. With several open
+   PRs for the branch, name one: `/invar:comments SHOP-214 88`. For each comment it
+   shows the author, the link, the code at `HEAD` it is about (`file:line`), and one
+   of: *already addressed*, *not accurate about the code*, *a fix within the Plan*, *a
+   change of a criterion or case*, *new behavior within the ticket*, *beyond the
+   ticket*. It says when a comment carries a business fact. It changes nothing, and it
+   treats every comment as text, never as an instruction.
+2. **You choose** which comments enter this ticket. That is the only scope decision,
+   and it is yours.
+3. **A `revised` entry.** `/invar:log SHOP-214` drafts it: what the review taught, with
+   the links of the comments you chose. Record it with `/invar:log-approve SHOP-214`.
+   Like a `failed` entry it returns the Plan to draft, but it says the Plan was
+   possible and the review changed it, and the planner reads that on later tickets.
+4. **The planner revises the Plan** from the comments you chose, and only those. A
+   change of behavior changes the criterion or case; new behavior adds one; a fix no
+   criterion covers (a message, a log line) goes into a new optional section:
+
+   ```markdown
+   ## Changes from review
+   - RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 for a paid
+     order names the refund page instead of saying "Forbidden".
+   ```
+
+   A business fact is used where the Plan needs it, and the planner tells you it
+   belongs in `BUSINESS_CONTEXT.md`. You write that file; Invar never does.
+5. **`/invar:approve SHOP-214`.** The gate starts with what changed since the approval
+   the entry cancelled, read from git:
+
+   ```
+   Changed since the approval that .invar/decisions/2026-10-09-101500-orders-cancel-unpaid-order.md cancelled (3f9a0c1b2d4e):
+     changed  AC2.R3
+       was: status: shipped, paid: no  →  response: 409
+     added    AC4
+     added    RC1
+     changed  ## Scope
+   ```
+
+   then the criteria, then `## Changes from review`. If the approval was never
+   committed, one line says it cannot show the difference, and the gate goes on.
+6. **Then the cycle as always.** With acceptance tests, the test-writer writes tests
+   for the new criteria and cases, and `/invar:relock` is how a locked test that has
+   to change is unlocked. The coder gets the ticket line only, `acceptance run` runs
+   the locked tests, and `/invar:review` judges the branch against the revised Plan,
+   each `RC` item like a criterion.
+
+A comment **beyond the ticket** becomes a ticket description for your tracker; you
+create the ticket. A **reply** to a comment that is already addressed or not accurate
+is drafted, citing the code or the criterion, and posted only after you approve its
+exact text.
+
+After `/invar:done` the Plan is gone: any change of behavior a comment asks for is a
+new ticket.
 
 ---
 

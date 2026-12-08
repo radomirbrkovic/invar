@@ -4,6 +4,27 @@
 
 ### Added
 
+- **PR review comments through the Plan** (#186). `/invar:comments <TICKET>` reads
+  a pull request's review comments, reviews and conversation comments with `gh api`
+  (never `gh pr`), leaves resolved threads out and counts them, and sets each comment
+  against the approved Plan: its author and link, the code at `HEAD` it is about, one
+  of six classes (already addressed, not accurate about the code, a fix within the
+  Plan, a change of a criterion or case, new behavior within the ticket, beyond the
+  ticket), and whether it carries a business fact. It changes nothing and asks which
+  comments enter the ticket; a reply is posted only after the developer approves its
+  exact text. The chosen comments go through a new decision type, `revised`
+  (decision-entry 1.6.0), written by the developer like `failed`: it returns the Plan
+  to draft, records the cancelled `approval-id` and, new, its `approved-checksum`, and
+  refuses a Plan that is not approved. The planner revises the draft from those
+  comments; a fix no criterion covers goes into the new optional section
+  `## Changes from review`, `- RC<n> (<https link>): <what changes>`, checked by `plan
+  validate` (plan-header 1.14.0). `plan approve` prints the section after the
+  criteria, and on a Plan a `revised` entry reset, first what changed since the
+  cancelled approval, by criterion, case, transition, `RC` item and section, read from
+  the commit that holds its checksum. `review-input` and `pr-body` show the section
+  after the criteria, and the reviewer judges each item like a criterion.
+  `approval verify` refuses an approval a `revised` entry cancelled, as it does for
+  `failed` (approval-signature 1.1.0).
 - **Case tables and state diagrams in acceptance criteria** (#178). A criterion
   may carry, indented under it, a markdown table whose first column is `case`,
   with rows `R1`, `R2`, …, input columns and result columns marked `→ <name>`,

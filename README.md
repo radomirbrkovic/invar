@@ -242,6 +242,7 @@ recorded one.
   | `/invar:approve <TICKET>`          | You read the Plan and agree with it                   |
   | `/invar:relock <TICKET> <file>`    | The coder shows a locked test is wrong, and you agree |
   | `/invar:review <TICKET>`           | Optional, before the PR                               |
+  | `/invar:comments <TICKET>`         | The PR has review comments to take in                 |
   | `/invar:log`, `/invar:log-approve` | Optional decision entry                               |
   | `/invar:done <TICKET>`             | The PR review is over                                 |
 
