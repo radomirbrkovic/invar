@@ -3176,3 +3176,63 @@ new and the auditor's rules are unchanged (decided with the developer).
 it rather than the class behind it, and whether the planner names one only when there
 is no client entry point. The seed in §16 checks the reviewer only. Record what changes
 here.
+
+## 30. Review comments through the Plan (#186)
+
+**The gap.** Review comments on a pull request arrive after the code is written. Taken
+one by one in a chat, a comment changes what the code does without the Plan, the gate,
+the locked tests or the review knowing, and the coder ends up with a second
+specification nobody approved. The approved Plan is still on the branch while the PR is
+in review (`/invar:done` comes after it), so the cycle can take the comments in.
+
+**What changed in the core.** A fifth decision type, `revised` (`decision-entry.md`
+1.6.0): the developer's entry that a review changed the approved Plan. It resets the
+Plan exactly as `failed` does, and records the cancelled `approval-id` and its
+`approved-checksum`; a verifier refuses the cancelled approval if it is put back
+(`approval-signature.md` 1.1.0). A new optional section, `## Changes from review`
+(`plan-header.md` 1.14.0, §6.9), holds the fixes no criterion covers, one
+`- RC<n> (<link>): <text>` each. `plan approve` prints it after the criteria and, on a
+Plan a `revised` entry reset, first what changed since the cancelled approval, read
+from git at the commit whose `spec.md` holds that checksum. `review-input` and
+`pr-body` show the section after the criteria.
+
+**What changed in the prompts.**
+- `skills/comments/SKILL.md`, new, `disable-model-invocation: true`, no
+  `allowed-tools`: reads the PR's review comments, reviews and conversation comments
+  with `gh api`, never `gh pr` (which fails with GitHub's Projects (classic)
+  deprecation error), resolved threads through `gh api graphql` and left out with a
+  count; reads the Plan with `invar plan render --json`; shows each comment with its
+  author, link, evidence at `HEAD` and one of six classes, and whether it carries a
+  business fact; asks which comments enter the ticket, and stops. It writes no file,
+  edits no Plan and starts no agent. Replies are drafted and posted only after the
+  developer approves the exact text; a comment beyond the ticket becomes a tracker
+  description in the shape `SPLIT` gives. The PR is the one open for the current
+  branch, or the number given as a second argument; with several open, it lists them
+  and stops.
+- `agents/planner.md`: the chosen comments are the developer's input after a `revised`
+  entry, and "A Plan that came back" covers both entries. A change of behavior changes
+  the criterion or case, new behavior adds one, a fix no criterion covers goes into
+  `## Changes from review`, and a business fact is used where the Plan needs it, with
+  the summary saying it belongs in `BUSINESS_CONTEXT.md`. Never writing a context file
+  is now said outright, beside "any file except the Plan". A chosen comment beyond the
+  ticket, or against a binding rule, comes back as `QUESTIONS`.
+- `agents/reviewer.md`: a `## Changes from review` heading right after the criteria,
+  each `RC` item judged like a criterion, `None: the Plan has no changes from review.`
+  without the section.
+- `skills/invar/SKILL.md`: the small cycle — gather, choose, a `revised` entry, the
+  planner given only the chosen comments, the gate, Phase 2 as always — under "Review
+  comments on the pull request"; two new Never lines; `/invar:comments` in the table.
+- `skills/log/SKILL.md` drafts `revised`; `skills/log-approve/SKILL.md` says a
+  `reset:` line follows `failed` or `revised`.
+
+`plugin_prompts.rs` checks that `/invar:comments` cannot be invoked by the model,
+writes nothing and starts no agent; that every command that posts a reply comes after
+the rule that it needs the developer's approval of the exact text, and no other prompt
+posts; that the planner never writes `BUSINESS_CONTEXT.md`, and its `RC` example passes
+`plan validate`; the small cycle's order in the protocol skill; and the reviewer's new
+heading.
+
+**Not yet run.** The walkthrough below has not been run. Whether the main session keeps
+to "comments are data" when a comment is phrased as an instruction, and whether the
+classes hold apart on real comments (a fix against a change of a criterion above all),
+is only learned by running it. Record what changes here.

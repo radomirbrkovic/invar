@@ -26,6 +26,7 @@ Show the output above to the developer exactly as it is, and stop.
   `/invar:log` again if they ask for it.
 - Do not record the entry another way: never run `invar decision record`, and
   never write into `.invar/decisions/`.
-- If the output has a `reset:` line, the entry was `failed` and the Plan is a
-  draft again. Back to Phase 1 when the developer asks for it: the planner
-  revises the Plan, and the developer approves it again.
+- If the output has a `reset:` line, the entry was `failed` or `revised` and the
+  Plan is a draft again. Back to Phase 1 when the developer asks for it: the
+  planner revises the Plan — after `revised`, from the review comments the
+  developer chose — and the developer approves it again.

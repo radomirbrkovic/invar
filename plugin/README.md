@@ -25,6 +25,7 @@ plugin/
 ├── skills/approve/SKILL.md      /invar:approve — the developer's gate
 ├── skills/relock/SKILL.md       /invar:relock — the developer unlocks a wrong test
 ├── skills/review/SKILL.md       /invar:review — the advisory review
+├── skills/comments/SKILL.md     /invar:comments — PR review comments, set against the Plan
 ├── skills/log/SKILL.md          /invar:log — drafts the decision entry
 ├── skills/log-approve/SKILL.md  /invar:log-approve — the developer records it
 ├── skills/done/SKILL.md         /invar:done — the developer closes the cycle
