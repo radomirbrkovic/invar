@@ -2205,13 +2205,14 @@ wrapped line belongs to it (§6.9).
 ```markdown
 ## Changes from review
 - RC1 (https://github.com/example/shop/pull/88#discussion_r103): the 403 names the refund page.
-- RC3 (https://github.com/example/shop/pull/88#discussion_r104): log the order id.
-- RC4: rename the button.
+- RC4 (https://github.com/example/shop/pull/88#discussion_r104): log the order id.
+- RC5: rename the button.
 Also tidy the controller.
 ```
 
-**Why invalid:** `RC3` follows `RC1`, a gap; `RC4` has no link; the last line is real
-text and not an item. Each is reported at its line (§6.9).
+**Why invalid:** `RC4` follows `RC1`, a gap of two ids, more than the one malformed item
+could fill (§6.4); `RC5` has no link; the last line is real text and not an item. Each
+is reported at its line (§6.9).
 
 ### 9.28 Invalid — the section in the wrong place
 

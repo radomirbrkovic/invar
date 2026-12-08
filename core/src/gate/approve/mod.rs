@@ -27,7 +27,9 @@ use std::path::{Path, PathBuf};
 
 use crate::diagnostics::Diagnostics;
 use crate::format::config::ACCEPTANCE_SECTION_EXAMPLE;
-use crate::format::plan::{Acceptance, Approval, Cell, Mode, Plan, Shown, Status};
+use crate::format::plan::{
+    Acceptance, Approval, Case, Cell, Mode, Plan, Shown, Status, Transition,
+};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::SIGNATURE_FILE;
 
@@ -164,12 +166,7 @@ fn criteria_text(shown: &[Shown]) -> String {
             Shown::Cases { indent, cases } => {
                 let width = cases.iter().map(|case| case.id.len()).max().unwrap_or(0);
                 for case in cases {
-                    lines.push(format!(
-                        "{indent}{:width$}  {}  →  {}",
-                        case.id,
-                        cells(&case.inputs),
-                        cells(&case.results)
-                    ));
+                    lines.push(format!("{indent}{:width$}  {}", case.id, case_text(case)));
                 }
             }
             Shown::Transitions {
@@ -180,11 +177,9 @@ fn criteria_text(shown: &[Shown]) -> String {
                 let width = transitions.iter().map(|t| t.id.len()).max().unwrap_or(0);
                 for transition in transitions {
                     lines.push(format!(
-                        "{indent}{:width$}  {} → {}: {}",
+                        "{indent}{:width$}  {}",
                         transition.id,
-                        transition.from_as_written,
-                        transition.to_as_written,
-                        transition.text
+                        transition_text(transition)
                     ));
                 }
                 lines.extend(other.iter().map(|line| format!("{indent}{line}")));
@@ -197,6 +192,19 @@ fn criteria_text(shown: &[Shown]) -> String {
         (Some(first), Some(last)) => lines[first..=last].join("\n"),
         _ => String::new(),
     }
+}
+
+/// A case as the gate shows it, after its id: `status: pending  →  response: 200`.
+pub(crate) fn case_text(case: &Case) -> String {
+    format!("{}  →  {}", cells(&case.inputs), cells(&case.results))
+}
+
+/// A transition as the gate shows it, after its id: `P[Pending] → C(Cancelled): cancel`.
+pub(crate) fn transition_text(transition: &Transition) -> String {
+    format!(
+        "{} → {}: {}",
+        transition.from_as_written, transition.to_as_written, transition.text
+    )
 }
 
 /// `status: pending, paid: no`, with `(empty)` for an empty cell.

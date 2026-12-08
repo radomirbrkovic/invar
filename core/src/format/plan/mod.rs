@@ -1,6 +1,6 @@
 //! The Plan: `.invar/plans/<TICKET>-<slug>/spec.md` (§4a).
 //!
-//! Implements `contracts/formats/plan-header.md` v1.11.0; section numbers and
+//! Implements `contracts/formats/plan-header.md` v1.14.0; section numbers and
 //! decision ids below (`§4.1`, `D-2`) point into it.
 //!
 //! **Reading** splits the file into four parts — opening delimiter, header,
@@ -37,6 +37,7 @@
 mod cases;
 mod criteria;
 mod header;
+mod review;
 mod sections;
 
 #[cfg(test)]
@@ -47,9 +48,10 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-pub use cases::{Case, Cell, cells as row_cells, is_delimiter};
+pub use cases::{Case, Cell, Transition, cells as row_cells, is_delimiter};
 pub use criteria::{Boundary, Criterion, InvariantRefs, Shown, TestAction, TestToChange};
 pub use header::{APPROVAL_KEYS, Acceptance, Header, Status};
+pub use review::{CHANGES_FROM_REVIEW, ReviewChange};
 pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
 
 use crate::diagnostics::Diagnostics;
@@ -396,6 +398,30 @@ impl Plan {
             crate::format::values::without_comments(line, &mut in_comment).trim() == "_none_"
         });
         (!says_none).then_some(content)
+    }
+
+    /// `## Changes from review`, when this Plan has it (§6.9): `None` when the
+    /// section is absent, and with `scenarios: true`, where it is an ordinary
+    /// additional section.
+    pub fn changes_from_review(&self) -> Option<&str> {
+        if self.mode != Mode::Light {
+            return None;
+        }
+        self.section(CHANGES_FROM_REVIEW)
+    }
+
+    /// The well-formed items of `## Changes from review`, in order (§6.9). Empty
+    /// when the Plan has none.
+    pub fn review_changes(&self) -> Vec<ReviewChange> {
+        if self.mode != Mode::Light {
+            return Vec::new();
+        }
+        self.sections
+            .iter()
+            .find(|section| section.heading == CHANGES_FROM_REVIEW)
+            .map_or_else(Vec::new, |section| {
+                review::parse(&self.rest[section.content.clone()], section.line + 1)
+            })
     }
 
     /// The items of `## Acceptance tests to change`, for the commands that hold a

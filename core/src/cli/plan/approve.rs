@@ -8,7 +8,8 @@
 //! Order matters: validate, compare with any earlier approval and decide
 //! `Acceptance` from that, read who is approving and today's date from git,
 //! check that those values can be written and, with `approval.signed`, that git
-//! has an SSH signing key, print the acceptance criteria and the decision, sign,
+//! has an SSH signing key, print what a review changed, the acceptance criteria,
+//! the changes from review and the decision, sign,
 //! and only then write, and commit when asked. Everything that can be known to
 //! fail fails before the criteria are shown, so a person does not read the
 //! criteria of an approval that was never going to be recorded. What is left
@@ -221,18 +222,28 @@ fn approve(args: Args) -> Result<()> {
         ),
         Some(Prior::Draft) | None => {}
     }
+    // First, for a Plan a review returned to draft, what the review changed (#186):
+    // the developer has read the rest once already. It refuses nothing.
+    if let Some(revision) =
+        gate::revision::since_revised(&root, pending.plan(), pending.spec(), mode)
+    {
+        print!("{}", gate::revision::gate_text(&revision));
+    }
     println!(
         "Acceptance criteria of {} ({shown}) — the code will be judged against these:\n",
         pending.ticket()
     );
-    for line in pending.acceptance_criteria().lines() {
-        if line.trim().is_empty() {
-            println!();
-        } else {
-            println!("  {line}");
-        }
-    }
+    print_indented(&pending.acceptance_criteria());
     println!();
+    // The fixes a review asked for that no criterion covers, judged like them (§6.9).
+    if let Some(changes) = pending.plan().changes_from_review() {
+        println!(
+            "Changes from review of {} — fixes no criterion covers; the review judges each:\n",
+            pending.ticket()
+        );
+        print_indented(changes.trim_matches('\n'));
+        println!();
+    }
     // Every invariant, named or not (#158): an absence is the hardest thing to see
     // in a document, so the list shows it. It refuses nothing; validation did.
     let invariants =
@@ -316,6 +327,17 @@ fn approve(args: Args) -> Result<()> {
     println!();
     println!("{}", recorded_line(&ticket, &approval.checksum));
     Ok(())
+}
+
+/// `text`, each line indented by two spaces, blank lines left blank.
+fn print_indented(text: &str) {
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            println!();
+        } else {
+            println!("  {line}");
+        }
+    }
 }
 
 /// The message to commit the approval under, or `None` to commit nothing:

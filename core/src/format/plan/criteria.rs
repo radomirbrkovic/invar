@@ -504,6 +504,14 @@ impl Numbered<'_> {
         section: "§6.4",
     };
 
+    /// The items of `## Changes from review` (§6.9).
+    pub(super) const CHANGES: Numbered<'static> = Numbered {
+        scope: "",
+        letter: "RC",
+        thing: "item",
+        section: "§6.9",
+    };
+
     fn name(&self, number: u64) -> String {
         format!("{}{}{number}", self.scope, self.letter)
     }

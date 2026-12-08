@@ -2285,3 +2285,200 @@ fn an_approved_plan_is_not_held_to_the_boundary_form() {
     // A new approval is held to the rule.
     assert_eq!(Plan::problems_as_draft(&approved, Mode::Light).len(), 3);
 }
+
+// --- `## Changes from review` (§6.9, #186) ----------------------------------------------
+
+/// Example 9.1 with the sections of example `number` in place of its criteria, or
+/// after them when the example starts at `## Changes from review`. Its own
+/// Implementation context, if any, is dropped for 9.1's.
+fn with_review_example(number: &str) -> String {
+    let example = contract_example(number);
+    let example = example
+        .split("## Implementation context")
+        .next()
+        .unwrap()
+        .trim_end();
+    let plan = valid();
+    let context = plan.find("## Implementation context").unwrap();
+    let start = if example.starts_with("## Acceptance criteria") {
+        plan.find("## Acceptance criteria").unwrap()
+    } else {
+        context
+    };
+    format!("{}{example}\n\n{}", &plan[..start], &plan[context..])
+}
+
+#[test]
+fn a_plan_without_changes_from_review_has_none() {
+    let plan = parse(&valid());
+    assert_eq!(plan.changes_from_review(), None);
+    assert!(plan.review_changes().is_empty());
+}
+
+#[test]
+fn the_contracts_example_with_changes_from_review_is_valid() {
+    let text = with_review_example("9.26");
+    let plan = parse(&text);
+    let changes = plan.review_changes();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].id, "RC1");
+    assert_eq!(
+        changes[0].link,
+        "https://github.com/example/shop/pull/88#discussion_r103"
+    );
+    assert_eq!(
+        changes[0].text,
+        "the 403 for a paid order names the refund page instead of saying \"Forbidden\"."
+    );
+    assert_eq!(changes[0].line, line_of(&text, "- RC1"));
+    assert!(plan.changes_from_review().unwrap().contains("- RC1 ("));
+}
+
+#[test]
+fn the_contracts_invalid_changes_from_review_are_refused_at_each_line() {
+    let text = with_review_example("9.27");
+    let found = messages(&text, Mode::Light);
+    assert_eq!(found.len(), 3, "{found:#?}");
+    assert!(
+        found[0].starts_with(&format!(
+            "line {}: `RC4` follows `RC1`, so `RC2` to `RC3` are missing",
+            line_of(&text, "- RC4")
+        )),
+        "{found:#?}"
+    );
+    assert!(
+        found[1].starts_with(&format!(
+            "line {}: `RC5` has no link",
+            line_of(&text, "- RC5")
+        )),
+        "{found:#?}"
+    );
+    assert!(
+        found[2].starts_with(&format!(
+            "line {}: every line of `## Changes from review` is an item",
+            line_of(&text, "Also tidy")
+        )),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn changes_from_review_after_the_tests_to_change_are_out_of_order() {
+    let text = with_review_example("9.28");
+    let found = messages(&text, Mode::Light);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with(&format!(
+            "line {}: `## Changes from review` is out of order",
+            line_of(&text, "## Changes from review")
+        )),
+        "{found:#?}"
+    );
+}
+
+/// Example 9.1 with `content` as its `## Changes from review`.
+fn with_changes(content: &str) -> String {
+    let plan = valid();
+    let context = plan.find("## Implementation context").unwrap();
+    format!(
+        "{}## Changes from review\n{content}\n\n{}",
+        &plan[..context],
+        &plan[context..]
+    )
+}
+
+#[test]
+fn an_empty_section_is_refused_and_none_is_not_an_escape() {
+    for content in ["", "<!-- later -->", "_none_"] {
+        let found = messages(&with_changes(content), Mode::Light).join("\n");
+        assert!(
+            found.contains("`## Changes from review` is empty"),
+            "{content:?}: {found}"
+        );
+    }
+}
+
+#[test]
+fn a_link_must_be_an_https_address_without_spaces() {
+    for item in [
+        "- RC1 (http://example.com/1): log it.",
+        "- RC1 (https://): log it.",
+        "- RC1 (https://exa mple.com): log it.",
+        "- RC1 (#r103): log it.",
+    ] {
+        let found = messages(&with_changes(item), Mode::Light).join("\n");
+        assert!(found.contains("is not a link"), "{item}: {found}");
+    }
+}
+
+#[test]
+fn a_malformed_id_or_an_item_with_no_text_is_refused() {
+    for (item, expected) in [
+        ("- RC01 (https://e.com/1): log it.", "`RC01` is not an id"),
+        ("- RC0 (https://e.com/1): log it.", "`RC0` is not an id"),
+        ("- RC (https://e.com/1): log it.", "`RC` is not an id"),
+        ("- RC1 https://e.com/1: log it.", "`RC1` has no link"),
+        (
+            "- RC1 (https://e.com/1) log it.",
+            "the link ends with `): `",
+        ),
+        (
+            "- RC1 (https://e.com/1): TBD",
+            "`RC1` says nothing after its link",
+        ),
+    ] {
+        let found = messages(&with_changes(item), Mode::Light).join("\n");
+        assert!(found.contains(expected), "{item}: {found}");
+    }
+}
+
+#[test]
+fn a_wrapped_item_is_one_item_and_ids_count_from_rc1_in_order() {
+    let plan = parse(&with_changes(
+        "- RC1 (https://e.com/1): the message names\n  the refund page.\n\n\
+         <!-- a comment -->\n- RC2 (https://e.com/2): log the order id.",
+    ));
+    let changes = plan.review_changes();
+    assert_eq!(
+        changes
+            .iter()
+            .map(|c| (c.id.as_str(), c.text.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("RC1", "the message names the refund page."),
+            ("RC2", "log the order id.")
+        ]
+    );
+    let found = messages(
+        &with_changes("- RC2 (https://e.com/2): b.\n- RC1 (https://e.com/1): a."),
+        Mode::Light,
+    )
+    .join("\n");
+    assert!(found.contains("`RC1` is out of order"), "{found}");
+}
+
+#[test]
+fn an_approved_plan_is_held_to_the_section_too() {
+    let text = with_changes("- RC1: no link.");
+    let approved = replace(&text, "Status: draft", "Status: approved");
+    let found = messages(&approved, Mode::Light).join("\n");
+    assert!(found.contains("`RC1` has no link"), "{found}");
+}
+
+#[test]
+fn with_scenarios_the_section_is_an_ordinary_one() {
+    let plan = Plan::read_anyway(&with_changes("- RC1: no link."), Mode::Scenarios).unwrap();
+    assert_eq!(plan.changes_from_review(), None);
+    assert!(plan.review_changes().is_empty());
+}
+
+#[test]
+fn a_misspelled_heading_is_named() {
+    let text = with_changes("- RC1 (https://e.com/1): log it.")
+        .replace("## Changes from review", "## Changes From Review");
+    let found = messages(&text, Mode::Light).join("\n");
+    assert!(
+        found.contains("`## Changes From Review` should be `## Changes from review`"),
+        "{found}"
+    );
+}

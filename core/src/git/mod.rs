@@ -637,6 +637,34 @@ pub fn commits_touching(dir: &Path, fork: &str, path: &str) -> Result<Vec<String
         .collect())
 }
 
+/// The commits reachable from `HEAD` that changed `path` (relative to `dir`), newest
+/// first, with the history simplification of [`commits_touching`]. A repository with
+/// no commit yet is an error of git's, returned as such.
+pub fn history_of(dir: &Path, path: &str) -> Result<Vec<String>, GitError> {
+    const COMMAND: &str = "git log --format=%H HEAD";
+    let output = run(
+        dir,
+        &[
+            "--literal-pathspecs",
+            "-c",
+            "log.showSignature=false",
+            "log",
+            "--format=%H",
+            "--no-renames",
+            "HEAD",
+            "--",
+            path,
+        ],
+    )?;
+    if !output.status.success() {
+        return Err(failed(COMMAND, &output));
+    }
+    Ok(text(COMMAND, &output.stdout)?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
 /// The files under `path` (relative to `dir`) at `rev`, relative to `dir`, sorted.
 pub fn files_at(dir: &Path, rev: &str, path: &str) -> Result<Vec<String>, GitError> {
     nul_paths(
