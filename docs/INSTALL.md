@@ -23,7 +23,7 @@ automatically when they open the project in Claude Code.
 in the project's root, in your shell:
 
 ```bash
-claude plugin marketplace add webzards-org/invar#dist --scope project
+claude plugin marketplace add radomirbrkovic/invar#dist --scope project
 claude plugin install invar@invar --scope project
 ```
 
@@ -140,7 +140,7 @@ CI check them too, see [Verify the locks in CI](#verify-the-locks-in-ci) under
 ## For yourself only: install for every project
 
 ```bash
-claude plugin marketplace add webzards-org/invar#dist
+claude plugin marketplace add radomirbrkovic/invar#dist
 claude plugin install invar@invar
 ```
 
@@ -167,12 +167,12 @@ criteria with case tables and state diagrams drawn, the invariants, the Plan aud
 and the acceptance tests locked for each criterion, case and transition. It decides
 nothing and writes nothing: every value comes from `invar plan render --json`.
 
-Install it from either marketplace, publisher `webzards`:
+Install it from either marketplace, publisher `radomirbrkovic`:
 
 - **VS Code**: search for *Invar* in the Extensions view, or
-  `code --install-extension webzards.invar`.
+  `code --install-extension radomirbrkovic.invar`.
 - **Cursor and other VS Code forks**: the same, from
-  [Open VSX](https://open-vsx.org/extension/webzards/invar).
+  [Open VSX](https://open-vsx.org/extension/radomirbrkovic/invar).
 
 It needs the `invar` binary, and looks for it in this order:
 
@@ -198,14 +198,14 @@ only to run `invar` outside Claude Code, for example `invar plan approve` from
 your own shell or in CI.
 
 Take the binary for your platform from the
-[latest release](https://github.com/webzards-org/invar/releases/latest)
+[latest release](https://github.com/radomirbrkovic/invar/releases/latest)
 (`invar-linux-x86_64`, `invar-darwin-arm64` or `invar-darwin-x86_64`), check it,
 and put it on your `PATH`. With the GitHub CLI:
 
 ```bash
-gh release download --repo webzards-org/invar --pattern 'invar-linux-x86_64' --pattern SHA256SUMS
+gh release download --repo radomirbrkovic/invar --pattern 'invar-linux-x86_64' --pattern SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS      # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify invar-linux-x86_64 --repo webzards-org/invar
+gh attestation verify invar-linux-x86_64 --repo radomirbrkovic/invar
 sudo install -m 755 invar-linux-x86_64 /usr/local/bin/invar
 invar --version
 ```
@@ -224,11 +224,15 @@ files; check the installed ones with:
 
 ```bash
 for f in ~/.claude/plugins/cache/invar/invar/*/bin/invar-*; do
-  gh attestation verify "$f" --repo webzards-org/invar
+  gh attestation verify "$f" --repo radomirbrkovic/invar
 done
 ```
 
 The code they were built from is the tagged commit in this repository.
+
+Releases up to 0.3.0 were built before the repository moved from
+`webzards-org/invar` to `radomirbrkovic/invar`, and their attestations name the
+old repository. Verify those binaries with `--repo webzards-org/invar`.
 
 ## Optional: CI checks (early)
 
@@ -262,10 +266,10 @@ steps:
   - name: Install invar
     env:
       GH_TOKEN: ${{ github.token }}
-      INVAR_VERSION: v0.3.0   # pin the release you checked
+      INVAR_VERSION: v0.3.0   # pin the release you checked (up to v0.3.0, verify with --repo webzards-org/invar)
     run: |
-      gh release download "$INVAR_VERSION" --repo webzards-org/invar --pattern invar-linux-x86_64
-      gh attestation verify invar-linux-x86_64 --repo webzards-org/invar
+      gh release download "$INVAR_VERSION" --repo radomirbrkovic/invar --pattern invar-linux-x86_64
+      gh attestation verify invar-linux-x86_64 --repo radomirbrkovic/invar
       sudo install -m 755 invar-linux-x86_64 /usr/local/bin/invar
       invar --version
   - name: Verify acceptance locks

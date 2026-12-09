@@ -48,7 +48,7 @@ the structure enforce it, or does it only ask the agent to behave?
 3. `docs/DESIGN.md` explains how the system works and why, as built today.
    Section references in code and contracts (§4d, §13a, …) point into the
    previous revision, v3.1, at
-   https://github.com/webzards-org/invar/blob/c29122d/docs/DESIGN.md. Parts of
+   https://github.com/radomirbrkovic/invar/blob/c29122d/docs/DESIGN.md. Parts of
    v3.1 describe what is not built (FastAPI, `.feature` files,
    `invar generate`, language adapters, lint); where it disagrees with the
    code or a contract, the code and the contract win.

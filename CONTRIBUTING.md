@@ -2,12 +2,12 @@
 
 Section references (§4d, §13a, …) point into the previous design document,
 v3.1, kept in history at
-[`docs/DESIGN.md` at c29122d](https://github.com/webzards-org/invar/blob/c29122d/docs/DESIGN.md).
+[`docs/DESIGN.md` at c29122d](https://github.com/radomirbrkovic/invar/blob/c29122d/docs/DESIGN.md).
 [`docs/DESIGN.md`](docs/DESIGN.md) explains how the system works today.
 
 ## Issues first
 
-Work is tracked in [GitHub issues](https://github.com/webzards-org/invar/issues).
+Work is tracked in [GitHub issues](https://github.com/radomirbrkovic/invar/issues).
 Open one before a non-trivial PR, so the change is agreed before it is written,
 and link the PR to it (`Closes #123`). A typo fix needs no issue.
 
