@@ -10,7 +10,7 @@ For installing, see [`INSTALL.md`](INSTALL.md); for the step-by-step cycle,
 > **Section references.** Code, contracts and older notes cite sections of the
 > previous design document (§4d, §13a, …). That revision, v3.1, is kept in the
 > repository's history:
-> [`docs/DESIGN.md` at c29122d](https://github.com/webzards-org/invar/blob/c29122d/docs/DESIGN.md).
+> [`docs/DESIGN.md` at c29122d](https://github.com/radomirbrkovic/invar/blob/c29122d/docs/DESIGN.md).
 > Where it disagrees with the code or a contract, the code and the contract win.
 
 ---

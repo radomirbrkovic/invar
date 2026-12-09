@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Changed
+
+- **Invar moved to `radomirbrkovic/invar`**, its author's own account. GitHub
+  redirects the old address, but add the marketplace again from the new one:
+  `claude plugin marketplace add radomirbrkovic/invar#dist`. Binaries released
+  up to 0.3.0 keep attestations that name `webzards-org/invar`; verify them with
+  `--repo webzards-org/invar` (`docs/INSTALL.md`). The VS Code extension, not
+  yet published, will be published as `radomirbrkovic.invar`. The licenses name
+  Radomir Brkovic as the copyright holder.
+
 ### Added
 
 - **PR review comments through the Plan** (#186). `/invar:comments <TICKET>` reads

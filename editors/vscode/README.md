@@ -1,6 +1,6 @@
 # Invar for VS Code
 
-Shows an [Invar](https://github.com/webzards-org/invar) Plan the way the gate
+Shows an [Invar](https://github.com/radomirbrkovic/invar) Plan the way the gate
 needs it read: its state, its acceptance criteria with case tables and state
 diagrams drawn, the business invariants it names or does not, the Plan audit,
 and the acceptance tests locked for each criterion, case and transition.
@@ -44,7 +44,7 @@ The `invar` binary, found in this order:
 2. `invar` on `PATH`;
 3. the binary of the Invar plugin installed in Claude Code.
 
-See [installing Invar](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code).
+See [installing Invar](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code).
 
 ## Settings
 

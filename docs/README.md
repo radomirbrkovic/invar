@@ -11,9 +11,9 @@ Project documentation.
 
 Section references in code, contracts and notes (§4d, §13a, …) point into the
 previous design document, revision v3.1, kept in history at
-[`docs/DESIGN.md` at c29122d](https://github.com/webzards-org/invar/blob/c29122d/docs/DESIGN.md).
+[`docs/DESIGN.md` at c29122d](https://github.com/radomirbrkovic/invar/blob/c29122d/docs/DESIGN.md).
 New work is tracked in
-[GitHub issues](https://github.com/webzards-org/invar/issues), not in files.
+[GitHub issues](https://github.com/radomirbrkovic/invar/issues), not in files.
 
 ## Belongs here
 

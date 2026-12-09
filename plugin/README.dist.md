@@ -14,7 +14,7 @@ Invar needs Claude Code and `git`, on Linux x86_64 or macOS (Apple silicon or
 Intel). In the root of your project:
 
 ```bash
-claude plugin marketplace add webzards-org/invar#dist --scope project
+claude plugin marketplace add radomirbrkovic/invar#dist --scope project
 claude plugin install invar@invar --scope project
 ```
 
@@ -26,9 +26,9 @@ conventions and business rules, and bring a ticket, such as `SHOP-214`. Until
 project" at the start of each session; it is harmless.
 
 - Installing, teammates, acceptance tests, updating:
-  [docs/INSTALL.md](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md)
+  [docs/INSTALL.md](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md)
 - One ticket from request to merged PR:
-  [docs/USAGE.md](https://github.com/webzards-org/invar/blob/main/docs/USAGE.md)
+  [docs/USAGE.md](https://github.com/radomirbrkovic/invar/blob/main/docs/USAGE.md)
 
 ## What this plugin runs and changes
 
@@ -140,11 +140,11 @@ from `git`.
 (`invar-linux-x86_64`, `invar-darwin-arm64`, `invar-darwin-x86_64`), and
 `bin/invar`, a short shell launcher that picks the one for your platform and runs
 it with the arguments unchanged. The source is on the `main` branch of
-[webzards-org/invar](https://github.com/webzards-org/invar), in `core/`. The
+[radomirbrkovic/invar](https://github.com/radomirbrkovic/invar), in `core/`. The
 binaries are built by `.github/workflows/release.yml` on GitHub's runners, from
 the tagged commit, with no build cache, and each carries a signed build
 provenance attestation. How to check an installed binary against it is in
-[docs/INSTALL.md, "Verifying a binary"](https://github.com/webzards-org/invar/blob/main/docs/INSTALL.md#verifying-a-binary).
+[docs/INSTALL.md, "Verifying a binary"](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#verifying-a-binary).
 
 ## License
 

@@ -6,7 +6,7 @@ name: VS Code extension
 # no code from a fork ever runs with the publishing tokens.
 #
 # The tokens are repository secrets: VSCE_PAT (Azure DevOps, Marketplace
-# publisher `webzards`) and OVSX_PAT (Open VSX, namespace `webzards`).
+# publisher `radomirbrkovic`) and OVSX_PAT (Open VSX, namespace `radomirbrkovic`).
 
 on:
   push:
@@ -90,5 +90,5 @@ jobs:
             --verify-tag \
             --latest=false \
             --title "Invar for VS Code ${GITHUB_REF_NAME#vscode-v}" \
-            --notes "See CHANGELOG.md. Installed from the VS Code Marketplace or Open VSX (publisher webzards)." \
+            --notes "See CHANGELOG.md. Installed from the VS Code Marketplace or Open VSX (publisher radomirbrkovic)." \
             invar.vsix
