@@ -1,6 +1,6 @@
 # Invar
 
-[![CI](https://github.com/webzards-org/invar/actions/workflows/ci.yml/badge.svg)](https://github.com/webzards-org/invar/actions/workflows/ci.yml)
+[![CI](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml/badge.svg)](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml)
 
 **Keep the specification fixed while an AI agent writes the code against it.**
 
@@ -11,14 +11,14 @@ done.
 
 > **Beta.** The on-disk formats are stable; prompts and commands may still
 > change. [What that means](#status) ·
-> [Tell us how it went](https://github.com/webzards-org/invar/issues/new?template=2-beta-feedback.yml)
+> [Tell us how it went](https://github.com/radomirbrkovic/invar/issues/new?template=2-beta-feedback.yml)
 
 > The name comes from the nickel–iron alloy that barely changes shape under
 > heat or load, made for measuring instruments. The measuring rod does not
 > stretch to fit the measurement.
 
 ```bash
-claude plugin marketplace add webzards-org/invar#dist --scope project
+claude plugin marketplace add radomirbrkovic/invar#dist --scope project
 claude plugin install invar@invar --scope project
 ```
 
@@ -311,7 +311,7 @@ checks it ([`docs/INSTALL.md`](docs/INSTALL.md#signed-approvals),
 
 Invar is at **0.3.0**, in beta, and under active development as a side
 project. Tell us how it went on your project with the
-[Beta feedback](https://github.com/webzards-org/invar/issues/new?template=2-beta-feedback.yml)
+[Beta feedback](https://github.com/radomirbrkovic/invar/issues/new?template=2-beta-feedback.yml)
 form.
 
 **What is stable.** The on-disk formats: the Plan header, `invar.yaml`,
@@ -350,7 +350,7 @@ Already using another skill set? See
 
 Next on the roadmap: a recorded pilot on a real project, Gherkin-style
 acceptance tests, and language adapters. Plans are tracked in
-[GitHub issues](https://github.com/webzards-org/invar/issues).
+[GitHub issues](https://github.com/radomirbrkovic/invar/issues).
 
 **A Plan preview for VS Code.** The Invar extension
 ([`editors/vscode/`](editors/vscode/)), from the VS Code Marketplace or Open VSX,
