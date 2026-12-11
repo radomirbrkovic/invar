@@ -1,9 +1,11 @@
-# Only dist/, package.json, README.md, CHANGELOG.md and the licences ship.
+# Only dist/, the icons, package.json, README.md, CHANGELOG.md and the licences ship.
 **
 !dist/extension.js
 !dist/preview.js
 !dist/mermaid.min.js
 !dist/preview.css
+!media/icon.png
+!media/icons/invar.svg
 !package.json
 !README.md
 !LICENSE

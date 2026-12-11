@@ -4,6 +4,11 @@
   "description": "Shows an Invar Plan, its state, its criteria with case tables and diagrams, and its locked tests. Decides nothing.",
   "version": "0.1.0",
   "publisher": "radomirbrkovic",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#2D333B",
+    "theme": "dark"
+  },
   "license": "(MIT OR Apache-2.0)",
   "repository": {
     "type": "git",
@@ -49,7 +54,7 @@
         {
           "id": "invar.plans",
           "name": "Invar Plans",
-          "icon": "$(checklist)"
+          "icon": "media/icons/invar.svg"
         }
       ]
     },
