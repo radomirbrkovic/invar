@@ -46,7 +46,10 @@
         "command": "invar.openPreview",
         "title": "Open Plan Preview to the Side",
         "category": "Invar",
-        "icon": "$(open-preview)"
+        "icon": {
+          "light": "media/icons/invar-light.svg",
+          "dark": "media/icons/invar-dark.svg"
+        }
       }
     ],
     "views": {

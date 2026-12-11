@@ -48,6 +48,11 @@ export class Previews implements vscode.Disposable {
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, enableCommandUris: false, localResourceRoots: [dist] },
     );
+    const icons = vscode.Uri.joinPath(this.extension, "media", "icons");
+    panel.iconPath = {
+      light: vscode.Uri.joinPath(icons, "invar-light.svg"),
+      dark: vscode.Uri.joinPath(icons, "invar-dark.svg"),
+    };
     const preview: Preview = { panel, folder, spec, outcome: undefined };
     this.previews.set(key, preview);
     panel.onDidDispose(() => {

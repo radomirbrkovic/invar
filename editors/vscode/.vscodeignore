@@ -6,6 +6,8 @@
 !dist/preview.css
 !media/icon.png
 !media/icons/invar.svg
+!media/icons/invar-light.svg
+!media/icons/invar-dark.svg
 !package.json
 !README.md
 !CHANGELOG.md
