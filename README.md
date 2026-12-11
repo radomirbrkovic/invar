@@ -1,4 +1,7 @@
-# Invar
+<h1 align="center">
+  <img src="assets/logo/invar-logo-light.svg#gh-light-mode-only" alt="Invar" height="88">
+  <img src="assets/logo/invar-logo-dark.svg#gh-dark-mode-only" alt="Invar" height="88">
+</h1>
 
 [![CI](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml/badge.svg)](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml)
 
