@@ -16,7 +16,8 @@
 
 - **A logo.** Two hexagons, an outer frame held to a core that does not move,
   with the frame's six corners drawn as nodes of a graph joined to the core.
-  The sources are in `assets/logo/`: the mark for light and dark backgrounds,
+  The sources are in `assets/logo/`: the logo with the name and the mark alone,
+  each for light and dark backgrounds, a social preview image,
   the icon on its tile, one-color icons at 24 and 16 px, and a plain-text
   version for a terminal. The VS Code extension uses it as its icon, and for
   the **Invar Plans** view in place of a generic checklist icon (#201).

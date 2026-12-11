@@ -1,11 +1,7 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/invar-mark-dark.svg">
-    <img src="assets/logo/invar-mark-light.svg" alt="Invar logo: two hexagons, an outer frame held to a fixed core" width="120">
-  </picture>
-</p>
-
-# Invar
+<h1 align="center">
+  <img src="assets/logo/invar-logo-light.svg#gh-light-mode-only" alt="Invar" height="88">
+  <img src="assets/logo/invar-logo-dark.svg#gh-dark-mode-only" alt="Invar" height="88">
+</h1>
 
 [![CI](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml/badge.svg)](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml)
 
