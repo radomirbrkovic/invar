@@ -240,8 +240,8 @@ fn join_accepts_relative_paths_and_refuses_escapes() {
     let base = canonical(dir.path());
 
     assert_eq!(
-        root.join(Path::new("specs/orders/reserve.feature")),
-        Some(base.join("specs/orders/reserve.feature"))
+        root.join(Path::new("app/Orders/Reserve.php")),
+        Some(base.join("app/Orders/Reserve.php"))
     );
     assert_eq!(
         root.join(Path::new("./AI_CONTEXT.md")),
@@ -501,8 +501,8 @@ mod dangling_symlinks {
         symlink(".invar/decisions/new.md", project.join("shortcut")).unwrap();
 
         assert_eq!(
-            relative(&root, &project.join("specs/orders/new.feature")).as_deref(),
-            Some(Path::new("specs/orders/new.feature"))
+            relative(&root, &project.join("app/Orders/New.php")).as_deref(),
+            Some(Path::new("app/Orders/New.php"))
         );
     }
 }

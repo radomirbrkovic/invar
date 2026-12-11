@@ -94,7 +94,7 @@ Conventional-commit style, with the component as scope:
 
 ```
 feat(core): canonicalize text before hashing (§4d)
-docs(contracts): specify the .feature header/body boundary
+docs(contracts): specify the Plan header/body boundary
 ```
 
 ## Before opening a PR

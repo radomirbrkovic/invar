@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Removed
+
+- **The `.feature` workflow, which was never built** (#202). Acceptance tests are
+  written by the test-writer, in the project's own language and framework, linked
+  to the criteria and locked; nothing reads `.feature` files, and nothing will.
+  What remained of them is gone: the `feature-metadata.md` contract, the
+  `scenarios: true` Plan shape (`## Scenarios to write` and `## Scenarios to
+  delete` as required sections), the `scenario` key of decision entries, and the
+  reserved `acceptance.style: gherkin`. There is one Plan shape, the one called
+  light mode until now. Contracts: plan-header 1.15.0, invar-yaml 2.11.0,
+  decision-entry 1.7.0; the digest fixtures replace their `.feature` group with a
+  Plan body (1.1.0).
+
+  Nothing to migrate. `scenarios` in `invar.yaml` is now ignored silently, so the
+  `scenarios: false` every `invar init` wrote stays valid and you may delete it;
+  `invar init` no longer writes it. A Plan with the scenario sections and a
+  decision entry with `scenario` read as before.
+
 ## 0.4.0 — 2026-12-11
 
 A Plan you can see: case tables and state diagrams in acceptance criteria, a

@@ -348,7 +348,7 @@ code edit, because it does not.
 **The `Edit` tool can fail on a file with no LF at all.** Incidental, but it
 explains the fallback above: a CR-only file has no lines as far as a
 line-oriented editor is concerned. Irrelevant for real use — `init` pins
-`*.feature` and Plan files to `text eol=lf` (§4d) — and relevant only when
+Plan files to `text eol=lf` (§4d) — and relevant only when
 poking at the digest fixtures, which is what §9 now warns against.
 
 ## 9. Verified on 2026-09-30
@@ -555,8 +555,7 @@ from their own terminal; the agent is told, when it tries, to say the Plan is
 ready and wait. For a `Bash` call the guard reads `tool_input.command` and
 answers with the same verdicts as above (**Deny**: the JSON reason, the reason
 on stderr, exit 2; **Pass**: nothing). The list of commands is `HUMAN_ONLY` in
-`core/src/gate/guard/mod.rs`; `scenario confirm` joins it with `.feature`
-files. `--help` is allowed.
+`core/src/gate/guard/mod.rs`. `--help` is allowed.
 
 Why a hook and not only a permission rule: the rule lives in the project's
 `.claude/settings.json`, which `invar init` (M1-15) is to write, and as

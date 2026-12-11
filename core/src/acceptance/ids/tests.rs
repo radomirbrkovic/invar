@@ -1,7 +1,7 @@
 //! Tests for the Plan's finest ids (`acceptance-lock.md` §9.3, D-42, D-44).
 
 use super::{Kind, Named, finest, named};
-use crate::format::plan::{Criterion, Mode, Plan};
+use crate::format::plan::{Criterion, Plan};
 
 /// The criteria of a valid Plan whose `## Acceptance criteria` is `criteria`.
 pub(crate) fn criteria(criteria: &str) -> Vec<Criterion> {
@@ -12,7 +12,7 @@ pub(crate) fn criteria(criteria: &str) -> Vec<Criterion> {
          ## Rejected alternatives\nNone.\n\n## Acceptance criteria\n{criteria}\n\
          ## Implementation context\n- AI_CONTEXT: thin\n"
     );
-    Plan::parse(&text, Mode::Light)
+    Plan::parse(&text)
         .unwrap_or_else(|problems| panic!("{problems}"))
         .criteria()
 }

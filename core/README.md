@@ -12,8 +12,8 @@ and no plugin exist — the standing proof that no logic leaked into the plugin
 - The gate: `plan validate/approve`, `scenario validate/confirm`, and the
   refusals they enforce (§3, §4a)
 - Canonicalization and checksums (§4d)
-- Parsing of the on-disk formats: `.feature` metadata, Plan header,
-  `invar.yaml`, decision entries — against the specifications in `contracts/`
+- Parsing of the on-disk formats: Plan header, `invar.yaml`, decision
+  entries — against the specifications in `contracts/`
 - The decision log, `done` (the one command that deletes a Plan), `context
   show` assembly
 - Starting language adapters as processes and exchanging JSON over stdio
@@ -39,7 +39,7 @@ No async runtime. Dependencies stay few and boring.
 core/src/
 ├── main.rs      # argument parsing and dispatch only
 ├── cli/         # one module per subcommand; arguments and `run`, no logic
-├── format/      # invar.yaml (M1-3), Plan (M1-6), decision entries (M1-11); .feature later
+├── format/      # invar.yaml (M1-3), Plan (M1-6), decision entries (M1-11)
 ├── digest/      # canonicalization and hashing (M1-1, M1-2)
 ├── gate/        # the checks: `plan validate`, `approve`, `check`, `guard` (M1-8–10)
 ├── decision/    # the decision log: `record` (insert-only, `failed` resets the Plan) and `log` (M1-11)

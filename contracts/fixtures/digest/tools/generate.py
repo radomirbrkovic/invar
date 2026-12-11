@@ -32,14 +32,14 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "digests.json"
 
 SCHEMA = "invar.digest-fixtures/v1"
-FIXTURES_VERSION = "1.0.0"
+FIXTURES_VERSION = "1.1.0"
 
 # --------------------------------------------------------------------------
 # Reference canonicalization -- DESIGN.md section 4d, steps 1-4.
 #
 # Step 5 (body extraction) is a FORMAT concern and is deliberately absent:
 # these fixtures test canonicalization on its own, which is only possible if
-# nothing here knows what a .feature or a Plan looks like.
+# nothing here knows what a Plan looks like.
 # --------------------------------------------------------------------------
 
 
@@ -76,11 +76,14 @@ def digest(canonical_text: str) -> str:
 # visible in the source; never paste raw CR characters in here.
 # --------------------------------------------------------------------------
 
-FEATURE_BODY_LF = (
-    '  Scenario: Stock is reserved when an order is placed\n'
-    '    Given a Product with sku "ABC-123" and stock 10\n'
-    '    When a customer places an order for 3 units of "ABC-123"\n'
-    '    Then the Product stock for "ABC-123" is 7\n'
+PLAN_BODY_LF = (
+    '## Acceptance criteria\n'
+    '- AC1: Given a Product with sku "ABC-123" and stock 10,\n'
+    '  when a customer orders 3 units, then its stock is 7.\n'
+    '\n'
+    '    | case | ordered | stock after |\n'
+    '    |------|---------|-------------|\n'
+    '    | R1   | 3       | 7           |\n'
 )
 
 GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
@@ -144,8 +147,8 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
     (
         "indentation",
         "Leading whitespace on a line is content; trailing whitespace is not. "
-        "Gherkin is indented, so getting this backwards would change the "
-        "digest of every .feature body.",
+        "Markdown lists, case tables and code blocks are indented, so getting "
+        "this backwards would change the digest of every Plan body.",
         [
             ("lf.txt", "alpha\n    beta\n\tgamma\n", "spaces and a tab as indentation"),
             ("crlf-trailing-ws.txt", "alpha   \r\n    beta\t\r\n\tgamma  \r\n",
@@ -166,15 +169,15 @@ GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ],
     ),
     (
-        "feature-body",
-        "A realistic .feature body -- the actual thing a Confirmed-checksum "
-        "is computed over (section 4). Proves the equivalence on real content, "
-        "not only on toy input.",
+        "plan-body",
+        "A realistic part of a Plan body -- the kind of text an "
+        "Approved-checksum is computed over (plan-header.md section 5). Proves "
+        "the equivalence on real content, not only on toy input.",
         [
-            ("lf.feature", FEATURE_BODY_LF, "LF"),
-            ("crlf.feature", FEATURE_BODY_LF.replace("\n", "\r\n"), "CRLF"),
-            ("crlf-no-final-newline.feature",
-             FEATURE_BODY_LF.replace("\n", "\r\n").rstrip("\r\n"),
+            ("lf.md", PLAN_BODY_LF, "LF"),
+            ("crlf.md", PLAN_BODY_LF.replace("\n", "\r\n"), "CRLF"),
+            ("crlf-no-final-newline.md",
+             PLAN_BODY_LF.replace("\n", "\r\n").rstrip("\r\n"),
              "CRLF and no terminator on the last line"),
         ],
     ),

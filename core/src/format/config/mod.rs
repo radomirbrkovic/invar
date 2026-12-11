@@ -1,19 +1,14 @@
 //! `invar.yaml` — the project config (§6).
 //!
-//! Implements `contracts/formats/invar-yaml.md` v2.10.0. The contract is the
+//! Implements `contracts/formats/invar-yaml.md` v2.11.0. The contract is the
 //! authority; section numbers below (`§3.4`, `D-2`) point into it.
 //!
-//! Light mode reads `scenarios`, `review.offer`, `review.test_paths`, `git.base_branch`,
+//! The core reads `review.offer`, `review.test_paths`, `git.base_branch`,
 //! `context.binding_limit`, `done.commit`, `done.commit_message`, the `approval`
 //! section, the `acceptance` section and `cycle.required_paths`. Everything else in a config
-//! is either a key of a later milestone, ignored silently (contract §5), or an
-//! unknown key, which produces a [`Warning`] and never a failure (§6) — a
+//! is either a key of a later milestone or a retired one, ignored silently (contract §5),
+//! or an unknown key, which produces a [`Warning`] and never a failure (§6) — a
 //! config written by a newer `invar` must not break an older one.
-//!
-//! Reading and refusing are separate on purpose (D-4). [`load`] accepts
-//! `scenarios: true`, because the file is valid; [`load_for_command`] refuses
-//! it, because no command in this version supports `.feature` files. **Every
-//! command that reads the config goes through [`load_for_command`].**
 //!
 //! The file is read, never written back, which is why a YAML library is
 //! acceptable here and not for the Plan header (D-1).
@@ -68,9 +63,11 @@ pub const ACCEPTANCE_SECTION_EXAMPLE: &str = "acceptance:\n  \
      dir: tests/Acceptance\n  \
      run: [\"vendor/bin/pest\", \"--colors=never\", \"--log-junit\", \"{report}\", \"{files}\"]";
 
-/// Top-level keys of §6 that belong to later milestones (§5). Ignored
-/// silently, together with everything under them.
+/// Top-level keys ignored silently, together with everything under them (§5):
+/// those of later milestones, and `scenarios`, retired in 2.11.0, which every
+/// config `invar init` wrote before then holds as `scenarios: false` (§5.1).
 const IGNORED_TOP_LEVEL: &[&str] = &[
+    "scenarios",
     "language",
     "framework",
     "infrastructure",
@@ -87,8 +84,6 @@ const IGNORED_IN_CONTEXT: &[&str] = &["sync_on_plan", "business_context_ref"];
 /// The config as M1 reads it, with every default applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    /// `scenarios` — the Plan shape (§3.1). `false` is light mode.
-    pub scenarios: bool,
     pub review: Review,
     pub git: Git,
     pub context: Context,
@@ -225,7 +220,7 @@ pub struct AcceptanceConfig {
     pub fakes_allowed: Vec<String>,
 }
 
-/// `acceptance.style` (§3.6). `gherkin` is reserved, and an error for now.
+/// `acceptance.style` (§3.6).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AcceptanceStyle {
     #[default]
@@ -245,7 +240,6 @@ impl Default for Config {
     /// What an empty `invar.yaml` means (§2, example 10.2).
     fn default() -> Self {
         Self {
-            scenarios: false,
             review: Review::default(),
             git: Git::default(),
             context: Context::default(),
@@ -268,23 +262,10 @@ pub struct Loaded {
     pub warnings: Vec<Warning>,
 }
 
-impl Loaded {
-    /// Refuse a config this version cannot act on (§3.1, D-4).
-    ///
-    /// The reader accepts `scenarios: true` because the file is valid; a
-    /// command must not run on it, because `.feature` files do not exist yet.
-    pub fn require_light_mode(self) -> Result<Self, ConfigError> {
-        if self.config.scenarios {
-            return Err(ConfigError::ScenariosNotSupported { path: self.path });
-        }
-        Ok(self)
-    }
-}
-
 /// An unknown key: neither read by M1 nor a §6 key of a later milestone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
-    /// The full dotted path: `senarios`, `review.ofer`.
+    /// The full dotted path: `review.ofer`, `git.base_brnach`.
     pub key: String,
 }
 
@@ -311,8 +292,6 @@ pub enum ConfigError {
     Unreadable { path: PathBuf, source: io::Error },
     /// The file was read and is not a valid config.
     Invalid { path: PathBuf, reason: String },
-    /// `scenarios: true`, refused at command time (§3.1).
-    ScenariosNotSupported { path: PathBuf },
 }
 
 impl fmt::Display for ConfigError {
@@ -327,13 +306,6 @@ impl fmt::Display for ConfigError {
                 write!(f, "cannot read {}: {source}", path.display())
             }
             Self::Invalid { path, reason } => write!(f, "{}: {reason}", path.display()),
-            Self::ScenariosNotSupported { path } => write!(
-                f,
-                "{}: `scenarios: true` selects the .feature workflow, and .feature \
-                 files arrive in a later milestone of invar. This version supports \
-                 light mode only: set `scenarios: false`, or remove the key",
-                path.display()
-            ),
         }
     }
 }
@@ -349,15 +321,7 @@ impl std::error::Error for ConfigError {
 
 // --- reading ----------------------------------------------------------------
 
-/// Read `invar.yaml` from the project root and refuse `scenarios: true`.
-///
-/// The entry point for every command (§3.1). Use [`load`] only where the
-/// mode does not matter.
-pub fn load_for_command(root: &ProjectRoot) -> Result<Loaded, ConfigError> {
-    load(root)?.require_light_mode()
-}
-
-/// Read `invar.yaml` from the project root. Accepts `scenarios: true`.
+/// Read `invar.yaml` from the project root.
 ///
 /// The root was found *because* the file is there, so `Missing` means it was
 /// removed in between — rare, but reported as what it is.
@@ -508,7 +472,6 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
     Ok(Loaded {
         path: path.to_owned(),
         config: Config {
-            scenarios: raw.scenarios.unwrap_or(false),
             review: Review {
                 offer: review.offer.unwrap_or(Review::default().offer),
                 test_paths,
@@ -591,13 +554,8 @@ fn acceptance_section(
 
     match section.style.as_deref() {
         None | Some("integration") => {}
-        Some("gherkin") => problems.push(
-            "`acceptance.style: gherkin` is reserved, and arrives in a later version of \
-             invar; use `integration`, or remove the key"
-                .to_owned(),
-        ),
         Some(other) => problems.push(format!(
-            "`acceptance.style` must be `integration` (`gherkin` is reserved), found {other:?}"
+            "`acceptance.style` must be `integration`, found {other:?}"
         )),
     }
 
@@ -775,7 +733,6 @@ fn yaml_message(err: &serde_saphyr::Error) -> String {
 
 #[derive(Debug, Default, Deserialize)]
 struct RawConfig {
-    scenarios: Option<bool>,
     review: Option<RawReview>,
     git: Option<RawGit>,
     context: Option<RawContext>,

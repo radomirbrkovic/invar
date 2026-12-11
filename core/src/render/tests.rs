@@ -9,7 +9,7 @@ use crate::context::MARKER;
 use crate::context::invariants::{Invariants, parse as parse_invariants};
 use crate::diagnostics::Diagnostics;
 use crate::format::junit::{Criterion as Token, Outcome, TestCase, ids};
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 use crate::gate::approval;
 use crate::gate::validate::Report;
 
@@ -49,12 +49,12 @@ fn approved_text(checksum: &str) -> String {
 /// `text` approved as `plan approve` would record it: its own digest.
 fn approved() -> String {
     let placeholder = approved_text(&format!("sha256:{}", "0".repeat(64)));
-    let plan = Plan::read_anyway(&placeholder, Mode::Light).unwrap();
+    let plan = Plan::read_anyway(&placeholder).unwrap();
     approved_text(&approval::current_digest(&plan))
 }
 
 fn plan(text: &str) -> Plan {
-    Plan::read_anyway(text, Mode::Light).unwrap()
+    Plan::read_anyway(text).unwrap()
 }
 
 fn valid() -> Report {

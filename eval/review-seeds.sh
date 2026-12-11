@@ -91,7 +91,7 @@ w() { mkdir -p "$(dirname "$1")"; cat > "$1"; }
 # `required: false`: SHOP-214 and SHOP-215 are approved without acceptance tests, as
 # before AT-14; SHOP-216 asks for them with `--acceptance`.
 w invar.yaml <<'EOF'
-scenarios: false
+# invar.yaml
 review:
   offer: true
   test_paths: ["tests/"]

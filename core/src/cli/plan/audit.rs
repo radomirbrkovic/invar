@@ -7,7 +7,6 @@
 use anyhow::{Context as _, Result};
 use clap::Subcommand;
 
-use crate::format::plan::Mode;
 use crate::plan_audit::{self, AuditError};
 
 use super::target;
@@ -71,8 +70,8 @@ pub fn run(command: Command) -> Result<()> {
             skill,
             (|| {
                 let (root, spec) = target::resolve(&target, &cwd)?;
-                let mode = Mode::of(&crate::cli::config(&root)?);
-                match plan_audit::begin(&root, &spec, mode, restart) {
+                crate::cli::config(&root)?;
+                match plan_audit::begin(&root, &spec, restart) {
                     Ok((plan, files)) => {
                         println!("plan audit begun: {}", plan.ticket());
                         println!("  baseline: {}", target::shown(&files.baseline, &cwd));
@@ -89,19 +88,14 @@ pub fn run(command: Command) -> Result<()> {
         Command::Input { target } => {
             let (root, spec) = target::resolve(&target, &cwd)?;
             let config = crate::cli::config(&root)?;
-            let text = plan_audit::input(
-                &root,
-                &spec,
-                Mode::of(&config),
-                config.context.binding_limit,
-            )?;
+            let text = plan_audit::input(&root, &spec, config.context.binding_limit)?;
             print!("{text}");
             Ok(())
         }
         Command::Report { target } => {
             let (root, spec) = target::resolve(&target, &cwd)?;
-            let mode = Mode::of(&crate::cli::config(&root)?);
-            print!("{}", plan_audit::report(&root, &spec, mode)?.text);
+            crate::cli::config(&root)?;
+            print!("{}", plan_audit::report(&root, &spec)?.text);
             Ok(())
         }
     }

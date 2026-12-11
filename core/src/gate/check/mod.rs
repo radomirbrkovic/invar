@@ -22,7 +22,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::format::plan::{Acceptance, Mode, Plan};
+use crate::format::plan::{Acceptance, Plan};
 use crate::fs::ProjectRoot;
 
 use super::approval::{self, Prior, classify};
@@ -44,8 +44,8 @@ pub struct Approved {
 }
 
 /// Check that the Plan at `spec` is approved and unchanged since.
-pub fn check(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Approved, CheckError> {
-    let report = validate::file(root, spec, mode);
+pub fn check(root: &ProjectRoot, spec: &Path) -> Result<Approved, CheckError> {
+    let report = validate::file(root, spec);
     if !report.is_valid() {
         return Err(CheckError::Invalid(report));
     }
@@ -54,7 +54,7 @@ pub fn check(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Approved, Ch
         source,
     })?;
     // Validation just passed; this fails only if the file changed since.
-    let plan = Plan::parse(&text, mode)
+    let plan = Plan::parse(&text)
         .map_err(|problems| CheckError::Invalid(Report::refused(spec, None, problems)))?;
 
     let current = approval::current_digest(&plan);
@@ -91,8 +91,8 @@ pub fn check(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Approved, Ch
 /// value present, and the checksum the Plan's own. `None` otherwise, or when the text is
 /// not a valid Plan. For a Plan read from history, where there is no file to check
 /// (`invar-yaml.md` §3.8).
-pub fn holds(text: &str, mode: Mode) -> Option<String> {
-    let plan = Plan::parse(text, mode).ok()?;
+pub fn holds(text: &str) -> Option<String> {
+    let plan = Plan::parse(text).ok()?;
     let current = approval::current_digest(&plan);
     matches!(classify(plan.header(), &current), Prior::Current { .. })
         .then(|| plan.header().ticket.clone())

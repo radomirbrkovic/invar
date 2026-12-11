@@ -27,9 +27,7 @@ use std::path::{Path, PathBuf};
 
 use crate::diagnostics::Diagnostics;
 use crate::format::config::ACCEPTANCE_SECTION_EXAMPLE;
-use crate::format::plan::{
-    Acceptance, Approval, Case, Cell, Mode, Plan, Shown, Status, Transition,
-};
+use crate::format::plan::{Acceptance, Approval, Case, Cell, Plan, Shown, Status, Transition};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::SIGNATURE_FILE;
 
@@ -244,7 +242,6 @@ pub enum Decision {
 #[derive(Debug)]
 pub struct Pending {
     spec: PathBuf,
-    mode: Mode,
     /// The file exactly as it was read; the commit refuses if it changed.
     original: String,
     plan: Plan,
@@ -270,7 +267,6 @@ pub struct Pending {
 pub fn prepare(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     reapprove: bool,
     flag: Option<Acceptance>,
     configured: Option<Acceptance>,
@@ -278,13 +274,13 @@ pub fn prepare(
     if flag == Some(Acceptance::Required) && configured.is_none() {
         return Err(ApproveError::NoAcceptanceSection);
     }
-    let report = validate::file(root, spec, mode);
+    let report = validate::file(root, spec);
     if !report.is_valid() {
         return Err(ApproveError::Invalid(report));
     }
     let original = read(spec)?;
     // Validation just passed; this fails only if the file changed since.
-    let plan = Plan::parse(&original, mode)
+    let plan = Plan::parse(&original)
         .map_err(|problems| ApproveError::Invalid(Report::refused(spec, None, problems)))?;
     let current = approval::current_digest(&plan);
     let recorded = plan.header().recorded_acceptance();
@@ -309,7 +305,7 @@ pub fn prepare(
                     current,
                 });
             }
-            let problems = Plan::problems_as_draft(&original, mode);
+            let problems = Plan::problems_as_draft(&original);
             if !problems.is_empty() {
                 return Err(ApproveError::Unnumbered(Report::refused(
                     spec,
@@ -358,7 +354,6 @@ pub fn prepare(
 
     Ok(Decision::Approve(Box::new(Pending {
         spec: spec.to_owned(),
-        mode,
         original,
         plan,
         checksum,
@@ -512,7 +507,7 @@ impl Pending {
         // Read back: the file must be what was meant, and its body untouched.
         let written = read(&self.spec)?;
         let preserved = written == expected
-            && Plan::parse(&written, self.mode).is_ok_and(|reread| {
+            && Plan::parse(&written).is_ok_and(|reread| {
                 reread.body() == body
                     && reread.header().status == Status::Approved
                     && reread.header().approved_checksum.as_deref() == Some(&self.checksum)

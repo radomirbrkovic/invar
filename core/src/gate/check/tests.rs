@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use super::{CheckError, check};
 use crate::digest::{canonicalize, digest};
-use crate::format::plan::{Acceptance, Mode};
+use crate::format::plan::Acceptance;
 use crate::fs::ProjectRoot;
 use crate::gate::approve::{Decision, prepare};
 
@@ -32,15 +32,14 @@ fn project(text: &str) -> (TempDir, ProjectRoot, PathBuf) {
 
 /// Approve the Plan the way `plan approve` does.
 fn approve(root: &ProjectRoot, spec: &Path) {
-    let Decision::Approve(pending) = prepare(root, spec, Mode::Light, false, None, None).unwrap()
-    else {
+    let Decision::Approve(pending) = prepare(root, spec, false, None, None).unwrap() else {
         panic!("expected an approval");
     };
     pending.commit("rade".into(), "2026-10-05".into()).unwrap();
 }
 
 fn refusal(root: &ProjectRoot, spec: &Path) -> CheckError {
-    match check(root, spec, Mode::Light) {
+    match check(root, spec) {
         Err(err) => err,
         Ok(approved) => panic!("expected a refusal, got {approved:?}"),
     }
@@ -61,7 +60,7 @@ fn example_9_2_in_full() -> String {
 #[test]
 fn the_contracts_approved_example_passes() {
     let (_dir, root, spec) = project(&example_9_2_in_full());
-    let approved = check(&root, &spec, Mode::Light).unwrap();
+    let approved = check(&root, &spec).unwrap();
     assert_eq!(approved.ticket, "SHOP-214");
     assert_eq!(approved.by, "rade");
     assert_eq!(approved.at, "2026-10-05");
@@ -76,7 +75,7 @@ fn the_contracts_approved_example_passes() {
 fn a_plan_just_approved_passes() {
     let (_dir, root, spec) = project(&contract_example("9.1"));
     approve(&root, &spec);
-    assert!(check(&root, &spec, Mode::Light).is_ok());
+    assert!(check(&root, &spec).is_ok());
 }
 
 #[test]
@@ -86,7 +85,7 @@ fn an_approved_plan_checked_out_with_crlf_still_passes() {
     approve(&root, &spec);
     let crlf = fs::read_to_string(&spec).unwrap().replace('\n', "\r\n");
     fs::write(&spec, crlf).unwrap();
-    let approved = check(&root, &spec, Mode::Light).unwrap();
+    let approved = check(&root, &spec).unwrap();
     assert_eq!(
         approved.checksum,
         "sha256:b017737bb6bfa67784b6eb2979946c4703c7e28f37ee363501ca0b886978aea5"
@@ -100,7 +99,7 @@ fn trailing_whitespace_and_blank_lines_before_the_body_do_not_matter() {
         .replace("## Scope\n", "## Scope   \n")
         .replace("\n---\n\n## Ticket", "\n---\n\n\n\n## Ticket");
     let (_dir, root, spec) = project(&text);
-    assert!(check(&root, &spec, Mode::Light).is_ok());
+    assert!(check(&root, &spec).is_ok());
 }
 
 // --- refusals ---------------------------------------------------------------------
@@ -189,7 +188,7 @@ fn a_header_only_change_that_keeps_the_body_still_passes() {
     // to the header is not a change to what was approved.
     let text = example_9_2_in_full().replace("Module: orders\n", "Module: orders  # billing too\n");
     let (_dir, root, spec) = project(&text);
-    assert!(check(&root, &spec, Mode::Light).is_ok());
+    assert!(check(&root, &spec).is_ok());
 }
 
 #[test]
@@ -234,7 +233,7 @@ fn in_full(number: &str) -> String {
 #[test]
 fn with_a_value_the_digest_takes_its_line_in_front_of_the_body() {
     let (_dir, root, spec) = project(&in_full("9.10"));
-    let approved = check(&root, &spec, Mode::Light).unwrap();
+    let approved = check(&root, &spec).unwrap();
     assert_eq!(
         approved.checksum,
         digest(&format!("Acceptance: required\n{}", canonical_body()))
@@ -245,7 +244,7 @@ fn with_a_value_the_digest_takes_its_line_in_front_of_the_body() {
 #[test]
 fn without_a_value_the_digest_is_that_of_the_body() {
     let (_dir, root, spec) = project(&in_full("9.12"));
-    let approved = check(&root, &spec, Mode::Light).unwrap();
+    let approved = check(&root, &spec).unwrap();
     assert_eq!(approved.checksum, digest(&canonical_body()));
 }
 
@@ -257,7 +256,7 @@ fn the_decision_on_record_comes_back_with_the_approval() {
         ("9.12", Acceptance::Skipped),
     ] {
         let (_dir, root, spec) = project(&in_full(number));
-        let approved = check(&root, &spec, Mode::Light).unwrap();
+        let approved = check(&root, &spec).unwrap();
         assert_eq!(approved.acceptance, expected, "{number}");
     }
 }
@@ -266,7 +265,7 @@ fn the_decision_on_record_comes_back_with_the_approval() {
 fn an_approval_with_a_value_checked_out_with_crlf_still_passes() {
     // The line in the digest ends in `\n`, whatever the file uses.
     let (_dir, root, spec) = project(&in_full("9.10").replace('\n', "\r\n"));
-    assert!(check(&root, &spec, Mode::Light).is_ok());
+    assert!(check(&root, &spec).is_ok());
 }
 
 #[test]
@@ -304,7 +303,7 @@ fn an_empty_key_added_to_an_approval_from_before_the_field_changes_nothing() {
     let line = "\nApproved-checksum: sha256:b9caa4c64bc83723bb4e930d7fedeae733950c5210ee0e30f4ece84eb2c2cf7b\n";
     let edited = in_full("9.12").replace(line, &format!("{line}Acceptance:\n"));
     let (_dir, root, spec) = project(&edited);
-    assert!(check(&root, &spec, Mode::Light).is_ok());
+    assert!(check(&root, &spec).is_ok());
 }
 
 #[test]

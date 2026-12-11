@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::diagnostics::Diagnostics;
 use crate::format::decision::{self, Entry, FileName, Type};
-use crate::format::plan::{Acceptance, Mode, Plan, Status};
+use crate::format::plan::{Acceptance, Plan, Status};
 use crate::format::values::{is_module, is_ticket};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{self, LookupError, SIGNATURE_FILE};
@@ -78,12 +78,7 @@ pub struct Recorded {
 }
 
 /// Write one entry for `request`, at `now` (git's clock, D-2).
-pub fn record(
-    root: &ProjectRoot,
-    request: Request,
-    now: Instant,
-    mode: Mode,
-) -> Result<Recorded, RecordError> {
+pub fn record(root: &ProjectRoot, request: Request, now: Instant) -> Result<Recorded, RecordError> {
     let Request {
         ticket,
         kind,
@@ -124,7 +119,7 @@ pub fn record(
     let module = match (&plan, module) {
         (None, Some(module)) => module,
         (None, None) => return Err(RecordError::ModuleNeeded { ticket }),
-        (Some((_, spec, text)), given) => match (Plan::check(text, mode).module, given) {
+        (Some((_, spec, text)), given) => match (Plan::check(text).module, given) {
             (Some(from_plan), Some(given)) if from_plan != given => {
                 return Err(RecordError::ModuleMismatch {
                     ticket,
@@ -150,7 +145,7 @@ pub fn record(
     // The developer's word, unless the Plan has decided otherwise. Without a
     // Plan, or with one still in draft, there is nothing to hold it against.
     if let (Some(given), Some((_, spec, text))) = (acceptance, &plan)
-        && let Some(from_plan) = plan_acceptance(text, mode)
+        && let Some(from_plan) = plan_acceptance(text)
         && from_plan != given
     {
         return Err(RecordError::AcceptanceMismatch {
@@ -169,13 +164,11 @@ pub fn record(
             module,
             slug,
             kind,
-            scenario: None,
             acceptance,
             body,
             plan: plan.map(|(_, spec, text)| (spec, text)),
         },
         now,
-        mode,
     )
     .map(|recorded| Recorded {
         acceptance_from_plan: false,
@@ -187,15 +180,15 @@ pub fn record(
 /// — before a `failed` or `revised` entry resets it, which clears the value (§7). Nothing
 /// for a draft, and nothing for a Plan that cannot be parsed: neither has a
 /// decision to hold an entry to.
-fn plan_acceptance(text: &str, mode: Mode) -> Option<Acceptance> {
-    Plan::parse(text, mode)
+fn plan_acceptance(text: &str) -> Option<Acceptance> {
+    Plan::parse(text)
         .ok()
         .and_then(|plan| plan.header().decided_acceptance())
 }
 
 /// Record a validated draft (decision-entry.md §8.1) as it stands: its
-/// `module` and `scenario` are the draft's, taken as written — the developer
-/// read them, and a draft may say `global` for a ticket whose Plan names a
+/// `module` is the draft's, taken as written — the developer
+/// read it, and a draft may say `global` for a ticket whose Plan names a
 /// module. The draft sits next to its Plan, which supplies the slug, and which
 /// a `failed` or `revised` entry returns to `draft`.
 ///
@@ -209,7 +202,6 @@ pub fn record_draft(
     root: &ProjectRoot,
     draft: decision::Draft,
     now: Instant,
-    mode: Mode,
 ) -> Result<Recorded, RecordError> {
     let body = decision::normalize_body(&draft.body);
     if body.is_empty() {
@@ -222,7 +214,7 @@ pub fn record_draft(
         source,
     })?;
 
-    let from_plan = plan_acceptance(&text, mode);
+    let from_plan = plan_acceptance(&text);
     let acceptance = match (draft.acceptance, from_plan) {
         (Some(given), Some(from_plan)) if given != from_plan => {
             return Err(RecordError::AcceptanceMismatch {
@@ -251,13 +243,11 @@ pub fn record_draft(
             module: draft.module,
             slug: dir.slug,
             kind: draft.kind,
-            scenario: draft.scenario,
             acceptance,
             body,
             plan: Some((spec, text)),
         },
         now,
-        mode,
     )
     .map(|recorded| Recorded {
         acceptance_from_plan,
@@ -271,7 +261,6 @@ struct Resolved {
     module: String,
     slug: String,
     kind: Type,
-    scenario: Option<String>,
     acceptance: Option<Acceptance>,
     /// Normalized, not empty.
     body: String,
@@ -281,18 +270,12 @@ struct Resolved {
 
 /// Write the entry — after returning the Plan to `draft`, for `failed` and
 /// `revised`, and putting it back if the entry cannot be written (D-8).
-fn write(
-    root: &ProjectRoot,
-    resolved: Resolved,
-    now: Instant,
-    mode: Mode,
-) -> Result<Recorded, RecordError> {
+fn write(root: &ProjectRoot, resolved: Resolved, now: Instant) -> Result<Recorded, RecordError> {
     let Resolved {
         ticket,
         module,
         slug,
         kind,
-        scenario,
         acceptance,
         body,
         plan,
@@ -301,9 +284,7 @@ fn write(
     // The approval a `failed` or `revised` entry cancels, read before the reset
     // clears it (§7); its checksum only for `revised` (D-18).
     let header = match (kind.resets(), &plan) {
-        (true, Some((_, text))) => Plan::parse(text, mode)
-            .ok()
-            .map(|plan| plan.header().clone()),
+        (true, Some((_, text))) => Plan::parse(text).ok().map(|plan| plan.header().clone()),
         _ => None,
     };
     let approval_id = header
@@ -326,7 +307,7 @@ fn write(
         // D-17: a review cancels an approval; a draft has none. A Plan that
         // cannot be parsed is left to `reset_plan`, which names its problems.
         if kind == Type::Revised
-            && let Ok(parsed) = Plan::parse(text, mode)
+            && let Ok(parsed) = Plan::parse(text)
             && parsed.header().status != Status::Approved
         {
             return Err(RecordError::RevisedDraft {
@@ -334,8 +315,8 @@ fn write(
                 spec: spec.clone(),
             });
         }
-        reset_plan(spec, text, mode)?;
-        (Some(spec.clone()), remove_signature(spec, text, mode)?)
+        reset_plan(spec, text)?;
+        (Some(spec.clone()), remove_signature(spec, text)?)
     } else {
         (None, None)
     };
@@ -353,7 +334,6 @@ fn write(
                 ticket: ticket.clone(),
                 module: module.clone(),
                 kind,
-                scenario,
                 acceptance,
                 approval_id,
                 approved_checksum,
@@ -379,7 +359,7 @@ fn write(
         Err(err) => {
             // D-8: no reset Plan without its entry.
             if let (Some(spec), Some((_, original))) = (&reset, &plan)
-                && let Err(source) = restore_plan(spec, original, mode)
+                && let Err(source) = restore_plan(spec, original)
             {
                 return Err(RecordError::RestoreFailed {
                     spec: spec.clone(),
@@ -403,8 +383,8 @@ fn write(
 
 /// `Status: draft`, the approval values cleared, the body byte-identical —
 /// checked by reading the file back.
-fn reset_plan(spec: &Path, original: &str, mode: Mode) -> Result<(), RecordError> {
-    let mut plan = Plan::parse(original, mode).map_err(|problems| RecordError::PlanInvalid {
+fn reset_plan(spec: &Path, original: &str) -> Result<(), RecordError> {
+    let mut plan = Plan::parse(original).map_err(|problems| RecordError::PlanInvalid {
         spec: spec.to_owned(),
         problems,
     })?;
@@ -421,7 +401,7 @@ fn reset_plan(spec: &Path, original: &str, mode: Mode) -> Result<(), RecordError
 
     let preserved = fs::read_to_string(spec).is_ok_and(|written| {
         written == text
-            && Plan::parse_reset(&written, mode).is_ok_and(|reread| {
+            && Plan::parse_reset(&written).is_ok_and(|reread| {
                 reread.body() == body
                     && reread.header().status == Status::Draft
                     && reread.header().approved_checksum.is_none()
@@ -432,7 +412,7 @@ fn reset_plan(spec: &Path, original: &str, mode: Mode) -> Result<(), RecordError
         Ok(())
     } else {
         // Put the original back rather than leave a Plan nobody can trust.
-        let _ = restore_plan(spec, original, mode);
+        let _ = restore_plan(spec, original);
         Err(RecordError::PlanNotPreserved {
             spec: spec.to_owned(),
         })
@@ -447,7 +427,6 @@ fn reset_plan(spec: &Path, original: &str, mode: Mode) -> Result<(), RecordError
 fn remove_signature(
     spec: &Path,
     original: &str,
-    mode: Mode,
 ) -> Result<Option<(PathBuf, Vec<u8>)>, RecordError> {
     let path = spec.with_file_name(SIGNATURE_FILE);
     let removed = match fs::read(&path) {
@@ -458,7 +437,7 @@ fn remove_signature(
     match removed {
         Ok(bytes) => Ok(bytes.map(|bytes| (path, bytes))),
         Err(source) => {
-            let _ = restore_plan(spec, original, mode);
+            let _ = restore_plan(spec, original);
             Err(RecordError::Io { path, source })
         }
     }
@@ -472,8 +451,8 @@ fn remove_signature(
 /// to prevent. `original` parsed when the Plan was reset, and a Plan
 /// reproduces its own text byte for byte, so parsing it again gives the file
 /// back; `Plan::write` then replaces it atomically.
-fn restore_plan(spec: &Path, original: &str, mode: Mode) -> io::Result<()> {
-    match Plan::parse(original, mode) {
+fn restore_plan(spec: &Path, original: &str) -> io::Result<()> {
+    match Plan::parse(original) {
         Ok(plan) if plan.to_text() == original => plan.write(spec),
         // Not expected: it parsed a moment ago, and a Plan round-trips. A
         // plain write is still better than leaving the Plan reset.

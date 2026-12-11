@@ -6,11 +6,11 @@ use std::fs;
 use tempfile::TempDir;
 
 use super::{LookupError, PlanDir, SPEC_FILE, find, open, parse_dir_name};
-use crate::format::plan::{Mode, PlanError};
+use crate::format::plan::PlanError;
 use crate::format::values::{is_slug, is_ticket};
 use crate::fs::ProjectRoot;
 
-/// A valid light-mode Plan for `ticket`: every required section, in order,
+/// A valid Plan for `ticket`: every required section, in order,
 /// none empty (plan-header.md §6).
 fn plan_text(ticket: &str) -> String {
     format!(
@@ -388,7 +388,7 @@ fn a_directory_name_is_a_ticket_and_a_slug_as_the_shared_rules_define_them() {
 #[test]
 fn open_reads_the_plan_and_checks_its_ticket() {
     let (_dir, root) = project(&["PROJ-412-reserve-stock"]);
-    let (dir, plan) = open(&root, "PROJ-412", Mode::Light).unwrap();
+    let (dir, plan) = open(&root, "PROJ-412").unwrap();
     assert_eq!(dir.ticket, "PROJ-412");
     assert_eq!(plan.header().ticket, "PROJ-412");
 }
@@ -401,7 +401,7 @@ fn a_header_ticket_that_disagrees_with_the_directory_is_an_error() {
         plan_text("PROJ-413"),
     )
     .unwrap();
-    let err = open(&root, "PROJ-412", Mode::Light).unwrap_err();
+    let err = open(&root, "PROJ-412").unwrap_err();
     assert!(matches!(err, LookupError::TicketMismatch { .. }), "{err:?}");
     let message = err.to_string();
     assert!(message.contains("`Ticket: PROJ-413`"), "{message}");
@@ -416,7 +416,7 @@ fn an_invalid_plan_is_reported_with_its_problems() {
         plan_text("PROJ-412").replace("Status: draft", "Status: done"),
     )
     .unwrap();
-    let err = open(&root, "PROJ-412", Mode::Light).unwrap_err();
+    let err = open(&root, "PROJ-412").unwrap_err();
     assert!(
         matches!(err, LookupError::Plan(PlanError::Invalid { .. })),
         "{err:?}"

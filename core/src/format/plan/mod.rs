@@ -1,12 +1,12 @@
 //! The Plan: `.invar/plans/<TICKET>-<slug>/spec.md` (§4a).
 //!
-//! Implements `contracts/formats/plan-header.md` v1.14.0; section numbers and
+//! Implements `contracts/formats/plan-header.md` v1.15.0; section numbers and
 //! decision ids below (`§4.1`, `D-2`) point into it.
 //!
 //! **Reading** splits the file into four parts — opening delimiter, header,
 //! closing delimiter, the rest — and checks every rule the contract puts on
-//! them: the header's keys and values (§4.2, §5) and the required sections for
-//! the configured mode (§6). Every problem is collected; one run reports them
+//! them: the header's keys and values (§4.2, §5) and the required sections
+//! (§6). Every problem is collected; one run reports them
 //! all ([`Diagnostics`]).
 //!
 //! **Writing** reproduces the file byte for byte. Nothing is parsed into a
@@ -55,7 +55,6 @@ pub use review::{CHANGES_FROM_REVIEW, ReviewChange};
 pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
 
 use crate::diagnostics::Diagnostics;
-use crate::format::config::Config;
 
 use header::HeaderLine;
 
@@ -74,27 +73,6 @@ pub struct BodySection<'a> {
 /// Exactly this, and nothing else, opens and closes the header (§4.1).
 const DELIMITER: &str = "---";
 
-/// Which sections a Plan must have, selected by `scenarios` in `invar.yaml`
-/// (§6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    /// `scenarios: false`, and the default: M1.
-    Light,
-    /// `scenarios: true`: the required headings of §6 only. The list rules of
-    /// §6.2 arrive with the milestone that introduces `.feature` files.
-    Scenarios,
-}
-
-impl Mode {
-    pub fn of(config: &Config) -> Self {
-        if config.scenarios {
-            Self::Scenarios
-        } else {
-            Self::Light
-        }
-    }
-}
-
 /// A parsed Plan that satisfies the contract, ready to be read, changed in
 /// its command-written fields, and written back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,7 +87,6 @@ pub struct Plan {
     /// Where the body starts within `rest` (D-1).
     body_start: usize,
     sections: Vec<Section>,
-    mode: Mode,
 }
 
 /// When criteria with no ids at all are valid (D-16).
@@ -124,21 +101,21 @@ enum Unnumbered {
 }
 
 impl Plan {
-    /// Parse a Plan's text, checking every rule of the contract for `mode`.
-    pub fn parse(text: &str, mode: Mode) -> Result<Self, Diagnostics> {
-        Self::parse_with(text, mode, Unnumbered::IfApproved)
+    /// Parse a Plan's text, checking every rule of the contract.
+    pub fn parse(text: &str) -> Result<Self, Diagnostics> {
+        Self::parse_with(text, Unnumbered::IfApproved)
     }
 
     /// Parse a Plan that `reset_to_draft` just wrote. It may be an approval from
     /// before ids existed: its body stays as it was, so the draft it is now has
     /// no ids until a person revises it, and reading it back is no reason to
     /// call that a failure (D-16).
-    pub fn parse_reset(text: &str, mode: Mode) -> Result<Self, Diagnostics> {
-        Self::parse_with(text, mode, Unnumbered::Always)
+    pub fn parse_reset(text: &str) -> Result<Self, Diagnostics> {
+        Self::parse_with(text, Unnumbered::Always)
     }
 
-    fn parse_with(text: &str, mode: Mode, unnumbered: Unnumbered) -> Result<Self, Diagnostics> {
-        let analysis = analyze(text, mode, unnumbered);
+    fn parse_with(text: &str, unnumbered: Unnumbered) -> Result<Self, Diagnostics> {
+        let analysis = analyze(text, unnumbered);
         match analysis.plan {
             Some(plan) if analysis.checked.problems.is_empty() => Ok(plan),
             _ => Err(analysis.checked.problems),
@@ -148,26 +125,26 @@ impl Plan {
     /// The Plan as far as it can be read, problems or not: `None` only when its header
     /// is not complete. For the audit report, which compares a Plan an agent may have
     /// left invalid with its baseline, and reports the problems instead of refusing.
-    pub fn read_anyway(text: &str, mode: Mode) -> Option<Self> {
-        analyze(text, mode, Unnumbered::IfApproved).plan
+    pub fn read_anyway(text: &str) -> Option<Self> {
+        analyze(text, Unnumbered::IfApproved).plan
     }
 
     /// Check a Plan's text without needing it to be valid: every problem, and
     /// what could be read of `Ticket` and `Status` despite them. This is
     /// `plan validate` (M1-8), which reports a header that disagrees with its
     /// directory in the same run as a missing section.
-    pub fn check(text: &str, mode: Mode) -> Checked {
-        analyze(text, mode, Unnumbered::IfApproved).checked
+    pub fn check(text: &str) -> Checked {
+        analyze(text, Unnumbered::IfApproved).checked
     }
 
     /// Every problem the text has as a draft, whatever its `Status` says: what
     /// a new approval requires of it (D-16).
-    pub fn problems_as_draft(text: &str, mode: Mode) -> Diagnostics {
-        analyze(text, mode, Unnumbered::Never).checked.problems
+    pub fn problems_as_draft(text: &str) -> Diagnostics {
+        analyze(text, Unnumbered::Never).checked.problems
     }
 
     /// Read and parse a Plan file.
-    pub fn read(path: &Path, mode: Mode) -> Result<Self, PlanError> {
+    pub fn read(path: &Path) -> Result<Self, PlanError> {
         let bytes = fs::read(path).map_err(|source| PlanError::Unreadable {
             path: path.to_owned(),
             source,
@@ -183,7 +160,7 @@ impl Plan {
                 problems: found,
             }
         })?;
-        Self::parse(text, mode).map_err(|problems| PlanError::Invalid {
+        Self::parse(text).map_err(|problems| PlanError::Invalid {
             path: path.to_owned(),
             problems,
         })
@@ -385,13 +362,9 @@ impl Plan {
     }
 
     /// `## Acceptance tests to change`, when this Plan declares any (§6.5):
-    /// `None` when the section is absent or says `_none_`, and with
-    /// `scenarios: true`, where it is an ordinary additional section (D-17).
+    /// `None` when the section is absent or says `_none_` (D-17).
     /// What a reader shows only when there is something to show.
     pub fn acceptance_tests_to_change(&self) -> Option<&str> {
-        if self.mode != Mode::Light {
-            return None;
-        }
         let content = self.section(ACCEPTANCE_TESTS_TO_CHANGE)?;
         let mut in_comment = false;
         let says_none = content.lines().any(|line| {
@@ -401,21 +374,14 @@ impl Plan {
     }
 
     /// `## Changes from review`, when this Plan has it (§6.9): `None` when the
-    /// section is absent, and with `scenarios: true`, where it is an ordinary
-    /// additional section.
+    /// section is absent.
     pub fn changes_from_review(&self) -> Option<&str> {
-        if self.mode != Mode::Light {
-            return None;
-        }
         self.section(CHANGES_FROM_REVIEW)
     }
 
     /// The well-formed items of `## Changes from review`, in order (§6.9). Empty
     /// when the Plan has none.
     pub fn review_changes(&self) -> Vec<ReviewChange> {
-        if self.mode != Mode::Light {
-            return Vec::new();
-        }
         self.sections
             .iter()
             .find(|section| section.heading == CHANGES_FROM_REVIEW)
@@ -545,7 +511,7 @@ struct Analysis {
 }
 
 /// Split the file into its four parts and check every rule (§4–§6).
-fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
+fn analyze(text: &str, unnumbered: Unnumbered) -> Analysis {
     let mut found = Diagnostics::new();
     let stop = |found| Analysis {
         plan: None,
@@ -649,7 +615,7 @@ fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
         Unnumbered::Never => false,
         Unnumbered::Always => true,
     };
-    let sections = sections::scan(&rest, rest_first_line, mode, unnumbered_allowed, &mut found);
+    let sections = sections::scan(&rest, rest_first_line, unnumbered_allowed, &mut found);
 
     let plan = parsed.header.map(|header| Plan {
         header,
@@ -660,7 +626,6 @@ fn analyze(text: &str, mode: Mode, unnumbered: Unnumbered) -> Analysis {
         rest,
         body_start,
         sections,
-        mode,
     });
     let invariant_refs = plan.as_ref().map(Plan::invariant_refs);
     let criteria = plan.as_ref().map(Plan::criteria);

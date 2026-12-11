@@ -215,10 +215,9 @@ fn write_invariants(out: &mut String, plan: &Plan, invariants: &Invariants) {
 }
 
 /// `## <heading>`, then its content — or `none` when the Plan has no such
-/// section, or the section is blank. A light-mode Plan never leaves one of
-/// the fixed headings empty or absent (plan-header.md §6), but a
-/// `scenarios: true` Plan has no `## Acceptance criteria` at all (OQ-2), and
-/// this is where that case is handled, once, for whichever heading it is.
+/// section, or the section is blank. A valid Plan never leaves one of the
+/// required headings empty or absent (plan-header.md §6); this is where that
+/// case is handled anyway, once, for whichever heading it is.
 fn write_section(out: &mut String, heading: &str, content: Option<&str>) {
     let _ = writeln!(out);
     let _ = writeln!(out, "## {heading}");

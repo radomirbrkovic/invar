@@ -3,7 +3,7 @@
 use super::{LIMIT, Uncovered, compute, list};
 use crate::context::MARKER;
 use crate::context::facts::{Facts, Table, parse};
-use crate::format::plan::{Criterion, Mode, Plan};
+use crate::format::plan::{Criterion, Plan};
 
 /// The criteria of a valid Plan whose `## Acceptance criteria` is `criteria`.
 fn criteria(criteria: &str) -> Vec<Criterion> {
@@ -14,7 +14,7 @@ fn criteria(criteria: &str) -> Vec<Criterion> {
          ## Rejected alternatives\nNone.\n\n## Acceptance criteria\n{criteria}\n\
          ## Implementation context\n- AI_CONTEXT: thin\n"
     );
-    Plan::parse(&text, Mode::Light)
+    Plan::parse(&text)
         .unwrap_or_else(|problems| panic!("{problems}"))
         .criteria()
 }

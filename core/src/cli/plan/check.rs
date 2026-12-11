@@ -7,7 +7,6 @@
 use anyhow::{Context as _, Result};
 
 use crate::acceptance::verify::{self, Stage};
-use crate::format::plan::Mode;
 use crate::gate::check::{self, CheckError};
 
 use super::target;
@@ -27,9 +26,8 @@ pub fn run(args: Args) -> Result<()> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let (root, spec) = target::resolve(&args.target, &cwd)?;
     let config = crate::cli::config(&root)?;
-    let mode = Mode::of(&config);
 
-    match check::check(&root, &spec, mode) {
+    match check::check(&root, &spec) {
         Ok(approved) => {
             // Before the lines below, so that they are only ever there when it holds.
             let report = verify::for_ticket(

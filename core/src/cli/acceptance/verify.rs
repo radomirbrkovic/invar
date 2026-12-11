@@ -14,7 +14,6 @@ use crate::cli::plan::require_approved;
 use crate::cli::plan::target;
 use crate::cli::results::ResultsArgs;
 use crate::cycle;
-use crate::format::plan::Mode;
 use crate::fs;
 use crate::gate::check::{self, CheckError};
 
@@ -65,7 +64,7 @@ pub fn run(args: Args) -> Result<()> {
         Some(target) => {
             let (_, spec) = target::resolve(target, &cwd)?;
             plan_dir = spec.parent().map(ToOwned::to_owned);
-            match check::check(&root, &spec, Mode::of(&config)) {
+            match check::check(&root, &spec) {
                 Ok(approved) => {
                     ticket = Some(approved.ticket.clone());
                     // A CI command: the base is `--base`, or found, never the branch's own

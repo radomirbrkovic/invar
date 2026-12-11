@@ -34,7 +34,7 @@ use std::path::Path;
 use crate::acceptance::ids;
 use crate::format::config::{ACCEPTANCE_SECTION_EXAMPLE, AcceptanceConfig, AcceptanceStyle};
 use crate::format::lock;
-use crate::format::plan::{Acceptance, Mode, Plan, PlanError};
+use crate::format::plan::{Acceptance, Plan, PlanError};
 use crate::format::unlock::{Entry, MAX_ROUNDS};
 use crate::fs::ProjectRoot;
 use crate::gate::check::{self, CheckError};
@@ -90,10 +90,9 @@ fn conventions(style: AcceptanceStyle) -> &'static str {
 pub fn build(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     config: Option<&AcceptanceConfig>,
 ) -> Result<String, SpecError> {
-    let (plan, config) = usable(root, spec, mode, config)?;
+    let (plan, config) = usable(root, spec, config)?;
     let plan_dir = spec.parent().unwrap_or(root.path());
     let record = unlock::read_record(plan_dir).map_err(SpecError::Record)?;
     // An open entry whose file is not pending is `lock`'s to warn about (§11.3). There is
@@ -119,17 +118,16 @@ fn is_pending(path: &Path) -> bool {
 pub fn usable<'a>(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     config: Option<&'a AcceptanceConfig>,
 ) -> Result<(Plan, &'a AcceptanceConfig), SpecError> {
-    let approved = check::check(root, spec, mode).map_err(SpecError::NotApproved)?;
+    let approved = check::check(root, spec).map_err(SpecError::NotApproved)?;
     if approved.acceptance != Acceptance::Required {
         return Err(SpecError::Skipped {
             ticket: approved.ticket,
         });
     }
     let config = config.ok_or(SpecError::NoSection)?;
-    let plan = Plan::read(spec, mode).map_err(SpecError::Read)?;
+    let plan = Plan::read(spec).map_err(SpecError::Read)?;
     if plan.criteria().is_empty() {
         return Err(SpecError::NoIds {
             ticket: approved.ticket,

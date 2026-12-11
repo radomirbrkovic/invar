@@ -13,7 +13,7 @@ use crate::acceptance::lock::run::{self, Output, RunError, TIME_LIMIT};
 use crate::format::config::{ACCEPTANCE_SECTION_EXAMPLE, AcceptanceConfig};
 use crate::format::junit::{self, JunitError};
 use crate::format::lock::LockError as LineError;
-use crate::format::plan::{Acceptance, Mode, Plan, PlanError};
+use crate::format::plan::{Acceptance, Plan, PlanError};
 use crate::fs::ProjectRoot;
 use crate::gate::check::{self, CheckError};
 
@@ -35,16 +35,15 @@ pub struct Ran {
 pub fn run(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     config: Option<&AcceptanceConfig>,
 ) -> Result<Ran, RunLockedError> {
-    let approved = check::check(root, spec, mode).map_err(RunLockedError::NotApproved)?;
+    let approved = check::check(root, spec).map_err(RunLockedError::NotApproved)?;
     let ticket = approved.ticket.clone();
     if approved.acceptance != Acceptance::Required {
         return Err(RunLockedError::Skipped { ticket });
     }
     let config = config.ok_or(RunLockedError::NoSection)?;
-    let plan = Plan::read(spec, mode).map_err(RunLockedError::Read)?;
+    let plan = Plan::read(spec).map_err(RunLockedError::Read)?;
     let files = locked_files(root, &config.dir, &ticket)?;
     let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
 

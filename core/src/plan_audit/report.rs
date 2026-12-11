@@ -18,7 +18,7 @@ use std::io;
 use std::path::Path;
 
 use crate::format::audit::{self, EDITABLE, Edit, Finding, Findings, NOT_A_CHECK, Severity};
-use crate::format::plan::{Mode, Plan, Status};
+use crate::format::plan::{Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::gate::approval;
 use crate::gate::validate;
@@ -36,9 +36,9 @@ pub struct Report {
 /// `invar plan audit report` (§7): compare the Plan with its baseline, run `plan
 /// validate`, and render the findings. Writes `report.txt` and returns its text. A
 /// refusal writes nothing.
-pub fn report(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Report, AuditError> {
+pub fn report(root: &ProjectRoot, spec: &Path) -> Result<Report, AuditError> {
     let text = read(spec)?;
-    let ticket = Plan::check(&text, mode)
+    let ticket = Plan::check(&text)
         .ticket
         .map(|(ticket, _)| ticket)
         .ok_or_else(|| AuditError::NoTicket {
@@ -48,9 +48,9 @@ pub fn report(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Report, Aud
         files,
         baseline,
         findings,
-    } = load(root, &ticket, mode)?;
+    } = load(root, &ticket)?;
 
-    let now = Plan::read_anyway(&text, mode);
+    let now = Plan::read_anyway(&text);
     let refusals = match &now {
         Some(now) => compare(&baseline, now).refusals(),
         None => vec![
@@ -68,7 +68,7 @@ pub fn report(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Report, Aud
         });
     };
 
-    let validation = validate::file(root, spec, mode);
+    let validation = validate::file(root, spec);
     let shown_spec = shown(root, spec);
     let mut out = String::new();
     out.push_str(&format!("plan audit {ticket}: {shown_spec}\n\n"));
@@ -126,7 +126,7 @@ struct Audit {
 /// Read the baseline and the findings of `ticket`'s audit (§7): refused without a
 /// baseline, with one that is not a Plan, without `findings.md`, and with one that is not
 /// valid.
-fn load(root: &ProjectRoot, ticket: &str, mode: Mode) -> Result<Audit, AuditError> {
+fn load(root: &ProjectRoot, ticket: &str) -> Result<Audit, AuditError> {
     let files = Files::of(root, ticket);
     if !files.baseline.exists() {
         return Err(AuditError::NoBaseline {
@@ -136,7 +136,7 @@ fn load(root: &ProjectRoot, ticket: &str, mode: Mode) -> Result<Audit, AuditErro
     }
     let baseline_text = read(&files.baseline)?;
     let baseline =
-        Plan::read_anyway(&baseline_text, mode).ok_or_else(|| AuditError::BaselineUnreadable {
+        Plan::read_anyway(&baseline_text).ok_or_else(|| AuditError::BaselineUnreadable {
             ticket: ticket.to_owned(),
             baseline: files.baseline.clone(),
         })?;
@@ -368,8 +368,8 @@ fn listed(findings: &[&Finding]) -> String {
 /// computed from the baseline, the findings and `plan`, never read from `report.txt`. One
 /// line, then one for each section the auditor may not edit that changed since `begin`.
 /// It refuses nothing.
-pub fn gate_lines(root: &ProjectRoot, plan: &Plan, mode: Mode) -> String {
-    let audit = match load(root, &plan.header().ticket, mode) {
+pub fn gate_lines(root: &ProjectRoot, plan: &Plan) -> String {
+    let audit = match load(root, &plan.header().ticket) {
         Ok(audit) => audit,
         Err(AuditError::FindingsInvalid { .. }) => {
             return "plan audit: findings unreadable".to_owned();

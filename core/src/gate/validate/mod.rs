@@ -18,7 +18,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::context::facts::{self, Facts};
 use crate::diagnostics::Diagnostics;
-use crate::format::plan::{InvariantRefs, Mode, Plan, Status};
+use crate::format::plan::{InvariantRefs, Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{self, LookupError, SPEC_FILE};
 use crate::gate::facts as gate_facts;
@@ -58,7 +58,7 @@ impl Report {
 }
 
 /// Validate the Plan file at `spec`, which is absolute.
-pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
+pub fn file(root: &ProjectRoot, spec: &Path) -> Report {
     let mut problems = Diagnostics::new();
     let dir_name = check_location(root, spec, &mut problems);
     let dir_ticket = dir_name.as_deref().and_then(|name| {
@@ -78,7 +78,7 @@ pub fn file(root: &ProjectRoot, spec: &Path, mode: Mode) -> Report {
     match read_text(spec) {
         Err(problem) => problems.general(problem),
         Ok(text) => {
-            let checked = Plan::check(&text, mode);
+            let checked = Plan::check(&text);
             problems.extend(checked.problems);
             status = checked.status;
             // A draft is held to BUSINESS_CONTEXT.md as it is now; an approved Plan was
@@ -146,7 +146,7 @@ pub fn spec_for(root: &ProjectRoot, query: &str) -> Result<PathBuf, LookupError>
 /// Validate every Plan under `.invar/plans/` that is not `approved`, in name
 /// order. A Plan whose `Status` cannot be read counts as a draft: it is being
 /// written. `None` when `.invar/plans/` does not exist.
-pub fn drafts(root: &ProjectRoot, mode: Mode) -> Result<Option<Vec<Report>>, LookupError> {
+pub fn drafts(root: &ProjectRoot) -> Result<Option<Vec<Report>>, LookupError> {
     let Some(names) = plans::list(root)? else {
         return Ok(None);
     };
@@ -154,7 +154,7 @@ pub fn drafts(root: &ProjectRoot, mode: Mode) -> Result<Option<Vec<Report>>, Loo
     Ok(Some(
         names
             .iter()
-            .map(|name| file(root, &plans_dir.join(name).join(SPEC_FILE), mode))
+            .map(|name| file(root, &plans_dir.join(name).join(SPEC_FILE)))
             .filter(|report| report.status != Some(Status::Approved))
             .collect(),
     ))

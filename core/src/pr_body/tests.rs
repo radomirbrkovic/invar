@@ -1,6 +1,6 @@
 //! Tests for rendering a Plan as a PR description (M1-16).
 
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 
 use super::acceptance::{Locked, LockedFile, Tests};
 use super::render as render_with;
@@ -46,48 +46,13 @@ None considered.
 - AI_CONTEXT: do it this way
 ";
 
-const SCENARIOS: &str = "\
----
-Ticket: PROJ-412
-Module: orders
-Status: approved
-Approved-by: rade
-Approved-at: 2026-10-05
-Approved-checksum: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
----
-
-## Ticket
-PROJ-412 — reserve stock.
-
-## Intent
-Reserve at placement.
-
-## Scope
-`orders` only.
-
-## Open questions / answers
-None were needed.
-
-## Rejected alternatives
-None considered.
-
-## Scenarios to write
-- specs/orders/reserve-stock.feature
-
-## Scenarios to delete
-_none_
-
-## Implementation context
-- AI_CONTEXT: do it this way
-";
-
-fn plan(text: &str, mode: Mode) -> Plan {
-    Plan::parse(text, mode).unwrap()
+fn plan(text: &str) -> Plan {
+    Plan::parse(text).unwrap()
 }
 
 #[test]
 fn renders_the_fixed_sections_in_order_without_the_ticket_by_default() {
-    let plan = plan(LIGHT, Mode::Light);
+    let plan = plan(LIGHT);
     let rendered = render(&plan, "SHOP-214", false, &NONE);
     assert!(
         rendered.starts_with("# SHOP-214\n\nApproved by rade on 2026-10-05.\n"),
@@ -110,7 +75,7 @@ fn renders_the_fixed_sections_in_order_without_the_ticket_by_default() {
 
 #[test]
 fn renders_exactly_this_for_the_light_mode_fixture() {
-    let plan = plan(LIGHT, Mode::Light);
+    let plan = plan(LIGHT);
     let rendered = render(&plan, "SHOP-214", false, &NONE);
     assert_eq!(
         rendered,
@@ -150,7 +115,7 @@ None considered.
 
 #[test]
 fn with_ticket_puts_the_pasted_text_first() {
-    let plan = plan(LIGHT, Mode::Light);
+    let plan = plan(LIGHT);
     let rendered = render(&plan, "SHOP-214", true, &NONE);
     let ticket_pos = rendered.find("## Ticket").unwrap();
     let intent_pos = rendered.find("## Intent").unwrap();
@@ -160,7 +125,7 @@ fn with_ticket_puts_the_pasted_text_first() {
 
 #[test]
 fn rendering_the_same_plan_twice_is_byte_identical() {
-    let plan = plan(LIGHT, Mode::Light);
+    let plan = plan(LIGHT);
     assert_eq!(
         render(&plan, "SHOP-214", false, &NONE),
         render(&plan, "SHOP-214", false, &NONE)
@@ -169,9 +134,13 @@ fn rendering_the_same_plan_twice_is_byte_identical() {
 
 #[test]
 fn a_section_the_plan_does_not_have_renders_as_none() {
-    // `scenarios: true` has no `## Acceptance criteria` (OQ-2).
-    let plan = plan(SCENARIOS, Mode::Scenarios);
-    let rendered = render(&plan, "PROJ-412", false, &NONE);
+    // A valid Plan always has it; a Plan read in spite of its problems may not.
+    let text = LIGHT.replace(
+        "## Acceptance criteria\n- AC1: Given x, when y, then z.\n\n",
+        "",
+    );
+    let plan = Plan::read_anyway(&text).unwrap();
+    let rendered = render(&plan, "SHOP-214", false, &NONE);
     assert!(
         rendered.contains("## Acceptance criteria\n\nnone\n"),
         "{rendered}"
@@ -185,7 +154,7 @@ fn the_indentation_of_a_sections_first_line_is_kept() {
         "## Scope\nOnly orders.\n",
         "## Scope\n\n\n    $order->cancel();\n    $order->save();\n",
     );
-    let rendered = render(&plan(&text, Mode::Light), "SHOP-214", false, &NONE);
+    let rendered = render(&plan(&text), "SHOP-214", false, &NONE);
 
     assert!(
         rendered.contains(
@@ -201,7 +170,7 @@ fn blank_lines_around_a_section_are_dropped_and_text_inside_it_is_not() {
         "## Intent\nDo the thing.\n",
         "## Intent\n\n\nDo the thing.\n\nThen the next thing.\n\n\n",
     );
-    let rendered = render(&plan(&text, Mode::Light), "SHOP-214", false, &NONE);
+    let rendered = render(&plan(&text), "SHOP-214", false, &NONE);
 
     assert!(
         rendered.contains("## Intent\n\nDo the thing.\n\nThen the next thing.\n\n## Scope"),
@@ -219,19 +188,9 @@ fn the_same_plan_with_other_line_endings_renders_the_same_bytes() {
     // wrong if line endings are not normalized first.
     let spaced = LIGHT.replace("Do the thing.", "\nDo the thing.\n");
     for text in [LIGHT, spaced.as_str()] {
-        let lf = render(&plan(text, Mode::Light), "SHOP-214", true, &NONE);
-        let crlf = render(
-            &plan(&text.replace('\n', "\r\n"), Mode::Light),
-            "SHOP-214",
-            true,
-            &NONE,
-        );
-        let cr = render(
-            &plan(&text.replace('\n', "\r"), Mode::Light),
-            "SHOP-214",
-            true,
-            &NONE,
-        );
+        let lf = render(&plan(text), "SHOP-214", true, &NONE);
+        let crlf = render(&plan(&text.replace('\n', "\r\n")), "SHOP-214", true, &NONE);
+        let cr = render(&plan(&text.replace('\n', "\r")), "SHOP-214", true, &NONE);
 
         assert_eq!(lf, crlf);
         assert_eq!(lf, cr);
@@ -249,7 +208,7 @@ fn an_unapproved_header_renders_a_placeholder_approval_line() {
             "Approved-checksum: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "Approved-checksum:",
         );
-    let plan = plan(&draft, Mode::Light);
+    let plan = plan(&draft);
     let rendered = render(&plan, "SHOP-214", false, &NONE);
     assert!(
         rendered.starts_with("# SHOP-214\n\nApproved by (not approved) on (not approved).\n"),
@@ -272,7 +231,7 @@ fn with_tests_to_change(content: &str) -> String {
 #[test]
 fn the_tests_to_change_come_right_after_the_criteria() {
     let text = with_tests_to_change("- tests/A.php — delete — no longer applies\n");
-    let rendered = render(&plan(&text, Mode::Light), "SHOP-214", false, &NONE);
+    let rendered = render(&plan(&text), "SHOP-214", false, &NONE);
     assert!(
         rendered.contains(
             "- AC1: Given x, when y, then z.\n\n\
@@ -286,14 +245,11 @@ fn the_tests_to_change_come_right_after_the_criteria() {
 
 #[test]
 fn nothing_is_written_when_the_section_is_absent_or_says_none() {
-    let without = render(&plan(LIGHT, Mode::Light), "SHOP-214", false, &NONE);
+    let without = render(&plan(LIGHT), "SHOP-214", false, &NONE);
     assert!(!without.contains("Acceptance tests to change"), "{without}");
 
     let none = with_tests_to_change("_none_\n");
-    assert_eq!(
-        render(&plan(&none, Mode::Light), "SHOP-214", false, &NONE),
-        without
-    );
+    assert_eq!(render(&plan(&none), "SHOP-214", false, &NONE), without);
 }
 
 // --- how acceptance was decided (AT-15) --------------------------------------------
@@ -312,7 +268,7 @@ fn with_acceptance(value: &str) -> Plan {
             "- AC1: Given x, when y, then z.\n",
             "- AC1: Given x, when y, then z.\n- AC2: Given a, then b.\n- AC3: Given c, then d.\n",
         );
-    plan(&text, Mode::Light)
+    plan(&text)
 }
 
 fn file(path: &str, criteria: &[&str]) -> LockedFile {

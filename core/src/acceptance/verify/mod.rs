@@ -8,7 +8,7 @@ use std::fmt;
 
 use crate::format::config::{AcceptanceConfig, Config};
 use crate::format::lock::LockLine;
-use crate::format::plan::{Acceptance, Mode, Plan};
+use crate::format::plan::{Acceptance, Plan};
 use crate::fs::ProjectRoot;
 use crate::gate::check::Approved;
 
@@ -85,7 +85,7 @@ pub fn for_ticket(
 
     let files = integrity(root, &acceptance.dir, &mut report);
 
-    match Plan::read(&approved.spec, Mode::of(config)) {
+    match Plan::read(&approved.spec) {
         Ok(plan) => branch::check(
             root,
             &acceptance.dir,

@@ -7,7 +7,6 @@ use anyhow::{Context as _, Result};
 
 use crate::acceptance::lock::{self, LockError};
 use crate::cli::plan::target;
-use crate::format::plan::Mode;
 
 use super::spec::show_problems;
 
@@ -25,9 +24,8 @@ pub fn run(args: Args) -> Result<()> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let (root, plan) = target::resolve(&args.target, &cwd)?;
     let config = crate::cli::config(&root)?;
-    let mode = Mode::of(&config);
 
-    match lock::lock(&root, &plan, mode, config.acceptance.as_ref()) {
+    match lock::lock(&root, &plan, config.acceptance.as_ref()) {
         Ok(locked) => {
             for warning in &locked.warnings {
                 eprintln!("warning: {warning}");

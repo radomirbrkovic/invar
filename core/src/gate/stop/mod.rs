@@ -41,7 +41,6 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::format::config;
-use crate::format::plan::Mode;
 use crate::fs::{ProjectRoot, RootError};
 
 use super::validate::{self, Report};
@@ -90,11 +89,10 @@ pub fn decide(input: &[u8], fallback_cwd: &Path) -> Verdict {
         Err(RootError::NotFound { .. }) => return Verdict::Pass,
         Err(err) => return unsure(err.to_string()),
     };
-    let mode = match config::load_for_command(&root) {
-        Ok(loaded) => Mode::of(&loaded.config),
-        Err(err) => return unsure(err.to_string()),
-    };
-    let reports = match validate::drafts(&root, mode) {
+    if let Err(err) = config::load(&root) {
+        return unsure(err.to_string());
+    }
+    let reports = match validate::drafts(&root) {
         Ok(Some(reports)) => reports,
         Ok(None) => return Verdict::Pass,
         Err(err) => return unsure(err.to_string()),

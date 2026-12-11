@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use crate::cycle::{self, CycleError, short};
 use crate::format::config::{self, ConfigError, FILE_NAME};
 use crate::format::decision;
-use crate::format::plan::{Mode, Plan, Status};
+use crate::format::plan::{Plan, Status};
 use crate::fs::plans::{SIGNATURE_FILE, SPEC_FILE};
 use crate::gate::approval;
 use crate::git::{self, GitError};
@@ -177,13 +177,13 @@ pub fn check(dir: &Path, base: Option<&str>) -> Result<Report, VerifyError> {
         ),
         None => None,
     };
-    let Some(base_config) = base_config.filter(|config| config.approval.signed) else {
+    if !base_config.is_some_and(|config| config.approval.signed) {
         report.off = Some(format!(
             "{shown} does not set `approval.signed: true`, so approvals are not signed, and \
              none is verified"
         ));
         return Ok(report);
-    };
+    }
 
     if git::is_shallow(dir)? {
         return Err(VerifyError::Shallow { base });
@@ -215,7 +215,6 @@ pub fn check(dir: &Path, base: Option<&str>) -> Result<Report, VerifyError> {
         fork: &fork,
         outside,
         cancelled,
-        mode: Mode::of(&base_config),
         approvers: &approvers,
         list_shown: format!("{base}:{APPROVERS}"),
         tracks: BTreeMap::new(),
@@ -295,7 +294,7 @@ fn signed_at(dir: &Path, rev: &str) -> bool {
 fn approved_by(dir: &Path, commit: &str, spec: &str) -> Option<String> {
     let bytes = git::file_at(dir, commit, spec).ok()??;
     let text = String::from_utf8(bytes).ok()?;
-    Plan::check(&text, Mode::Light)
+    Plan::check(&text)
         .approval_values
         .into_iter()
         .find(|(key, _)| *key == "Approved-by")
@@ -348,7 +347,6 @@ struct Walk<'a> {
     /// Every `Approval-id` a `failed` or `revised` entry at the base cancelled, with
     /// the entry.
     cancelled: HashMap<String, String>,
-    mode: Mode,
     approvers: &'a Approvers,
     list_shown: String,
     tracks: BTreeMap<String, Track>,
@@ -393,7 +391,7 @@ impl Walk<'_> {
                 invalid: Some("is not valid UTF-8, so its approval cannot be read".to_owned()),
             }));
         };
-        match Plan::parse(&text, self.mode) {
+        match Plan::parse(&text) {
             Ok(plan) if plan.header().status == Status::Draft => Ok(State::Draft),
             Ok(plan) => {
                 let header = plan.header();
@@ -407,7 +405,7 @@ impl Walk<'_> {
                 }))
             }
             Err(problems) => {
-                let checked = Plan::check(&text, self.mode);
+                let checked = Plan::check(&text);
                 if checked.status == Some(Status::Draft) {
                     return Ok(State::Draft);
                 }
@@ -568,7 +566,7 @@ impl Walk<'_> {
         let Some(bytes) = git::file_at(self.dir, commit, spec)? else {
             return Ok(false);
         };
-        let checked = Plan::check(&String::from_utf8_lossy(&bytes), self.mode);
+        let checked = Plan::check(&String::from_utf8_lossy(&bytes));
         let has = |key: &str, value: &str| {
             checked
                 .approval_values

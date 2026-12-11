@@ -14,7 +14,7 @@ fn invar() -> Command {
     Command::cargo_bin("invar").expect("the `invar` binary should be built")
 }
 
-/// A valid light-mode draft for `ticket`.
+/// A valid draft for `ticket`.
 fn plan_text(ticket: &str) -> String {
     format!(
         "---\nTicket: {ticket}\nModule: orders\nStatus: draft\nApproved-by:\n\
@@ -277,13 +277,14 @@ fn lookup_errors_are_reported() {
 }
 
 #[test]
-fn scenarios_true_is_refused() {
+fn the_retired_scenarios_key_changes_nothing() {
+    // Ignored silently whatever it holds (invar-yaml.md §5.1).
     let project = Project::new("scenarios: true\n");
     project.plan("PROJ-412-reserve-stock", &plan_text("PROJ-412"));
     project
         .validate(&["PROJ-412"])
-        .failure()
-        .stderr(contains("light mode only"));
+        .success()
+        .stderr(predicates::str::is_empty());
 }
 
 #[test]

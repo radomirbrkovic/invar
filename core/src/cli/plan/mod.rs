@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::Subcommand;
 
-use super::mode;
+use super::config;
 
 mod approve;
 mod audit;

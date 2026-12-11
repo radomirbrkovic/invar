@@ -11,7 +11,6 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::format::config::AcceptanceConfig;
 use crate::format::lock::{self, LockError as LineError};
-use crate::format::plan::Mode;
 use crate::format::unlock::{MAX_ROUNDS, Record, RecordError};
 use crate::fs::ProjectRoot;
 use crate::fs::plans::UNLOCK_FILE;
@@ -51,12 +50,11 @@ impl Unlocked {
 pub fn unlock(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     config: Option<&AcceptanceConfig>,
     files: &[String],
     cwd: &Path,
 ) -> Result<Unlocked, UnlockError> {
-    let (plan, config) = spec::usable(root, spec, mode, config).map_err(UnlockError::Plan)?;
+    let (plan, config) = spec::usable(root, spec, config).map_err(UnlockError::Plan)?;
     let ticket = plan.header().ticket.clone();
     let plan_dir = spec.parent().unwrap_or(root.path());
 

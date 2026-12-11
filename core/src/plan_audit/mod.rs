@@ -21,7 +21,7 @@ use crate::context::invariants::{self, Invariants};
 use crate::context::{self, ContextError, Kind};
 use crate::diagnostics::Diagnostics;
 use crate::format::audit::BLOCKING_KINDS;
-use crate::format::plan::{Criterion, Mode, Plan, Status};
+use crate::format::plan::{Criterion, Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::gate::validate::{self, Report as Validation};
 
@@ -67,13 +67,13 @@ impl Target {
 }
 
 /// Read `spec`, which must pass `plan validate` and be a draft (§5, step 1).
-pub fn draft(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Target, AuditError> {
-    let report = validate::file(root, spec, mode);
+pub fn draft(root: &ProjectRoot, spec: &Path) -> Result<Target, AuditError> {
+    let report = validate::file(root, spec);
     if !report.is_valid() {
         return Err(AuditError::Invalid(report));
     }
     let text = read(spec)?;
-    let plan = Plan::parse(&text, mode)
+    let plan = Plan::parse(&text)
         .map_err(|problems| AuditError::Invalid(Validation::refused(spec, None, problems)))?;
     if plan.header().status != Status::Draft {
         return Err(AuditError::NotDraft {
@@ -88,10 +88,9 @@ pub fn draft(root: &ProjectRoot, spec: &Path, mode: Mode) -> Result<Target, Audi
 pub fn begin(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     restart: bool,
 ) -> Result<(Target, Files), AuditError> {
-    let target = draft(root, spec, mode)?;
+    let target = draft(root, spec)?;
     let files = Files::of(root, target.ticket());
     if files.baseline.exists() && !restart {
         return Err(AuditError::BaselineExists {
@@ -121,14 +120,9 @@ pub fn begin(
 
 /// `invar plan audit input` (§5.1): what the auditor reads, the same bytes for the same
 /// files. Refused without a baseline. `limit` is `context.binding_limit`.
-pub fn input(
-    root: &ProjectRoot,
-    spec: &Path,
-    mode: Mode,
-    limit: usize,
-) -> Result<String, AuditError> {
+pub fn input(root: &ProjectRoot, spec: &Path, limit: usize) -> Result<String, AuditError> {
     let text = read(spec)?;
-    let ticket = Plan::check(&text, mode)
+    let ticket = Plan::check(&text)
         .ticket
         .map(|(ticket, _)| ticket)
         .ok_or_else(|| AuditError::NoTicket {
@@ -144,7 +138,7 @@ pub fn input(
     let shown = |path: &Path| shown(root, path);
     let binding = context::load_binding(root)?.render_as_within(Kind::Binding, limit)?;
     let invariants = invariants::load(root)?;
-    let uncovered = uncovered_in(root, &Plan::check(&text, mode).criteria.unwrap_or_default());
+    let uncovered = uncovered_in(root, &Plan::check(&text).criteria.unwrap_or_default());
 
     let mut out = String::new();
     out.push_str(&format!("=== Plan audit input: {ticket} ===\n\n"));

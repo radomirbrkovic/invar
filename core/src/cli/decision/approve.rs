@@ -59,10 +59,10 @@ fn approve(args: Args) -> Result<()> {
         )?,
     };
     let (root, path) = super::validate::resolve(&query, &cwd)?;
-    let mode = crate::cli::mode(&root)?;
+    crate::cli::config(&root)?;
     let now = git::now(root.path())?;
 
-    let approved = match draft::approve(&root, &path, now, mode) {
+    let approved = match draft::approve(&root, &path, now) {
         Ok(approved) => approved,
         Err(ApproveError::Invalid(report)) => {
             let shown_path = shown(&report.path, &cwd);

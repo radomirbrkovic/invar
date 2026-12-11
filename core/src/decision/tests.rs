@@ -10,7 +10,7 @@ use super::{
     RecordError, Request, draft, existing_ids, log, new_id, new_id_from, order_key, record,
 };
 use crate::format::decision::{self, Type};
-use crate::format::plan::{Acceptance, Mode, Plan};
+use crate::format::plan::{Acceptance, Plan};
 use crate::fs::ProjectRoot;
 use crate::git::Instant;
 
@@ -79,13 +79,7 @@ fn names(root: &ProjectRoot) -> Vec<String> {
 #[test]
 fn an_entry_takes_module_and_slug_from_the_plan() {
     let (_dir, root) = project(Some(&approved_plan()));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Note, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Note, None), NOW).unwrap();
     assert_eq!(
         recorded.path,
         root.decisions_dir()
@@ -96,7 +90,6 @@ fn an_entry_takes_module_and_slug_from_the_plan() {
     assert_eq!(entry.ticket, "SHOP-214");
     assert_eq!(entry.module, "orders");
     assert_eq!(entry.kind, Type::Note);
-    assert_eq!(entry.scenario, None);
     assert!(
         decision::is_id(&entry.id) && entry.id.len() == 10,
         "{}",
@@ -114,17 +107,11 @@ fn an_entry_takes_module_and_slug_from_the_plan() {
 #[test]
 fn without_a_plan_the_module_is_required_and_the_slug_is_the_ticket() {
     let (_dir, root) = project(None);
-    match record(&root, request("SHOP-9", Type::Note, None), NOW, Mode::Light) {
+    match record(&root, request("SHOP-9", Type::Note, None), NOW) {
         Err(RecordError::ModuleNeeded { ticket }) => assert_eq!(ticket, "SHOP-9"),
         other => panic!("expected ModuleNeeded, got {other:?}"),
     }
-    let recorded = record(
-        &root,
-        request("SHOP-9", Type::Note, Some("global")),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-9", Type::Note, Some("global")), NOW).unwrap();
     assert_eq!(
         recorded.path.file_name().unwrap(),
         "2026-10-06-163712-global-shop-9.md"
@@ -139,7 +126,6 @@ fn a_module_that_disagrees_with_the_plan_is_refused() {
         &root,
         request("SHOP-214", Type::Note, Some("payments")),
         NOW,
-        Mode::Light,
     ) {
         Err(RecordError::ModuleMismatch {
             from_plan, given, ..
@@ -147,15 +133,7 @@ fn a_module_that_disagrees_with_the_plan_is_refused() {
         other => panic!("expected ModuleMismatch, got {other:?}"),
     }
     // Agreeing is fine.
-    assert!(
-        record(
-            &root,
-            request("SHOP-214", Type::Note, Some("orders")),
-            NOW,
-            Mode::Light
-        )
-        .is_ok()
-    );
+    assert!(record(&root, request("SHOP-214", Type::Note, Some("orders")), NOW,).is_ok());
     assert!(names(&root).len() == 1);
 }
 
@@ -165,21 +143,10 @@ fn a_plan_with_an_unreadable_module_needs_the_argument() {
         &approved_plan().replace("Module: orders", "Module: or-ders"),
     ));
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Note, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Note, None), NOW,),
         Err(RecordError::ModuleUnreadable { .. })
     ));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Note, Some("orders")),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Note, Some("orders")), NOW).unwrap();
     assert_eq!(recorded.entry.module, "orders");
 }
 
@@ -187,21 +154,11 @@ fn a_plan_with_an_unreadable_module_needs_the_argument() {
 fn bad_input_is_refused_before_anything_is_written() {
     let (_dir, root) = project(Some(&approved_plan()));
     assert!(matches!(
-        record(
-            &root,
-            request("shop-214", Type::Note, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("shop-214", Type::Note, None), NOW,),
         Err(RecordError::InvalidTicket { .. })
     ));
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Note, Some("or-ders")),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Note, Some("or-ders")), NOW,),
         Err(RecordError::InvalidModule { .. })
     ));
     let empty = Request {
@@ -209,7 +166,7 @@ fn bad_input_is_refused_before_anything_is_written() {
         ..request("SHOP-214", Type::Note, None)
     };
     assert!(matches!(
-        record(&root, empty, NOW, Mode::Light),
+        record(&root, empty, NOW),
         Err(RecordError::EmptyBody)
     ));
     assert!(names(&root).is_empty());
@@ -222,12 +179,7 @@ fn an_ambiguous_ticket_is_a_lookup_error() {
     fs::create_dir_all(other.parent().unwrap()).unwrap();
     fs::write(other, approved_plan()).unwrap();
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Note, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Note, None), NOW,),
         Err(RecordError::Lookup(_))
     ));
 }
@@ -243,7 +195,7 @@ fn entries_in_the_same_second_get_suffixes_and_keep_their_order() {
             body: format!("Entry {n}."),
             ..request("SHOP-214", Type::Note, None)
         };
-        let recorded = record(&root, req, NOW, Mode::Light).unwrap();
+        let recorded = record(&root, req, NOW).unwrap();
         assert!(ids.insert(recorded.entry.id), "duplicate id");
     }
     assert_eq!(names(&root).len(), 11);
@@ -270,13 +222,7 @@ fn an_existing_file_is_never_replaced() {
         .join("2026-10-06-163712-orders-cancel-unpaid-order.md");
     fs::write(&taken, "written by hand, not even an entry\n").unwrap();
 
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Note, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Note, None), NOW).unwrap();
     assert!(
         recorded
             .path
@@ -346,13 +292,7 @@ fn failed_clears_acceptance_and_keeps_its_key() {
         })
         .collect();
     let (_dir, root) = project(Some(&original));
-    record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
 
     let reset = fs::read_to_string(spec(&root)).unwrap();
     assert!(
@@ -370,13 +310,7 @@ fn failed_clears_acceptance_and_keeps_its_key() {
 fn failed_returns_the_plan_to_draft_with_the_body_untouched() {
     let original = approved_plan();
     let (_dir, root) = project(Some(&original));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     assert_eq!(recorded.reset.as_deref(), Some(spec(&root).as_path()));
     assert_eq!(recorded.entry.kind, Type::Failed);
 
@@ -414,13 +348,7 @@ fn failed_resets_a_plan_approved_before_criteria_had_ids() {
         .join("../contracts/fixtures/plan/approved-1.5.0-no-ids.md");
     let original = fs::read_to_string(path).unwrap();
     let (_dir, root) = project(Some(&original));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     assert_eq!(recorded.reset.as_deref(), Some(spec(&root).as_path()));
 
     let reset = fs::read_to_string(spec(&root)).unwrap();
@@ -431,7 +359,7 @@ fn failed_resets_a_plan_approved_before_criteria_had_ids() {
         "the body changed"
     );
     // ...and as a draft it now needs its ids before anyone approves it.
-    assert!(!Plan::check(&reset, Mode::Light).problems.is_empty());
+    assert!(!Plan::check(&reset).problems.is_empty());
 }
 
 #[test]
@@ -446,13 +374,7 @@ fn failed_clears_a_lockfile_checksum_too_and_keeps_crlf() {
         )
         .replace('\n', "\r\n");
     let (_dir, root) = project(Some(&original));
-    record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     let reset = fs::read_to_string(spec(&root)).unwrap();
     assert!(reset.contains("Status: draft\r\n"));
     assert!(reset.contains("Lockfile-checksum:\r\n"));
@@ -466,13 +388,7 @@ fn failed_clears_a_lockfile_checksum_too_and_keeps_crlf() {
 fn failed_on_a_draft_leaves_the_plan_file_as_it_is() {
     let draft = contract_example("9.1");
     let (_dir, root) = project(Some(&draft));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     assert!(recorded.reset.is_some());
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), draft);
 }
@@ -480,12 +396,7 @@ fn failed_on_a_draft_leaves_the_plan_file_as_it_is() {
 #[test]
 fn failed_without_a_plan_is_refused_and_writes_nothing() {
     let (_dir, root) = project(None);
-    match record(
-        &root,
-        request("SHOP-9", Type::Failed, Some("orders")),
-        NOW,
-        Mode::Light,
-    ) {
+    match record(&root, request("SHOP-9", Type::Failed, Some("orders")), NOW) {
         Err(err @ RecordError::NoPlanToReset { .. }) => {
             let message = err.to_string();
             assert!(message.contains("has nothing to reset"), "{message}");
@@ -501,12 +412,7 @@ fn failed_on_an_invalid_plan_is_refused_and_writes_nothing() {
     let broken = approved_plan().replace("## Scope\n", "## Scoop\n");
     let (_dir, root) = project(Some(&broken));
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Failed, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Failed, None), NOW,),
         Err(RecordError::PlanInvalid { .. })
     ));
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), broken);
@@ -522,12 +428,7 @@ fn when_the_entry_cannot_be_written_the_plan_is_restored() {
     fs::write(root.decisions_dir(), "not a directory").unwrap();
 
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Failed, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Failed, None), NOW,),
         Err(RecordError::Io { .. })
     ));
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), original);
@@ -546,13 +447,7 @@ fn failed_removes_the_approval_signature_and_clears_the_approval_id() {
     let (_dir, root) = project(Some(&original));
     let signature = spec(&root).with_file_name("approval.sig");
     fs::write(&signature, SIGNATURE).unwrap();
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     assert_eq!(
         recorded.signature_removed.as_deref(),
         Some(signature.as_path())
@@ -580,23 +475,11 @@ fn only_a_failed_entry_for_a_signed_plan_records_an_approval_id() {
     );
     // A note about a signed Plan cancels nothing.
     let (_dir, root) = project(Some(&signed));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Note, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Note, None), NOW).unwrap();
     assert_eq!(recorded.entry.approval_id, None);
     // A failed entry for an unsigned Plan has no id to record.
     let (_dir, root) = project(Some(&approved_plan()));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     assert_eq!(recorded.entry.approval_id, None);
     assert!(
         !fs::read_to_string(&recorded.path)
@@ -614,15 +497,7 @@ fn when_the_entry_cannot_be_written_the_signature_is_put_back_too() {
     fs::create_dir_all(root.decisions_dir().parent().unwrap()).unwrap();
     fs::write(root.decisions_dir(), "not a directory").unwrap();
 
-    assert!(
-        record(
-            &root,
-            request("SHOP-214", Type::Failed, None),
-            NOW,
-            Mode::Light
-        )
-        .is_err()
-    );
+    assert!(record(&root, request("SHOP-214", Type::Failed, None), NOW,).is_err());
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), original);
     assert_eq!(fs::read_to_string(&signature).unwrap(), SIGNATURE);
 }
@@ -630,13 +505,7 @@ fn when_the_entry_cannot_be_written_the_signature_is_put_back_too() {
 #[test]
 fn an_unsigned_reset_removes_nothing() {
     let (_dir, root) = project(Some(&approved_plan()));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     assert_eq!(recorded.signature_removed, None);
 }
 
@@ -669,12 +538,7 @@ fn a_restored_plan_is_byte_identical_whatever_its_form() {
     fs::write(root.decisions_dir(), "not a directory").unwrap();
 
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Failed, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Failed, None), NOW,),
         Err(RecordError::Io { .. })
     ));
     assert_eq!(fs::read(spec(&root)).unwrap(), original.as_bytes());
@@ -686,7 +550,7 @@ fn other_types_never_touch_the_plan() {
     let original = approved_plan();
     let (_dir, root) = project(Some(&original));
     for kind in [Type::Confirmed, Type::Correction, Type::Note] {
-        let recorded = record(&root, request("SHOP-214", kind, None), NOW, Mode::Light).unwrap();
+        let recorded = record(&root, request("SHOP-214", kind, None), NOW).unwrap();
         assert_eq!(recorded.reset, None);
     }
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), original);
@@ -720,7 +584,7 @@ fn approving_records_the_draft_as_it_is_now_and_removes_it() {
         "Stock is released in the cancel transaction.\r\n",
     );
 
-    let approved = draft::approve(&root, &path, NOW, Mode::Light).unwrap();
+    let approved = draft::approve(&root, &path, NOW).unwrap();
     assert!(approved.left_behind.is_none());
     assert_eq!(approved.draft, path);
     assert!(!path.exists(), "the draft is removed");
@@ -752,9 +616,7 @@ fn approving_records_the_draft_as_it_is_now_and_removes_it() {
 fn the_drafts_module_is_taken_as_written_even_when_the_plan_names_another() {
     let (_dir, root) = project(Some(&approved_plan()));
     let path = write_draft(&root, "global", "note", "Applies to every module.");
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
     assert_eq!(recorded.entry.module, "global");
     assert_eq!(
         recorded.path.file_name().unwrap(),
@@ -766,9 +628,7 @@ fn the_drafts_module_is_taken_as_written_even_when_the_plan_names_another() {
 fn approving_a_failed_draft_returns_the_plan_to_draft() {
     let (_dir, root) = project(Some(&approved_plan()));
     let path = write_draft(&root, "orders", "failed", "The gateway has no void call.");
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
     assert_eq!(recorded.entry.kind, Type::Failed);
     assert_eq!(recorded.reset, Some(spec(&root)));
     let plan = fs::read_to_string(spec(&root)).unwrap();
@@ -779,7 +639,7 @@ fn approving_a_failed_draft_returns_the_plan_to_draft() {
 #[test]
 fn without_a_draft_nothing_is_written() {
     let (_dir, root) = project(Some(&approved_plan()));
-    match draft::approve(&root, &draft_path(&root), NOW, Mode::Light) {
+    match draft::approve(&root, &draft_path(&root), NOW) {
         Err(err @ draft::ApproveError::NoDraft { .. }) => {
             assert!(err.to_string().contains("/invar:log"), "{err}");
         }
@@ -793,7 +653,7 @@ fn an_invalid_draft_is_refused_and_kept() {
     let (_dir, root) = project(Some(&approved_plan()));
     let path = write_draft(&root, "orders", "correction", "By hand.");
     let before = fs::read_to_string(&path).unwrap();
-    match draft::approve(&root, &path, NOW, Mode::Light) {
+    match draft::approve(&root, &path, NOW) {
         Err(draft::ApproveError::Invalid(report)) => {
             assert!(!report.problems.is_empty());
             assert!(report.problems.to_string().contains("correction"));
@@ -805,7 +665,7 @@ fn an_invalid_draft_is_refused_and_kept() {
     // A failed draft that does not validate resets nothing either.
     let path = write_draft(&root, "orders", "failed", "");
     assert!(matches!(
-        draft::approve(&root, &path, NOW, Mode::Light),
+        draft::approve(&root, &path, NOW),
         Err(draft::ApproveError::Invalid(_))
     ));
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), approved_plan());
@@ -815,9 +675,9 @@ fn an_invalid_draft_is_refused_and_kept() {
 fn approving_twice_records_once() {
     let (_dir, root) = project(Some(&approved_plan()));
     let path = write_draft(&root, "orders", "note", "Once.");
-    draft::approve(&root, &path, NOW, Mode::Light).unwrap();
+    draft::approve(&root, &path, NOW).unwrap();
     assert!(matches!(
-        draft::approve(&root, &path, NOW, Mode::Light),
+        draft::approve(&root, &path, NOW),
         Err(draft::ApproveError::NoDraft { .. })
     ));
     assert_eq!(names(&root).len(), 1);
@@ -863,9 +723,7 @@ fn a_draft_with_the_plans_value_records_it() {
     let (_dir, root) = project(Some(&plan_with_acceptance(Some("required"))));
     let path = write_draft_with(&root, "confirmed", "required");
 
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
 
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Required));
     assert!(!recorded.acceptance_from_plan);
@@ -881,9 +739,7 @@ fn a_draft_without_the_key_gets_the_plans_value() {
     let (_dir, root) = project(Some(&plan_with_acceptance(Some("required"))));
     let path = write_draft(&root, "orders", "confirmed", "Done.");
 
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
 
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Required));
     assert!(recorded.acceptance_from_plan, "the output must say so");
@@ -895,9 +751,7 @@ fn a_plan_approved_before_the_field_gives_skipped_as_plan_check_prints_it() {
     let (_dir, root) = project(Some(&plan_with_acceptance(None)));
     let path = write_draft(&root, "orders", "confirmed", "Done.");
 
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
 
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Skipped));
     assert!(recorded.acceptance_from_plan);
@@ -909,7 +763,7 @@ fn a_draft_that_disagrees_with_the_plan_is_refused_naming_both() {
     let path = write_draft_with(&root, "confirmed", "skipped");
     let before = fs::read_to_string(&path).unwrap();
 
-    let err = draft::approve(&root, &path, NOW, Mode::Light).unwrap_err();
+    let err = draft::approve(&root, &path, NOW).unwrap_err();
 
     assert!(
         matches!(
@@ -940,7 +794,7 @@ fn a_failed_draft_that_disagrees_resets_nothing() {
     let (_dir, root) = project(Some(&original));
     let path = write_draft_with(&root, "failed", "skipped");
 
-    assert!(draft::approve(&root, &path, NOW, Mode::Light).is_err());
+    assert!(draft::approve(&root, &path, NOW).is_err());
 
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), original);
     assert!(!root.decisions_dir().exists());
@@ -951,7 +805,7 @@ fn a_value_other_than_required_or_skipped_is_refused() {
     let (_dir, root) = project(Some(&approved_plan()));
     let path = write_draft_with(&root, "confirmed", "none");
 
-    match draft::approve(&root, &path, NOW, Mode::Light) {
+    match draft::approve(&root, &path, NOW) {
         Err(draft::ApproveError::Invalid(report)) => {
             let problems = report.problems.to_string();
             assert!(
@@ -969,9 +823,7 @@ fn a_failed_entry_carries_the_value_the_plan_had_before_the_reset() {
     let (_dir, root) = project(Some(&plan_with_acceptance(Some("required"))));
     let path = write_draft(&root, "orders", "failed", "The gateway has no void call.");
 
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
 
     assert_eq!(recorded.reset, Some(spec(&root)));
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Required));
@@ -988,9 +840,7 @@ fn a_draft_without_the_key_and_a_plan_that_says_nothing_records_no_key() {
     let (_dir, root) = project(Some(&contract_example("9.1")));
     let path = write_draft(&root, "orders", "note", "Before approval.");
 
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
 
     assert_eq!(recorded.entry.acceptance, None);
     assert!(!recorded.acceptance_from_plan);
@@ -1002,7 +852,7 @@ fn a_value_the_plan_cannot_confirm_is_refused() {
     let (_dir, root) = project(Some(&contract_example("9.1")));
     let path = write_draft_with(&root, "note", "skipped");
 
-    let err = draft::approve(&root, &path, NOW, Mode::Light).unwrap_err();
+    let err = draft::approve(&root, &path, NOW).unwrap_err();
 
     assert!(
         matches!(
@@ -1020,20 +870,14 @@ fn record_keeps_an_absent_value_absent_and_checks_a_given_one() {
     let (_dir, root) = project(Some(&plan_with_acceptance(Some("required"))));
 
     // Absent stays absent, even with a Plan that has decided: not invented.
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Note, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Note, None), NOW).unwrap();
     assert_eq!(recorded.entry.acceptance, None);
 
     let disagrees = Request {
         acceptance: Some(Acceptance::Skipped),
         ..request("SHOP-214", Type::Note, None)
     };
-    match record(&root, disagrees, NOW, Mode::Light) {
+    match record(&root, disagrees, NOW) {
         Err(err @ RecordError::AcceptanceMismatch { .. }) => {
             assert!(err.to_string().contains("`--acceptance` says"), "{err}");
         }
@@ -1044,7 +888,7 @@ fn record_keeps_an_absent_value_absent_and_checks_a_given_one() {
         acceptance: Some(Acceptance::Required),
         ..request("SHOP-214", Type::Note, None)
     };
-    let recorded = record(&root, agrees, NOW, Mode::Light).unwrap();
+    let recorded = record(&root, agrees, NOW).unwrap();
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Required));
     assert_eq!(names(&root).len(), 2);
 }
@@ -1056,7 +900,7 @@ fn record_without_a_plan_takes_the_developers_value() {
         acceptance: Some(Acceptance::Skipped),
         ..request("SHOP-9", Type::Note, Some("orders"))
     };
-    let recorded = record(&root, request, NOW, Mode::Light).unwrap();
+    let recorded = record(&root, request, NOW).unwrap();
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Skipped));
 }
 
@@ -1075,16 +919,9 @@ fn the_log_is_newest_first_and_skips_what_is_not_an_entry() {
         &root,
         request("SHOP-1", Type::Note, Some("orders")),
         earlier,
-        Mode::Light,
     )
     .unwrap();
-    record(
-        &root,
-        request("SHOP-2", Type::Note, Some("global")),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    record(&root, request("SHOP-2", Type::Note, Some("global")), NOW).unwrap();
     fs::write(root.decisions_dir().join(".gitkeep"), "").unwrap();
     fs::write(root.decisions_dir().join("README.txt"), "not an entry").unwrap();
     fs::write(
@@ -1114,21 +951,9 @@ const APPROVED_CHECKSUM: &str =
 fn revised_returns_the_plan_to_draft_as_failed_does() {
     let original = approved_plan();
     let (_dir, failed_root) = project(Some(&original));
-    record(
-        &failed_root,
-        request("SHOP-214", Type::Failed, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    record(&failed_root, request("SHOP-214", Type::Failed, None), NOW).unwrap();
     let (_dir, root) = project(Some(&original));
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Revised, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Revised, None), NOW).unwrap();
     assert_eq!(recorded.reset.as_deref(), Some(spec(&root).as_path()));
     assert_eq!(recorded.entry.kind, Type::Revised);
     // The same reset, byte for byte.
@@ -1147,13 +972,7 @@ fn revised_records_the_approved_checksum_and_the_approval_id_it_cancels() {
     let (_dir, root) = project(Some(&original));
     let signature = spec(&root).with_file_name("approval.sig");
     fs::write(&signature, SIGNATURE).unwrap();
-    let recorded = record(
-        &root,
-        request("SHOP-214", Type::Revised, None),
-        NOW,
-        Mode::Light,
-    )
-    .unwrap();
+    let recorded = record(&root, request("SHOP-214", Type::Revised, None), NOW).unwrap();
     assert_eq!(
         recorded.signature_removed.as_deref(),
         Some(signature.as_path())
@@ -1181,7 +1000,7 @@ fn revised_records_the_approved_checksum_and_the_approval_id_it_cancels() {
 fn only_revised_records_an_approved_checksum() {
     for kind in [Type::Failed, Type::Note] {
         let (_dir, root) = project(Some(&approved_plan()));
-        let recorded = record(&root, request("SHOP-214", kind, None), NOW, Mode::Light).unwrap();
+        let recorded = record(&root, request("SHOP-214", kind, None), NOW).unwrap();
         assert_eq!(recorded.entry.approved_checksum, None, "{kind}");
     }
 }
@@ -1190,12 +1009,7 @@ fn only_revised_records_an_approved_checksum() {
 fn revised_on_a_draft_is_refused_and_writes_nothing() {
     let draft = contract_example("9.1");
     let (_dir, root) = project(Some(&draft));
-    match record(
-        &root,
-        request("SHOP-214", Type::Revised, None),
-        NOW,
-        Mode::Light,
-    ) {
+    match record(&root, request("SHOP-214", Type::Revised, None), NOW) {
         Err(err @ RecordError::RevisedDraft { .. }) => {
             let message = err.to_string();
             assert!(message.contains("is not approved"), "{message}");
@@ -1210,12 +1024,7 @@ fn revised_on_a_draft_is_refused_and_writes_nothing() {
 #[test]
 fn revised_without_a_plan_is_refused_and_writes_nothing() {
     let (_dir, root) = project(None);
-    match record(
-        &root,
-        request("SHOP-9", Type::Revised, Some("orders")),
-        NOW,
-        Mode::Light,
-    ) {
+    match record(&root, request("SHOP-9", Type::Revised, Some("orders")), NOW) {
         Err(err @ RecordError::NoPlanToReset { .. }) => {
             let message = err.to_string();
             assert!(
@@ -1233,12 +1042,7 @@ fn revised_on_an_invalid_plan_is_refused_and_writes_nothing() {
     let broken = approved_plan().replace("## Scope\n", "## Scoop\n");
     let (_dir, root) = project(Some(&broken));
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Revised, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Revised, None), NOW,),
         Err(RecordError::PlanInvalid { .. })
     ));
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), broken);
@@ -1255,12 +1059,7 @@ fn when_a_revised_entry_cannot_be_written_the_plan_and_signature_are_restored() 
     fs::write(root.decisions_dir(), "not a directory").unwrap();
 
     assert!(matches!(
-        record(
-            &root,
-            request("SHOP-214", Type::Revised, None),
-            NOW,
-            Mode::Light
-        ),
+        record(&root, request("SHOP-214", Type::Revised, None), NOW,),
         Err(RecordError::Io { .. })
     ));
     assert_eq!(fs::read_to_string(spec(&root)).unwrap(), original);
@@ -1272,7 +1071,7 @@ fn revised_keeps_the_acceptance_the_plan_had_before_the_reset() {
     let (_dir, root) = project(Some(&approved_plan()));
     let mut request = request("SHOP-214", Type::Revised, None);
     request.acceptance = Some(Acceptance::Skipped);
-    let recorded = record(&root, request, NOW, Mode::Light).unwrap();
+    let recorded = record(&root, request, NOW).unwrap();
     assert_eq!(recorded.entry.acceptance, Some(Acceptance::Skipped));
     assert!(
         fs::read_to_string(spec(&root))
@@ -1290,9 +1089,7 @@ fn approving_a_revised_draft_returns_the_plan_to_draft() {
         "revised",
         "The review asked that a cancelled order notifies the customer.",
     );
-    let recorded = draft::approve(&root, &path, NOW, Mode::Light)
-        .unwrap()
-        .recorded;
+    let recorded = draft::approve(&root, &path, NOW).unwrap().recorded;
     assert_eq!(recorded.entry.kind, Type::Revised);
     assert_eq!(recorded.reset, Some(spec(&root)));
     assert_eq!(
@@ -1309,7 +1106,7 @@ fn a_revised_draft_for_a_draft_plan_is_refused_and_kept() {
     let (_dir, root) = project(Some(&contract_example("9.1")));
     let path = write_draft(&root, "orders", "revised", "The review taught this.");
     assert!(matches!(
-        draft::approve(&root, &path, NOW, Mode::Light),
+        draft::approve(&root, &path, NOW),
         Err(draft::ApproveError::Record(
             RecordError::RevisedDraft { .. }
         ))

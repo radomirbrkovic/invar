@@ -47,7 +47,6 @@ fn sample() -> Entry {
         ticket: "SHOP-214".into(),
         module: "orders".into(),
         kind: Type::Failed,
-        scenario: None,
         acceptance: None,
         approval_id: None,
         approved_checksum: None,
@@ -65,7 +64,6 @@ fn example_12_1_is_valid() {
     assert_eq!(entry.ticket, "SHOP-214");
     assert_eq!(entry.module, "orders");
     assert_eq!(entry.kind, Type::Failed);
-    assert_eq!(entry.scenario, None);
     assert!(entry.body.starts_with("The approved Plan requires"));
     assert!(entry.body.ends_with("drop the criterion."));
 }
@@ -107,16 +105,16 @@ fn example_12_3_reports_the_module_mismatch_and_the_empty_body() {
 fn render_and_parse_round_trip() {
     let entry = sample();
     assert_eq!(parse(&entry.render()).unwrap(), entry);
-    let with_scenario = Entry {
-        scenario: Some("reserve-stock".into()),
-        ..sample()
-    };
-    let text = with_scenario.render();
-    assert!(
-        text.contains("type: failed\nscenario: reserve-stock\n---\n"),
-        "{text}"
-    );
-    assert_eq!(parse(&text).unwrap(), with_scenario);
+}
+
+#[test]
+fn an_entry_written_with_the_retired_scenario_key_still_reads() {
+    // Insert-only (§6): an entry written before 1.7.0 may carry `scenario`, and
+    // is read as an unknown key, passed over.
+    let text = sample()
+        .render()
+        .replace("type: failed\n", "type: failed\nscenario: Not A Slug\n");
+    assert_eq!(parse(&text).unwrap(), sample());
 }
 
 #[test]
@@ -158,7 +156,7 @@ fn crlf_comments_blank_lines_and_unknown_keys_are_accepted() {
 #[test]
 fn every_problem_is_reported_in_one_run() {
     let text = "---\nid: 7c41\ndate: 2026-10-06 18:37\nticket: shop-214\nmodule: or-ders\n\
-        type: failed\ntype: note\nscenario: Reserve Stock\nnot a key\n---\n";
+        type: failed\ntype: note\nnot a key\n---\n";
     let found = parse(text).unwrap_err().to_string();
     for needle in [
         "line 2: `id` must be",
@@ -166,8 +164,7 @@ fn every_problem_is_reported_in_one_run() {
         "line 4: `ticket` must be",
         "line 5: `module` must be",
         "line 7: `type` appears twice",
-        "line 8: `scenario` must be a slug",
-        "line 9: `not a key` is not a `key: value` line",
+        "line 8: `not a key` is not a `key: value` line",
         "the body is empty",
     ] {
         assert!(found.contains(needle), "no {needle:?} in:\n{found}");
@@ -344,7 +341,6 @@ fn the_contracts_valid_draft_parses() {
     assert_eq!(draft.ticket, "SHOP-214");
     assert_eq!(draft.module, "orders");
     assert_eq!(draft.kind, Type::Confirmed);
-    assert_eq!(draft.scenario, None);
     assert!(draft.body.starts_with("Cancelling releases reserved stock"));
     assert!(!draft.body.ends_with('\n'));
 }

@@ -45,7 +45,6 @@ use crate::acceptance::unlock;
 use crate::acceptance::verify::{self, Report, Stage};
 use crate::format::config::Config;
 use crate::format::decision::DRAFT_FILE;
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{self, LookupError, SPEC_FILE, matches_segment, parse_dir_name};
 use crate::gate::check::{self, CheckError};
@@ -109,7 +108,7 @@ pub fn close(
         .to_owned();
 
     // 1. The Plan is approved and unchanged; changes nothing.
-    let approved = check::check(root, spec, Mode::of(config)).map_err(DoneError::Check)?;
+    let approved = check::check(root, spec).map_err(DoneError::Check)?;
 
     // 2. A draft entry nobody approved: the developer decides its fate.
     let draft = plan_dir.join(DRAFT_FILE);

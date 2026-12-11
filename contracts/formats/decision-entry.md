@@ -1,8 +1,6 @@
 # Contract: Decision entry
 
-**Version:** 1.6.0 — a `revised` entry returns an approved Plan to draft after a PR
-review, and records the `approved-checksum` it cancels; see §5, §7 and the version
-history
+**Version:** 1.7.0 — the `scenario` key is retired; see the version history
 **Status:** stable
 **Implements:** §7 (Decision log), §4c (a `failed` entry resets the cycle),
 §12 (the entry survives the Plan); light mode L-1, L-4 (`docs/TASKS-M1.md`);
@@ -91,7 +89,6 @@ The free-text body.
 | `ticket` | yes | `^[A-Z][A-Z0-9]*-[0-9]+$`, the ticket of the cycle the entry belongs to (D-7) |
 | `module` | yes | `^[A-Za-z][A-Za-z0-9_]*$`, or `global`. Equal to `<module>` in the filename, letter for letter |
 | `type` | yes | `confirmed`, `correction`, `failed`, `revised` or `note` (§5) |
-| `scenario` | **no** | The `.feature` scenario the entry is about, when `scenarios: true`. **Absent in light mode** (L-1) |
 | `acceptance` | **no** | `required` or `skipped`, lowercase, exactly: what the ticket's approved Plan decided about acceptance tests (§4.2). **Absent means unknown** |
 | `approval-id` | **no** | 32 lowercase hex digits: the Plan's `Approval-id` (plan-header.md §5) that a `failed` or `revised` entry cancelled (§7). Written by the core on those two types only. **Absent means unknown** |
 | `approved-checksum` | **no** | `sha256:` and 64 lowercase hex digits: the Plan's `Approved-checksum` (plan-header.md §5) that a `revised` entry cancelled (§7, D-18). Written by the core on a `revised` entry only. **Absent means unknown** |
@@ -147,7 +144,7 @@ entries by hand; the tool neither detects nor cares (§7).
 ## 7. `failed` and `revised` reset the cycle
 
 Writing a `failed` or a `revised` entry for a ticket also returns that ticket's
-Plan to `draft` (§4c, light-mode form; `revised` since 1.6.0):
+Plan to `draft` (§4c; `revised` since 1.6.0):
 
 1. `Status` becomes `draft`, and `Approved-by`, `Approved-at` and
    `Approved-checksum` become empty. `Lockfile-checksum`, `Acceptance` and
@@ -163,7 +160,6 @@ Plan to `draft` (§4c, light-mode form; `revised` since 1.6.0):
    A `revised` entry also records the Plan's `Approved-checksum` as
    `approved-checksum`, so that `plan approve` can find the approved text in git
    and show what the revision changed (plan-header.md §5.3, D-18).
-4. There are no `.feature` files to reset in light mode.
 
 Without a Plan there is nothing to reset, and the command **refuses**: a
 `failed` entry promises that the approval it disproves is gone. A failure
@@ -226,7 +222,6 @@ matter, `---`, a non-empty body — with these fields:
 | `ticket` | yes | As in §4.1, and equal to the `<TICKET>` of the Plan directory it is in |
 | `module` | yes | As in §4.1 |
 | `type` | yes | `confirmed`, `failed`, `revised` or `note` (D-11) |
-| `scenario` | **no** | As in §4.1 |
 | `acceptance` | **no** | As in §4.1, and equal to what the Plan says (§4.2); checked when the draft is recorded |
 | `id`, `date` | **must be absent** | Assigned when the draft is recorded (D-10) |
 | `approval-id` | **must be absent** | Taken from the Plan when a `failed` or `revised` draft is recorded (§7), never from the draft |
@@ -255,7 +250,7 @@ asks or accepts the protocol's offer. It is checked with
 (`/invar:log-approve`). It reads the draft as it is then — with any edits the
 developer made while reading it — and validates it; checks its `acceptance`
 against the Plan (below); writes the entry with a new
-`id` (D-4) and `date` (D-2), its `module` and `scenario` taken from the draft
+`id` (D-4) and `date` (D-2), its `module` taken from the draft
 and its slug from the Plan directory (§2); and deletes the draft.
 
 The `acceptance` check, against the Plan as it is before any reset (§7):
@@ -435,7 +430,7 @@ means no relation, so adding them later is compatible.
 
 ## 12. Examples
 
-### 12.1 Valid — a `failed` entry in light mode
+### 12.1 Valid — a `failed` entry
 
 File: `.invar/decisions/2026-10-06-163712-orders-cancel-unpaid-order.md`
 
@@ -454,7 +449,7 @@ on its own schedule; `orders` cannot release them. Back to Phase 1: the Plan
 must either call the warehouse API or drop the criterion.
 ```
 
-**Why it is valid:** every required key, no `scenario` (light mode), and the
+**Why it is valid:** every required key, and the
 filename agrees with the front matter — `orders`, and 18:37:12 at +02:00 is
 16:37:12 UTC.
 
@@ -645,6 +640,19 @@ writes on it are well formed. The body says what the review taught, with the
 comments' links.
 
 ## 13. Version history
+
+**1.7.0 — `scenario` retired (#202).**
+
+- §4.1 and §8.1: the optional `scenario` key is gone from the entry and from the
+  draft; the core never writes it. §7 no longer mentions `.feature` files.
+
+**Why:** it named the `.feature` scenario an entry was about, for a `.feature`
+workflow that was never built and will not be (#202).
+
+**Compatibility:** the log is insert-only (§6), so an entry written with
+`scenario` stays as it is, and reads as before: the key is an unknown key,
+passed over (§9). An entry that was valid stays valid; one whose `scenario` was
+not a slug, which was invalid, now reads.
 
 **1.6.0 — the `revised` entry (#186).**
 

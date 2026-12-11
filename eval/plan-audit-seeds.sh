@@ -80,7 +80,7 @@ git config user.email seed@example.com
 w() { mkdir -p "$(dirname "$1")"; cat > "$1"; }
 
 w invar.yaml <<'EOF'
-scenarios: false
+# invar.yaml
 EOF
 
 # What `invar init` ignores: the audit's baseline, findings and report go there.

@@ -23,7 +23,7 @@
 use anyhow::{Context as _, Result, bail};
 
 use crate::format::config::Config;
-use crate::format::plan::{Acceptance, Mode};
+use crate::format::plan::Acceptance;
 use crate::gate;
 use crate::gate::approval::Prior;
 use crate::gate::approve::{self, ApproveError, Decision, Signed};
@@ -147,7 +147,6 @@ fn approve(args: Args) -> Result<()> {
     };
     let (root, spec) = target::resolve(&query, &cwd)?;
     let config = crate::cli::config(&root)?;
-    let mode = Mode::of(&config);
     let configured = config.acceptance.as_ref().map(|section| {
         if section.required {
             Acceptance::Required
@@ -161,7 +160,7 @@ fn approve(args: Args) -> Result<()> {
         _ => None,
     };
 
-    let pending = match approve::prepare(&root, &spec, mode, args.reapprove, flag, configured) {
+    let pending = match approve::prepare(&root, &spec, args.reapprove, flag, configured) {
         Ok(Decision::Approve(pending)) => pending,
         Ok(Decision::AlreadyApproved {
             spec,
@@ -224,9 +223,7 @@ fn approve(args: Args) -> Result<()> {
     }
     // First, for a Plan a review returned to draft, what the review changed (#186):
     // the developer has read the rest once already. It refuses nothing.
-    if let Some(revision) =
-        gate::revision::since_revised(&root, pending.plan(), pending.spec(), mode)
-    {
+    if let Some(revision) = gate::revision::since_revised(&root, pending.plan(), pending.spec()) {
         print!("{}", gate::revision::gate_text(&revision));
     }
     println!(
@@ -265,7 +262,7 @@ fn approve(args: Args) -> Result<()> {
     }
     // Advisory (plan-audit.md §8, D-4): what an agent's audit found, computed again from
     // its files, and what changed since it began. It refuses nothing.
-    println!("{}", plan_audit::gate_lines(&root, pending.plan(), mode));
+    println!("{}", plan_audit::gate_lines(&root, pending.plan()));
     println!();
     println!("Acceptance: {}", pending.acceptance());
     if pending.required_without_section() {

@@ -25,7 +25,7 @@ digest/
 ├── leading-blank-lines/  the asymmetry: leading kept, trailing stripped
 ├── indentation/          leading whitespace kept, trailing stripped
 ├── non-ascii/            multi-byte UTF-8
-└── feature-body/         a realistic .feature body
+└── plan-body/            a realistic part of a Plan body
 ```
 
 ## The contract
@@ -73,7 +73,7 @@ other reading: when nothing remains, nothing is appended. Consequences: the
 expected digest is the well-known SHA-256 of zero bytes
 (`e3b0c442…b855`), which makes the group double as a self-check — an
 implementation that gets a different value there has a bug in its hashing, not
-in its canonicalization. An empty `.feature` body is invalid anyway (§4), so
+in its canonicalization. A Plan body is never empty anyway (`plan-header.md` §6), so
 nothing downstream depends on the other reading. §4d step 4 now states the
 rule itself ("unless nothing is left"), so this is no longer a deviation from
 the text but its wording.

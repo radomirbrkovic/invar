@@ -13,7 +13,7 @@
 use anyhow::{Context as _, Result};
 
 use crate::context;
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 use crate::git;
 use crate::pr_body::acceptance;
 use crate::review_input;
@@ -31,14 +31,13 @@ pub fn run(args: Args) -> Result<()> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let (root, spec) = target::resolve(&args.target, &cwd)?;
     let config = super::config(&root)?;
-    let mode = Mode::of(&config);
 
     // Reviewing against a draft, or against text changed after it was
     // approved, proves nothing: the question is the one `plan check` asks.
-    require_approved::require(&root, &spec, mode, &cwd).context(
+    require_approved::require(&root, &spec, &cwd).context(
         "a review checks the branch against an approved specification, and this Plan is not one",
     )?;
-    let plan = Plan::read(&spec, mode)?;
+    let plan = Plan::read(&spec)?;
 
     let plan_dir = spec.parent().unwrap_or(&spec);
     let (tests, warnings) = acceptance::gather(&root, &config, &plan, plan_dir)?;
