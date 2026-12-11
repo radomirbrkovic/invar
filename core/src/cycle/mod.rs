@@ -19,7 +19,6 @@ use crate::approval_verify::APPROVERS;
 use crate::attestation::{self, Change, Judged, Kind};
 use crate::format::config::{self, ConfigError, FILE_NAME};
 use crate::format::glob;
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{SPEC_FILE, parse_dir_name};
 use crate::gate::check;
@@ -688,7 +687,7 @@ impl Covering {
                     let holds = text
                         .as_deref()
                         .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                        .and_then(|text| check::holds(text, Mode::Light));
+                        .and_then(check::holds);
                     if holds.as_deref() == Some(cycle.ticket.as_str()) {
                         tickets.push(cycle.ticket.clone());
                     }
@@ -734,7 +733,7 @@ fn cycles(root: &ProjectRoot, from: &str, report: &mut Report) -> Result<(), Cyc
                     if approved.is_none()
                         && let Ok(text) = std::str::from_utf8(&bytes)
                     {
-                        approved = check::holds(text, Mode::Light);
+                        approved = check::holds(text);
                     }
                 }
             }

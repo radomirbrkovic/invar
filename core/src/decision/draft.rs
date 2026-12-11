@@ -21,7 +21,6 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::diagnostics::Diagnostics;
 use crate::format::decision::{self, DRAFT_FILE, Draft};
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{self, LookupError, SPEC_FILE};
 use crate::git::Instant;
@@ -112,12 +111,7 @@ pub struct Approved {
 /// draft, or when the draft is not valid; nothing is written then. A
 /// `failed` draft returns the Plan to `draft` with its entry (decision-entry.md
 /// §7, D-8).
-pub fn approve(
-    root: &ProjectRoot,
-    path: &Path,
-    now: Instant,
-    mode: Mode,
-) -> Result<Approved, ApproveError> {
+pub fn approve(root: &ProjectRoot, path: &Path, now: Instant) -> Result<Approved, ApproveError> {
     if matches!(
         std::fs::symlink_metadata(path),
         Err(err) if err.kind() == io::ErrorKind::NotFound
@@ -130,7 +124,7 @@ pub fn approve(
     let Some(draft) = report.draft else {
         return Err(ApproveError::Invalid(Box::new(report)));
     };
-    let recorded = super::record_draft(root, draft, now, mode).map_err(ApproveError::Record)?;
+    let recorded = super::record_draft(root, draft, now).map_err(ApproveError::Record)?;
     let left_behind = std::fs::remove_file(path).err();
     Ok(Approved {
         recorded,
@@ -281,7 +275,7 @@ mod tests {
     /// A project with `invar.yaml` and one Plan directory, `SHOP-214-cancel`.
     fn project() -> (tempfile::TempDir, ProjectRoot, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("invar.yaml"), "scenarios: false\n").unwrap();
+        fs::write(dir.path().join("invar.yaml"), "# invar.yaml\n").unwrap();
         let plan = dir.path().join(".invar/plans/SHOP-214-cancel");
         fs::create_dir_all(&plan).unwrap();
         fs::write(plan.join(SPEC_FILE), "").unwrap();

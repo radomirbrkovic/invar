@@ -12,7 +12,6 @@ use std::path::Path;
 
 use crate::format::config::AcceptanceConfig;
 use crate::format::junit::{self, JunitError};
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 
 use super::spec::{self, SpecError};
@@ -85,10 +84,9 @@ impl Locked {
 pub fn lock(
     root: &ProjectRoot,
     spec: &Path,
-    mode: Mode,
     config: Option<&AcceptanceConfig>,
 ) -> Result<Locked, LockError> {
-    let (plan, config) = spec::usable(root, spec, mode, config).map_err(LockError::Plan)?;
+    let (plan, config) = spec::usable(root, spec, config).map_err(LockError::Plan)?;
     let ticket = plan.header().ticket.clone();
     let plan_dir = spec.parent().unwrap_or(root.path());
     let mut record = unlock::read_record(plan_dir).map_err(LockError::Record)?;

@@ -18,7 +18,6 @@ use super::{
 };
 use crate::context::{self, MARKER, State};
 use crate::format::config;
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 
 // --- fixtures -------------------------------------------------------------------------
@@ -132,22 +131,24 @@ fn it_creates_everything_in_an_empty_directory() {
 }
 
 #[test]
-fn invar_yaml_states_light_mode_outright_and_the_core_reads_it_cleanly() {
+fn invar_yaml_is_read_cleanly_and_sets_no_key() {
     let dir = tempfile::tempdir().unwrap();
     apply(dir.path()).unwrap();
 
     let text = read(&dir, "invar.yaml");
-    assert!(
-        text.lines().any(|line| line == "scenarios: false"),
-        "`scenarios: false` is not stated as a line of its own:\n{text}"
-    );
     assert_eq!(text, INVAR_YAML);
+    // Every key is commented out: the file is the defaults, spelled out.
+    assert!(
+        text.lines()
+            .all(|line| line.is_empty() || line.starts_with('#')),
+        "a key is set:\n{text}"
+    );
 
-    // The reader the other commands use accepts it: light mode, no warnings.
+    // The reader the other commands use accepts it, with no warnings.
     let root = ProjectRoot::for_test(dir.path());
-    let loaded = config::load_for_command(&root).unwrap();
+    let loaded = config::load(&root).unwrap();
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-    assert!(matches!(Mode::of(&loaded.config), Mode::Light));
+    assert_eq!(loaded.config, config::Config::default());
     // The section depends on the project, so it stays commented out (D-12).
     assert_eq!(loaded.config.acceptance, None);
 }

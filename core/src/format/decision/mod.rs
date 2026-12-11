@@ -87,8 +87,6 @@ pub struct Entry {
     pub ticket: String,
     pub module: String,
     pub kind: Type,
-    /// The `.feature` scenario; absent in light mode.
-    pub scenario: Option<String>,
     /// What the Plan decided about acceptance tests (§4.2). `None` is
     /// unknown, never `skipped` (D-14).
     pub acceptance: Option<Acceptance>,
@@ -112,9 +110,6 @@ impl Entry {
         out.push_str(&format!("ticket: {}\n", self.ticket));
         out.push_str(&format!("module: {}\n", self.module));
         out.push_str(&format!("type: {}\n", self.kind));
-        if let Some(scenario) = &self.scenario {
-            out.push_str(&format!("scenario: {scenario}\n"));
-        }
         if let Some(acceptance) = self.acceptance {
             out.push_str(&format!("acceptance: {}\n", acceptance.as_str()));
         }
@@ -277,7 +272,6 @@ const DATE: &str = "date";
 const TICKET: &str = "ticket";
 const MODULE: &str = "module";
 const TYPE: &str = "type";
-const SCENARIO: &str = "scenario";
 const ACCEPTANCE: &str = "acceptance";
 const APPROVAL_ID: &str = "approval-id";
 const APPROVED_CHECKSUM: &str = "approved-checksum";
@@ -317,21 +311,6 @@ impl Raw {
                 None
             }
             Some((_, value, _)) => Some(value.clone()),
-        }
-    }
-
-    /// `scenario`, which is optional.
-    fn scenario(&self, found: &mut Diagnostics) -> Option<String> {
-        match self.get(SCENARIO) {
-            Some((_, value, line)) if !is_slug(value) => {
-                found.at(
-                    *line,
-                    format!("`scenario` must be a slug such as `reserve-stock`; found `{value}`"),
-                );
-                None
-            }
-            Some((_, value, _)) => Some(value.clone()),
-            None => None,
         }
     }
 
@@ -521,7 +500,6 @@ pub fn parse(text: &str) -> Result<Entry, Diagnostics> {
         |value| Type::parse(value).is_some(),
         "one of `confirmed`, `correction`, `failed`, `revised`, `note`",
     );
-    let scenario = raw.scenario(&mut found);
     let acceptance = raw.acceptance(&mut found);
     let approval_id = raw.approval_id(&mut found);
     let approved_checksum = raw.approved_checksum(&mut found);
@@ -534,7 +512,6 @@ pub fn parse(text: &str) -> Result<Entry, Diagnostics> {
                 ticket,
                 module,
                 kind: Type::parse(&kind).expect("checked above"),
-                scenario,
                 acceptance,
                 approval_id,
                 approved_checksum,
@@ -561,8 +538,6 @@ pub struct Draft {
     pub ticket: String,
     pub module: String,
     pub kind: Type,
-    /// The `.feature` scenario; absent in light mode.
-    pub scenario: Option<String>,
     /// As the agent copied it from `plan check`; checked against the Plan when
     /// the draft is recorded (§8.1, D-15).
     pub acceptance: Option<Acceptance>,
@@ -621,7 +596,6 @@ pub fn parse_draft(text: &str) -> Result<Draft, Diagnostics> {
             "one of `confirmed`, `failed`, `revised`, `note`",
         ),
     };
-    let scenario = raw.scenario(&mut found);
     let acceptance = raw.acceptance(&mut found);
 
     match (ticket, module, kind) {
@@ -629,7 +603,6 @@ pub fn parse_draft(text: &str) -> Result<Draft, Diagnostics> {
             ticket,
             module,
             kind: Type::parse(&kind).expect("checked above"),
-            scenario,
             acceptance,
             body: raw.body,
         }),

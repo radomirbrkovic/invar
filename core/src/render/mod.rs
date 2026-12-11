@@ -21,7 +21,7 @@ use crate::acceptance::ids;
 use crate::acceptance::results::{self, LockedFile, Reports, Status as RunStatus};
 use crate::context::invariants::{self, Invariants};
 use crate::format::config::Config;
-use crate::format::plan::{Case, Cell, Criterion, Mode, Plan};
+use crate::format::plan::{Case, Cell, Criterion, Plan};
 use crate::fs::ProjectRoot;
 use crate::gate::approval::{self, Prior};
 use crate::gate::invariants::coverage;
@@ -187,14 +187,13 @@ pub fn render(
     config: &Config,
     reports: Option<&Reports>,
 ) -> Result<Render, RenderError> {
-    let mode = Mode::of(config);
-    let validation = validate::file(root, spec, mode);
+    let validation = validate::file(root, spec);
     let text = std::fs::read_to_string(spec).map_err(|source| RenderError::Io {
         path: spec.to_owned(),
         source,
     })?;
     // What can be read of it, problems or not (D-4): only the header must be readable.
-    let Some(plan) = Plan::read_anyway(&text, mode) else {
+    let Some(plan) = Plan::read_anyway(&text) else {
         return Err(RenderError::Unreadable(validation));
     };
 
@@ -225,7 +224,7 @@ pub fn render(
         &locked,
         outcome.as_ref(),
         &invariants,
-        &plan_audit::gate_lines(root, &plan, mode),
+        &plan_audit::gate_lines(root, &plan),
     ))
 }
 

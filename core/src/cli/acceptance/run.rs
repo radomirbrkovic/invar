@@ -11,7 +11,6 @@ use anyhow::{Context as _, Result, anyhow};
 
 use crate::acceptance::results::run::{self, RunLockedError};
 use crate::cli::plan::target;
-use crate::format::plan::Mode;
 use crate::gate::check::CheckError;
 
 #[derive(Debug, clap::Args)]
@@ -28,9 +27,8 @@ pub fn run(args: Args) -> Result<()> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let (root, plan) = target::resolve(&args.target, &cwd)?;
     let config = crate::cli::config(&root)?;
-    let mode = Mode::of(&config);
 
-    match run::run(&root, &plan, mode, config.acceptance.as_ref()) {
+    match run::run(&root, &plan, config.acceptance.as_ref()) {
         Ok(ran) => {
             for note in &ran.notes {
                 eprintln!("note: {note}");

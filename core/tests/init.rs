@@ -198,7 +198,7 @@ fn it_creates_every_item_on_an_empty_git_repository() {
         project
             .read("invar.yaml")
             .lines()
-            .any(|line| line == "scenarios: false")
+            .all(|line| line.is_empty() || line.starts_with('#'))
     );
     assert!(
         project

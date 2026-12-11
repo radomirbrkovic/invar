@@ -17,7 +17,6 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 use crate::gate::check::{self, CheckError};
 use crate::gate::validate::Report;
@@ -27,8 +26,8 @@ use super::validate::print_report;
 /// `Ok` when the Plan at `spec` is approved and unchanged since; otherwise the
 /// refusal `plan check` gives, in its own words — draft, changed after
 /// approval, approved without its recorded values, or not valid.
-pub fn require(root: &ProjectRoot, spec: &Path, mode: Mode, cwd: &Path) -> Result<()> {
-    match check::check(root, spec, mode) {
+pub fn require(root: &ProjectRoot, spec: &Path, cwd: &Path) -> Result<()> {
+    match check::check(root, spec) {
         Ok(_) => Ok(()),
         Err(CheckError::Invalid(report)) => {
             print_problems(&report, cwd);

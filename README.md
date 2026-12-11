@@ -351,8 +351,8 @@ the wording of their output. Every change is listed in
 Already using another skill set? See
 [Using Invar with other skill sets](docs/USAGE.md#using-invar-with-other-skill-sets).
 
-Next on the roadmap: a recorded pilot on a real project, Gherkin-style
-acceptance tests, and language adapters. Plans are tracked in
+Next on the roadmap: a recorded pilot on a real project, and language
+adapters. Plans are tracked in
 [GitHub issues](https://github.com/radomirbrkovic/invar/issues).
 
 **A Plan preview for VS Code.** The Invar extension

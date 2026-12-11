@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::{INTEGRATION, conventions, render, run_as_configured};
 use crate::format::config::{AcceptanceConfig, AcceptanceStyle};
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 
 fn plan() -> Plan {
     let contract =
@@ -15,7 +15,7 @@ fn plan() -> Plan {
     let after = contract.split_once("### 9.1 ").unwrap().1;
     let body = after.split_once("```markdown\n").unwrap().1;
     let text = body.split_once("\n```\n").unwrap().0.to_owned() + "\n";
-    Plan::parse(&text, Mode::Light).unwrap()
+    Plan::parse(&text).unwrap()
 }
 
 fn config() -> AcceptanceConfig {
@@ -167,7 +167,7 @@ fn with_tests_to_change() -> Plan {
          - tests/Acceptance/other_test.php — change — the limit moved\n\n\
          ## Implementation context",
     );
-    Plan::parse(&text, Mode::Light).unwrap()
+    Plan::parse(&text).unwrap()
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn a_criterion_that_cites_an_invariant_is_known_by_its_id_alone() {
     let after = contract.split_once("### 9.13 ").unwrap().1;
     let body = after.split_once("```markdown\n").unwrap().1;
     let text = body.split_once("\n```\n").unwrap().0.to_owned() + "\n";
-    let plan = Plan::parse(&text, Mode::Light).unwrap();
+    let plan = Plan::parse(&text).unwrap();
 
     let out = render(&plan, &config(), &[]);
     assert!(
@@ -249,7 +249,7 @@ fn the_plans_boundaries_are_printed_right_under_the_rule_in_plan_order() {
         "## Implementation context\n- Boundary: OrderCancellation::cancel(Order, User)\n\
          - AI_CONTEXT: between them.\n- Boundary: the `orders:expire-unpaid` command\n",
     );
-    let plan = Plan::parse(&text, Mode::Light).unwrap();
+    let plan = Plan::parse(&text).unwrap();
     let out = render(&plan, &config(), &[]);
     let conventions = INTEGRATION.replace("<TICKET>", "SHOP-214");
     assert!(

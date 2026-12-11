@@ -1,6 +1,6 @@
 {
   "schema": "invar.digest-fixtures/v1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "algorithm": "sha256",
   "digest_format": "sha256:<64 lowercase hex>",
   "canonicalization": "docs/DESIGN.md section 4d, steps 1-4. Step 5 (body extraction) is a format concern and is not exercised by these fixtures.",
@@ -140,7 +140,7 @@
     },
     {
       "name": "indentation",
-      "description": "Leading whitespace on a line is content; trailing whitespace is not. Gherkin is indented, so getting this backwards would change the digest of every .feature body.",
+      "description": "Leading whitespace on a line is content; trailing whitespace is not. Markdown lists, case tables and code blocks are indented, so getting this backwards would change the digest of every Plan body.",
       "expected_digest": "sha256:d29346375e6106e9ba006b4d5d2587df627e2dcbde869f30035f0447b72a0367",
       "canonical_byte_length": 22,
       "files": [
@@ -180,24 +180,24 @@
       ]
     },
     {
-      "name": "feature-body",
-      "description": "A realistic .feature body -- the actual thing a Confirmed-checksum is computed over (section 4). Proves the equivalence on real content, not only on toy input.",
-      "expected_digest": "sha256:e5b40effe55851397416ab04c0f270704a9931290c1ba2515393b7c6d11384cb",
-      "canonical_byte_length": 213,
+      "name": "plan-body",
+      "description": "A realistic part of a Plan body -- the kind of text an Approved-checksum is computed over (plan-header.md section 5). Proves the equivalence on real content, not only on toy input.",
+      "expected_digest": "sha256:4b88e5418ba33ac454f7e1320b6cd28c39eb1b68c770a76aefa19f068c7ab0c9",
+      "canonical_byte_length": 246,
       "files": [
         {
-          "path": "feature-body/lf.feature",
-          "bytes": 213,
+          "path": "plan-body/lf.md",
+          "bytes": 246,
           "note": "LF"
         },
         {
-          "path": "feature-body/crlf.feature",
-          "bytes": 217,
+          "path": "plan-body/crlf.md",
+          "bytes": 253,
           "note": "CRLF"
         },
         {
-          "path": "feature-body/crlf-no-final-newline.feature",
-          "bytes": 215,
+          "path": "plan-body/crlf-no-final-newline.md",
+          "bytes": 251,
           "note": "CRLF and no terminator on the last line"
         }
       ]

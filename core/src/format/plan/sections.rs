@@ -10,16 +10,16 @@ use std::ops::Range;
 use crate::diagnostics::Diagnostics;
 
 use super::review::CHANGES_FROM_REVIEW;
-use super::{Mode, criteria, review};
+use super::{criteria, review};
 
 pub(super) const ACCEPTANCE_CRITERIA: &str = "Acceptance criteria";
 
-/// Optional, in light mode only (§6.5, D-17).
+/// Optional (§6.5, D-17).
 pub const ACCEPTANCE_TESTS_TO_CHANGE: &str = "Acceptance tests to change";
 pub(super) const IMPLEMENTATION_CONTEXT: &str = "Implementation context";
 
-/// Light mode, `scenarios: false` (§6).
-const LIGHT: [&str; 7] = [
+/// The required sections, in order (§6).
+pub(super) const REQUIRED: [&str; 7] = [
     "Ticket",
     "Intent",
     "Scope",
@@ -28,25 +28,6 @@ const LIGHT: [&str; 7] = [
     ACCEPTANCE_CRITERIA,
     IMPLEMENTATION_CONTEXT,
 ];
-
-/// `scenarios: true` — the 1.0.0 list, unchanged (§6, OQ-2).
-const SCENARIOS: [&str; 8] = [
-    "Ticket",
-    "Intent",
-    "Scope",
-    "Open questions / answers",
-    "Rejected alternatives",
-    "Scenarios to write",
-    "Scenarios to delete",
-    IMPLEMENTATION_CONTEXT,
-];
-
-pub(super) fn required(mode: Mode) -> &'static [&'static str] {
-    match mode {
-        Mode::Light => &LIGHT,
-        Mode::Scenarios => &SCENARIOS,
-    }
-}
 
 /// A level-2 section of the body: `## <heading>` and the text under it, up to
 /// the next level-1 or level-2 heading.
@@ -76,7 +57,6 @@ struct HeadingLike {
 pub(super) fn scan(
     rest: &str,
     first_line: usize,
-    mode: Mode,
     unnumbered_allowed: bool,
     found: &mut Diagnostics,
 ) -> Vec<Section> {
@@ -146,18 +126,9 @@ pub(super) fn scan(
         section.content.start = section.content.start.min(section.content.end);
     }
 
-    check_required(
-        rest,
-        &sections,
-        &heading_like,
-        mode,
-        unnumbered_allowed,
-        found,
-    );
-    if mode == Mode::Light {
-        check_changes_from_review(rest, &sections, &heading_like, found);
-        check_tests_to_change(rest, &sections, &heading_like, found);
-    }
+    check_required(rest, &sections, &heading_like, unnumbered_allowed, found);
+    check_changes_from_review(rest, &sections, &heading_like, found);
+    check_tests_to_change(rest, &sections, &heading_like, found);
     sections
 }
 
@@ -165,11 +136,10 @@ fn check_required(
     rest: &str,
     sections: &[Section],
     heading_like: &[HeadingLike],
-    mode: Mode,
     unnumbered_allowed: bool,
     found: &mut Diagnostics,
 ) {
-    let required = required(mode);
+    let required = &REQUIRED;
     // (position in the required order, the section) for each required
     // heading found, in file order.
     let mut present: Vec<(usize, &Section)> = Vec::new();
@@ -195,7 +165,7 @@ fn check_required(
 
         let content = &rest[first.content.clone()];
         if !has_text(name, content) {
-            found.at(first.line, empty_message(name, mode));
+            found.at(first.line, empty_message(name));
         } else if *name == ACCEPTANCE_CRITERIA {
             criteria::check_ids(content, first.line + 1, unnumbered_allowed, found);
         } else if *name == IMPLEMENTATION_CONTEXT {
@@ -451,7 +421,7 @@ pub(super) fn is_placeholder(text: &str) -> bool {
     matches!(word.as_str(), "none" | "n/a" | "tbd" | "todo")
 }
 
-fn empty_message(name: &str, mode: Mode) -> String {
+fn empty_message(name: &str) -> String {
     let what_to_write = match name {
         ACCEPTANCE_CRITERIA => {
             "add at least one acceptance criterion, one per list item: \
@@ -469,9 +439,6 @@ fn empty_message(name: &str, mode: Mode) -> String {
         IMPLEMENTATION_CONTEXT => {
             "add the guidance this ticket needs from AI_CONTEXT and BUSINESS_CONTEXT, \
              or write one line saying no context source applies"
-        }
-        "Scenarios to write" | "Scenarios to delete" if mode == Mode::Scenarios => {
-            "list the `.feature` paths, or write `_none_` (plan-header.md D-5)"
         }
         _ => "write its content; this section may not be empty (plan-header.md §6.1)",
     };

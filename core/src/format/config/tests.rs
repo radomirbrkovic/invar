@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::{
     AcceptanceConfig, AcceptanceStyle, Approval, Config, ConfigError, Context, Cycle,
     DEFAULT_APPROVAL_COMMIT_MESSAGE, DEFAULT_BINDING_LIMIT, DEFAULT_DONE_COMMIT_MESSAGE, Done,
-    FILE_NAME, Git, Loaded, Review, Warning, load, load_for_command, parse, parse_bytes,
+    FILE_NAME, Git, Loaded, Review, Warning, load, parse, parse_bytes,
 };
 use crate::fs::ProjectRoot;
 
@@ -60,12 +60,11 @@ fn contract_example(name: &str) -> String {
 }
 
 #[test]
-fn contract_10_1_light_mode_project() {
-    let loaded = read(&contract_example("valid-light-mode"));
+fn contract_10_1_a_project() {
+    let loaded = read(&contract_example("valid-project"));
     assert_eq!(
         loaded.config,
         Config {
-            scenarios: false,
             review: Review::default(),
             git: Git {
                 base_branch: Some("develop".to_owned())
@@ -105,14 +104,14 @@ fn contract_10_3_config_for_a_later_milestone_reads_cleanly() {
 fn contract_10_4_typo_reads_with_warnings() {
     let loaded = read(&contract_example("valid-typo-warns"));
     assert_eq!(loaded.config, Config::default());
-    assert_eq!(warned_keys(&loaded), ["senarios", "review.ofer"]);
+    assert_eq!(warned_keys(&loaded), ["revew", "review.ofer"]);
 }
 
 #[test]
 fn contract_10_5_yaml11_boolean_is_invalid() {
     let message = reject(&contract_example("invalid-yaml11-boolean"));
     assert!(message.contains("invalid boolean"), "{message}");
-    assert!(message.contains("line 1, column 12"), "{message}");
+    assert!(message.contains("line 1"), "{message}");
 }
 
 #[test]
@@ -171,10 +170,10 @@ fn contract_10_10_acceptance_without_report_is_invalid() {
 }
 
 #[test]
-fn contract_10_11_gherkin_is_reserved() {
-    let message = reject(&contract_example("invalid-acceptance-gherkin"));
-    assert!(message.contains("gherkin"), "{message}");
-    assert!(message.contains("later version"), "{message}");
+fn contract_10_11_a_style_other_than_integration_is_invalid() {
+    let message = reject(&contract_example("invalid-acceptance-style"));
+    assert!(message.contains("\"gherkin\""), "{message}");
+    assert!(message.contains("`integration`"), "{message}");
 }
 
 #[test]
@@ -191,7 +190,6 @@ fn defaults_are_the_documented_values() {
     // Pinned against contract §3, not against `Default`, so a change to the
     // defaults has to change this test and the contract together.
     let config = read("").config;
-    assert!(!config.scenarios);
     // Offered by default since 2.0.0 (D-8): the review is the safety net for
     // an invariant the planner missed, now that the coder does not read them.
     assert!(config.review.offer);
@@ -221,14 +219,13 @@ fn comments_only_and_a_lone_document_marker_mean_every_default() {
 #[test]
 fn an_empty_value_means_absent() {
     // D-3: `key:` is YAML null, and null means "use the default".
-    let loaded = read("scenarios:\nreview:\ngit:\n  base_branch: ~\ncontext:\n");
+    let loaded = read("done:\nreview:\ngit:\n  base_branch: ~\ncontext:\n");
     assert_eq!(loaded.config, Config::default());
     assert!(loaded.warnings.is_empty());
 }
 
 #[test]
 fn each_key_is_read_on_its_own() {
-    assert!(read("scenarios: true\n").config.scenarios);
     assert!(read("review:\n  offer: true\n").config.review.offer);
     // The one way to turn the offer off.
     assert!(!read("review:\n  offer: false\n").config.review.offer);
@@ -439,7 +436,6 @@ fn acceptance_style_lists_what_is_allowed() {
     );
     assert!(message.contains("\"cucumber\""), "{message}");
     assert!(message.contains("`integration`"), "{message}");
-    assert!(message.contains("`gherkin` is reserved"), "{message}");
 }
 
 #[test]
@@ -654,8 +650,7 @@ fn every_problem_in_the_acceptance_section_is_reported_in_one_message() {
 #[test]
 fn unknown_keys_warn_and_never_fail() {
     let loaded = read(
-        "scenarios: false\n\
-         added_in_v9: {anything: [1, 2, 3]}\n\
+        "added_in_v9: {anything: [1, 2, 3]}\n\
          review:\n  offer: true\n  model: fast\n\
          git:\n  remote: upstream\n\
          context:\n  max_tokens: 4000\n",
@@ -693,8 +688,8 @@ fn nothing_inside_an_ignored_subtree_is_validated_or_reported() {
 #[test]
 fn a_block_scalar_that_looks_like_a_key_is_not_a_key() {
     // The case that rules out a hand-written flat reader (D-1).
-    let loaded = read("notes: |\n  scenarios: true\nscenarios: false\n");
-    assert!(!loaded.config.scenarios);
+    let loaded = read("notes: |\n  done:\n    commit: true\n");
+    assert!(!loaded.config.done.commit);
     assert_eq!(warned_keys(&loaded), ["notes"]);
 }
 
@@ -714,11 +709,9 @@ fn warning_names_the_key_and_says_what_to_do() {
 fn booleans_are_true_or_false_only() {
     // D-6. YAML 1.2 spellings are accepted; YAML 1.1 ones are errors.
     for accepted in ["true", "false", "True", "FALSE"] {
-        read(&format!("scenarios: {accepted}\n"));
+        read(&format!("review:\n  offer: {accepted}\n"));
     }
     for rejected in ["yes", "no", "on", "off", "y", "n", "1", "0"] {
-        let message = reject(&format!("scenarios: {rejected}\n"));
-        assert!(message.contains("invalid boolean"), "{rejected}: {message}");
         let message = reject(&format!("review:\n  offer: {rejected}\n"));
         assert!(message.contains("invalid boolean"), "{rejected}: {message}");
     }
@@ -793,22 +786,22 @@ fn a_section_must_be_a_mapping() {
 
 #[test]
 fn a_duplicated_key_is_an_error_without_programmer_hints() {
-    let message = reject("scenarios: false\nscenarios: true\n");
+    let message = reject("review:\n  offer: false\nreview:\n  offer: true\n");
     assert!(message.contains("duplicate mapping key"), "{message}");
-    assert!(message.contains("line 2"), "{message}");
+    assert!(message.contains("line 3"), "{message}");
     assert!(!message.contains("DuplicateKeyPolicy"), "{message}");
 }
 
 #[test]
 fn a_second_document_is_an_error_without_programmer_hints() {
-    let message = reject("scenarios: false\n---\nscenarios: true\n");
+    let message = reject("review:\n  offer: false\n---\nreview:\n  offer: true\n");
     assert!(message.contains("multiple YAML documents"), "{message}");
     assert!(!message.contains("from_multiple"), "{message}");
 }
 
 #[test]
 fn a_syntax_error_names_the_file_and_the_position() {
-    let message = reject("scenarios: [false\n");
+    let message = reject("done: [false\n");
     assert!(message.starts_with("/project/invar.yaml: "), "{message}");
     assert!(message.contains("line 1"), "{message}");
 }
@@ -817,11 +810,11 @@ fn a_syntax_error_names_the_file_and_the_position() {
 
 #[test]
 fn bom_and_every_line_ending_are_accepted() {
-    let expected = read("scenarios: true\nreview:\n  offer: true\n").config;
+    let expected = read("done:\n  commit: true\nreview:\n  offer: true\n").config;
     for text in [
-        "\u{FEFF}scenarios: true\nreview:\n  offer: true\n",
-        "scenarios: true\r\nreview:\r\n  offer: true\r\n",
-        "scenarios: true\rreview:\r  offer: true\r",
+        "\u{FEFF}done:\n  commit: true\nreview:\n  offer: true\n",
+        "done:\r\n  commit: true\r\nreview:\r\n  offer: true\r\n",
+        "done:\r  commit: true\rreview:\r  offer: true\r",
     ] {
         assert_eq!(read(text).config, expected, "{text:?}");
     }
@@ -868,52 +861,26 @@ fn load_reads_the_file_in_the_project_root() {
     );
 }
 
-// --- scenarios: true --------------------------------------------------------
+// --- `scenarios`, retired --------------------------------------------------
 
 #[test]
-fn scenarios_true_is_read_but_refused_by_commands() {
-    let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join(FILE_NAME), "scenarios: true\n").unwrap();
-
-    // The reader accepts it: the file is valid (D-4).
-    assert!(
-        load(&ProjectRoot::for_test(root.path()))
-            .unwrap()
-            .config
-            .scenarios
-    );
-
-    // A command refuses it, saying why and what to do.
-    let err = load_for_command(&ProjectRoot::for_test(root.path())).unwrap_err();
-    assert!(
-        matches!(err, ConfigError::ScenariosNotSupported { .. }),
-        "{err:?}"
-    );
-    let message = err.to_string();
-    assert!(message.contains("later milestone"), "{message}");
-    assert!(message.contains("scenarios: false"), "{message}");
+fn the_retired_scenarios_key_is_ignored_silently_whatever_it_holds() {
+    // Every config `invar init` wrote before 2.11.0 has `scenarios: false` (§5.1).
+    for text in [
+        "scenarios: false\n",
+        "scenarios: true\n",
+        "scenarios: {anything: [1, 2]}\n",
+    ] {
+        let loaded = read(text);
+        assert_eq!(loaded.config, Config::default(), "{text}");
+        assert!(loaded.warnings.is_empty(), "{text}: {:?}", loaded.warnings);
+    }
 }
 
 #[test]
-fn light_mode_passes_the_command_check() {
+fn load_reports_a_missing_file_as_missing() {
     let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join(FILE_NAME), "scenarios: false\n").unwrap();
-    assert!(
-        !load_for_command(&ProjectRoot::for_test(root.path()))
-            .unwrap()
-            .config
-            .scenarios
-    );
-
-    // Absent means false, so an empty file passes too.
-    fs::write(root.path().join(FILE_NAME), "").unwrap();
-    assert!(load_for_command(&ProjectRoot::for_test(root.path())).is_ok());
-}
-
-#[test]
-fn load_for_command_still_reports_a_missing_file_as_missing() {
-    let root = tempfile::tempdir().unwrap();
-    let err = load_for_command(&ProjectRoot::for_test(root.path())).unwrap_err();
+    let err = load(&ProjectRoot::for_test(root.path())).unwrap_err();
     assert!(matches!(err, ConfigError::Missing { .. }), "{err:?}");
 }
 

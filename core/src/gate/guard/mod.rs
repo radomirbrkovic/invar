@@ -75,7 +75,7 @@ use serde_json::Value;
 
 use crate::format::config;
 use crate::format::lock::{self, MARKER};
-use crate::format::plan::{APPROVAL_KEYS, Checked, Mode, Plan, Status};
+use crate::format::plan::{APPROVAL_KEYS, Checked, Plan, Status};
 use crate::fs::plans::{SPEC_FILE, UNLOCK_FILE};
 use crate::fs::{ProjectRoot, RootError};
 
@@ -228,7 +228,7 @@ fn judge_plan(path: &Path, relative: &Path, name: &str, tool: &str, payload: &Va
 
     // `Status` and the approval keys read the same in either mode; the
     // sections, which differ by mode, play no part here.
-    let before = text.as_deref().map(|text| Plan::check(text, Mode::Light));
+    let before = text.as_deref().map(Plan::check);
     if let Some(checked) = &before
         && checked.status == Some(Status::Approved)
     {
@@ -254,7 +254,7 @@ fn judge_plan(path: &Path, relative: &Path, name: &str, tool: &str, payload: &Va
     }
     let (written, ticket) = match text_after(payload, text.as_deref()) {
         Some(after) => {
-            let after = Plan::check(&after, Mode::Light);
+            let after = Plan::check(&after);
             (
                 approval_written(before.as_ref(), &after),
                 ticket_or(&after, name),
@@ -656,9 +656,6 @@ struct HumanOnly {
     reason: fn(&str) -> String,
 }
 
-/// `scenario confirm` joins this list with the milestone that adds `.feature`
-/// files.
-///
 /// `decision approve` and `decision record` write the insert-only decision log
 /// (decision-entry.md §8): the first records the draft the developer reviewed,
 /// the second writes past the draft altogether. Both are the developer's —

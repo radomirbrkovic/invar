@@ -7,8 +7,8 @@ components meet (§14.3, §15).
 
 ## Belongs here
 
-- `formats/` — the on-disk formats as written specifications: the `.feature`
-  metadata block (§4), the Plan header and required sections (§4a), the
+- `formats/` — the on-disk formats as written specifications: the Plan header
+  and required sections (§4a), the
   decision-entry format (§7), `invar.yaml` (§6), the `invar-lock:` line of an
   acceptance test, the JUnit XML the core reads from a test run. Precise enough that two
   independent implementations split the same file at the same byte.

@@ -61,7 +61,8 @@ that cites them as authoritative; do not recreate the task files.
 
 ```
 contracts/   public formats (plan-header, invar-yaml, decision-entry,
-             acceptance-lock, test-results, feature-metadata) and fixtures
+             acceptance-lock, test-results, plan-audit, plan-render,
+             approval-signature, business-context) and fixtures
 core/        Rust CLI: every check and verdict
 plugin/      hooks, agents, skills, launcher; NOTES.md is the engineering log
 editors/     editor extensions, shells over `invar plan render --json`:

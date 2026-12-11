@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::{Report, drafts, file, spec_for};
-use crate::format::plan::{Mode, Status};
+use crate::format::plan::Status;
 use crate::fs::ProjectRoot;
 use crate::fs::plans::LookupError;
 
-/// A valid light-mode draft for `ticket`.
+/// A valid draft for `ticket`.
 fn plan_text(ticket: &str) -> String {
     format!(
         "---\nTicket: {ticket}\nModule: orders\nStatus: draft\nApproved-by:\n\
@@ -61,12 +61,12 @@ fn assert_mentions(report: &Report, needles: &[&str]) {
 }
 
 fn validate(root: &ProjectRoot, spec: &Path) -> Report {
-    file(root, spec, Mode::Light)
+    file(root, spec)
 }
 
 /// What `plan validate <TICKET>` does: look the Plan up, then validate it.
-fn ticket(root: &ProjectRoot, query: &str, mode: Mode) -> Result<Report, LookupError> {
-    Ok(file(root, &spec_for(root, query)?, mode))
+fn ticket(root: &ProjectRoot, query: &str) -> Result<Report, LookupError> {
+    Ok(file(root, &spec_for(root, query)?))
 }
 
 // --- valid ------------------------------------------------------------------
@@ -260,7 +260,7 @@ fn by_ticket_validates_the_matching_plan() {
     let (_dir, root) = project();
     let spec = write_plan(&root, "PROJ-412-reserve-stock", &plan_text("PROJ-412"));
     write_plan(&root, "PROJ-500-refunds", "broken");
-    let report = ticket(&root, "PROJ-412", Mode::Light).unwrap();
+    let report = ticket(&root, "PROJ-412").unwrap();
     assert!(report.is_valid(), "{}", report.problems);
     assert_eq!(report.spec, spec);
 }
@@ -270,7 +270,7 @@ fn by_ticket_still_validates_a_malformed_name_or_a_missing_spec() {
     let (_dir, root) = project();
     let text = plan_text("PROJ-7").replace("## Scope\n", "## Scoop\n");
     write_plan(&root, "PROJ-7-Bad_Name", &text);
-    let report = ticket(&root, "PROJ-7", Mode::Light).unwrap();
+    let report = ticket(&root, "PROJ-7").unwrap();
     assert_mentions(
         &report,
         &[
@@ -280,7 +280,7 @@ fn by_ticket_still_validates_a_malformed_name_or_a_missing_spec() {
     );
 
     fs::create_dir_all(root.plans_dir().join("PROJ-8-empty")).unwrap();
-    let report = ticket(&root, "PROJ-8", Mode::Light).unwrap();
+    let report = ticket(&root, "PROJ-8").unwrap();
     assert_mentions(&report, &["there is no `spec.md`"]);
 }
 
@@ -290,11 +290,11 @@ fn by_ticket_returns_lookup_errors_that_leave_nothing_to_validate() {
     write_plan(&root, "PROJ-412-reserve-stock", &plan_text("PROJ-412"));
     write_plan(&root, "PROJ-412-other", &plan_text("PROJ-412"));
     assert!(matches!(
-        ticket(&root, "PROJ-412", Mode::Light),
+        ticket(&root, "PROJ-412"),
         Err(LookupError::Ambiguous { .. })
     ));
     assert!(matches!(
-        ticket(&root, "PROJ-41", Mode::Light),
+        ticket(&root, "PROJ-41"),
         Err(LookupError::NotFound { .. })
     ));
 }
@@ -319,7 +319,7 @@ fn drafts_skips_approved_plans_and_keeps_unreadable_status() {
     );
     fs::create_dir_all(root.plans_dir().join("PROJ-4-no-spec")).unwrap();
 
-    let reports = drafts(&root, Mode::Light).unwrap().unwrap();
+    let reports = drafts(&root).unwrap().unwrap();
     let names: Vec<String> = reports
         .iter()
         .map(|r| {
@@ -346,5 +346,5 @@ fn drafts_without_a_plans_directory_is_none() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("invar.yaml"), "").unwrap();
     let root = ProjectRoot::for_test(dir.path());
-    assert!(drafts(&root, Mode::Light).unwrap().is_none());
+    assert!(drafts(&root).unwrap().is_none());
 }

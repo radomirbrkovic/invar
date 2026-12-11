@@ -1,4 +1,4 @@
-//! `invar init` (M1-15): scaffolding a project for light mode.
+//! `invar init` (M1-15): scaffolding a project.
 //!
 //! **The directory `init` runs in is the project root** — the directory that
 //! will hold `invar.yaml`, which is how every other command finds it. In a
@@ -9,7 +9,7 @@
 //!
 //! What it makes:
 //!
-//! - `invar.yaml`, with `scenarios: false` written explicitly (L-2);
+//! - `invar.yaml`, with the optional keys shown commented out;
 //! - `.invar/plans/` and `.invar/decisions/`;
 //! - `AI_CONTEXT.md` and `BUSINESS_CONTEXT.md`: the marker and the section
 //!   headings, **never content** (§5, §5a). The headings are language-neutral:
@@ -73,17 +73,12 @@ const GITATTRIBUTES: &str = ".gitattributes";
 const GITIGNORE: &str = ".gitignore";
 const SETTINGS: &str = ".claude/settings.json";
 
-/// `invar.yaml` as `init` writes it: `scenarios: false` stated outright, the
-/// optional keys shown commented out. The core reads this file and never
+/// `invar.yaml` as `init` writes it: the optional keys shown commented out. The core reads this file and never
 /// writes it back, so it is the team's from the first run.
 pub const INVAR_YAML: &str = "\
 # invar.yaml — written by `invar init`, and yours from here on: invar reads it and never
 # writes it back. Every key is described in contracts/formats/invar-yaml.md in the invar
 # repository.
-
-# The shape of a Plan. `false` is light mode: acceptance criteria live in the Plan, and
-# there are no .feature files.
-scenarios: false
 
 # Uncomment to change a default.
 #

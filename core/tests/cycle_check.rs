@@ -236,7 +236,7 @@ fn failed(assert: Assert, parts: &[&str]) -> (String, String) {
 
 #[test]
 fn with_no_key_at_the_base_the_check_is_off() {
-    let project = Project::new("scenarios: false\n");
+    let project = Project::new("# invar.yaml\n");
     project.change_a_model();
     project.check().success().stdout(contains(
         "cycle check: off: main:invar.yaml has no `cycle.required_paths`",
@@ -245,7 +245,7 @@ fn with_no_key_at_the_base_the_check_is_off() {
 
 #[test]
 fn with_no_invar_yaml_at_the_base_the_check_is_off() {
-    let project = Project::new("scenarios: false\n");
+    let project = Project::new("# invar.yaml\n");
     project.git(&["checkout", "-q", "main"]);
     project.git(&["rm", "-q", "invar.yaml"]);
     project.commit("no invar.yaml on main");
@@ -258,7 +258,7 @@ fn with_no_invar_yaml_at_the_base_the_check_is_off() {
 
 #[test]
 fn a_key_added_only_on_the_branch_leaves_the_check_off_with_a_note() {
-    let project = Project::new("scenarios: false\n");
+    let project = Project::new("# invar.yaml\n");
     project.write("invar.yaml", REQUIRED);
     project.change_a_model();
     let assert = project.check().success();
@@ -458,7 +458,7 @@ fn a_branch_that_removes_a_pattern_is_checked_against_the_bases_list() {
         "{out}"
     );
     // Removing the whole section is the same.
-    project.write("invar.yaml", "scenarios: false\n");
+    project.write("invar.yaml", "# invar.yaml\n");
     project.commit("no list");
     failed(project.check(), &["app/Models/Order.php"]);
 }
@@ -615,7 +615,7 @@ fn required_names_each_path_a_pattern_matches_and_ends_with_one_line() {
 
 #[test]
 fn required_reads_the_working_tree_and_with_no_list_requires_nothing() {
-    let project = Project::new("scenarios: false\n");
+    let project = Project::new("# invar.yaml\n");
     project
         .invar(&["cycle", "required", "app/Models/Order.php"])
         .success()

@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::{Acceptance, Approval, Mode, Plan, PlanError, Status};
+use super::{Acceptance, Approval, Plan, PlanError, Status};
 use crate::diagnostics::Diagnostics;
 
 // --- fixtures ---------------------------------------------------------------
@@ -36,26 +36,25 @@ fn contract_example(number: &str) -> String {
         + "\n"
 }
 
-/// Contract example 9.1: a valid light-mode draft.
+/// Contract example 9.1: a valid draft.
 fn valid() -> String {
     contract_example("9.1")
 }
 
 fn parse(text: &str) -> Plan {
-    Plan::parse(text, Mode::Light)
-        .unwrap_or_else(|problems| panic!("expected a valid Plan:\n{problems}"))
+    Plan::parse(text).unwrap_or_else(|problems| panic!("expected a valid Plan:\n{problems}"))
 }
 
-fn problems(text: &str, mode: Mode) -> Diagnostics {
-    match Plan::parse(text, mode) {
+fn problems(text: &str) -> Diagnostics {
+    match Plan::parse(text) {
         Ok(_) => panic!("expected an invalid Plan"),
         Err(problems) => problems,
     }
 }
 
 /// Every message, `line N: ` prefixed where there is a line.
-fn messages(text: &str, mode: Mode) -> Vec<String> {
-    problems(text, mode)
+fn messages(text: &str) -> Vec<String> {
+    problems(text)
         .to_string()
         .lines()
         .map(str::to_owned)
@@ -122,28 +121,8 @@ fn contract_9_1_sections_are_found_in_order() {
 }
 
 #[test]
-fn contract_9_4_reports_both_problems_in_scenarios_mode() {
-    let found = messages(&contract_example("9.4"), Mode::Scenarios);
-    assert!(
-        found
-            .iter()
-            .any(|m| m.contains("missing required section `## Implementation context`")),
-        "{found:#?}"
-    );
-    assert!(
-        found
-            .iter()
-            .any(|m| m.contains("`## Scenarios to delete` is empty") && m.contains("_none_")),
-        "{found:#?}"
-    );
-    assert_eq!(found.len(), 2, "{found:#?}");
-}
-
-#[test]
-fn contract_9_4_in_light_mode_lacks_criteria_and_context_but_not_scenarios() {
-    // The scenario sections are ignored in light mode (D-9): the empty
-    // `## Scenarios to delete` is not reported there.
-    let found = messages(&contract_example("9.4"), Mode::Light);
+fn contract_9_4_lacks_criteria_and_context() {
+    let found = messages(&contract_example("9.4"));
     assert!(
         found.iter().any(|m| m.contains("`## Acceptance criteria`")),
         "{found:#?}"
@@ -154,7 +133,6 @@ fn contract_9_4_in_light_mode_lacks_criteria_and_context_but_not_scenarios() {
             .any(|m| m.contains("`## Implementation context`")),
         "{found:#?}"
     );
-    assert!(!found.iter().any(|m| m.contains("Scenarios")), "{found:#?}");
     assert_eq!(found.len(), 2, "{found:#?}");
 }
 
@@ -163,7 +141,7 @@ fn contract_9_5_empty_acceptance_criteria_is_reported() {
     // 9.5 is 9.1 with the criteria removed and the heading kept.
     let criteria = parse(&valid()).acceptance_criteria().unwrap().to_owned();
     let text = replace(&valid(), &criteria, "\n");
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].contains("`## Acceptance criteria` is empty"),
@@ -194,8 +172,8 @@ fn round_trip_is_byte_identical() {
     ];
     for (index, text) in variants.iter().enumerate() {
         // A variant that is not a valid Plan is a broken fixture, not a pass.
-        let plan = Plan::parse(text, Mode::Light)
-            .unwrap_or_else(|p| panic!("variant {index} does not parse:\n{p}"));
+        let plan =
+            Plan::parse(text).unwrap_or_else(|p| panic!("variant {index} does not parse:\n{p}"));
         assert_eq!(plan.to_text(), *text, "variant {index} did not round-trip");
     }
 }
@@ -231,7 +209,7 @@ fn an_approval_keeps_line_endings_and_inline_comments() {
         "Approved-by:\r\n",
         "Approved-by: # filled by plan approve\r\n",
     );
-    let mut plan = Plan::parse(&original, Mode::Light).unwrap();
+    let mut plan = Plan::parse(&original).unwrap();
     plan.approve(approval()).unwrap();
     let text = plan.to_text();
 
@@ -245,7 +223,7 @@ fn an_approval_keeps_line_endings_and_inline_comments() {
         "an LF crept into a CRLF file"
     );
     // And it reads back as what was written.
-    let reread = Plan::parse(&text, Mode::Light).unwrap();
+    let reread = Plan::parse(&text).unwrap();
     assert_eq!(reread.header().approved_by.as_deref(), Some("rade"));
 }
 
@@ -346,7 +324,7 @@ fn any_other_acceptance_value_is_an_error_naming_the_line() {
             "Approved-checksum:\n",
             &format!("Approved-checksum:\nAcceptance: {value}\n"),
         );
-        let problems = Plan::parse(&text, Mode::Light).unwrap_err();
+        let problems = Plan::parse(&text).unwrap_err();
         let line = text
             .lines()
             .position(|l| l.starts_with("Acceptance:"))
@@ -492,9 +470,7 @@ fn an_approval_id_that_is_not_32_lowercase_hex_digits_is_an_error() {
             "Approved-checksum:\n",
             &format!("Approved-checksum:\nApproval-id: {value}\n"),
         );
-        let rendered = Plan::parse(&text, Mode::Light)
-            .unwrap_err()
-            .render(Path::new("spec.md"));
+        let rendered = Plan::parse(&text).unwrap_err().render(Path::new("spec.md"));
         assert!(
             rendered.contains("`Approval-id` must be 32 lowercase hex digits")
                 && rendered.contains(&format!("found `{value}`")),
@@ -566,7 +542,7 @@ fn the_first_line_must_be_exactly_the_delimiter() {
         (format!("--- \n{}", &text[4..]), "remove the spaces"),
         (format!("# Plan\n{text}"), "starts with its header"),
     ] {
-        let found = messages(&broken, Mode::Light);
+        let found = messages(&broken);
         assert_eq!(found.len(), 1, "{found:#?}");
         assert!(
             found[0].starts_with("line 1: the first line must be exactly `---`"),
@@ -584,9 +560,9 @@ fn a_bom_before_the_delimiter_is_allowed() {
 
 #[test]
 fn an_empty_file_and_an_unclosed_header_are_errors() {
-    assert!(messages("", Mode::Light)[0].contains("empty"));
+    assert!(messages("")[0].contains("empty"));
     let unclosed = "---\nTicket: SHOP-1\nModule: orders\n";
-    let found = messages(unclosed, Mode::Light);
+    let found = messages(unclosed);
     assert!(found[0].contains("never closed"), "{found:#?}");
 }
 
@@ -605,7 +581,7 @@ fn only_the_first_two_delimiters_count() {
 fn status_accepts_only_draft_and_approved() {
     for bad in ["Draft", "APPROVED", "pending", ""] {
         let text = replace(&valid(), "Status: draft\n", &format!("Status: {bad}\n"));
-        let found = messages(&text, Mode::Light);
+        let found = messages(&text);
         assert!(
             found
                 .iter()
@@ -621,7 +597,7 @@ fn the_three_approval_keys_must_be_present_even_when_empty() {
     for key in ["Approved-by:\n", "Approved-at:\n", "Approved-checksum:\n"] {
         text = replace(&text, key, "");
     }
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     for key in ["Approved-by", "Approved-at", "Approved-checksum"] {
         assert!(
             found
@@ -648,7 +624,7 @@ fn lockfile_checksum_may_be_absent_empty_or_a_digest() {
         "Approved-checksum:\n",
         "Approved-checksum:\nLockfile-checksum: md5:abc\n",
     );
-    assert!(messages(&malformed, Mode::Light)[0].contains("`Lockfile-checksum` must be `sha256:`"));
+    assert!(messages(&malformed)[0].contains("`Lockfile-checksum` must be `sha256:`"));
 }
 
 #[test]
@@ -685,7 +661,7 @@ fn values_are_checked_against_the_contract() {
             "64 lowercase hex",
         ),
     ] {
-        let found = messages(&replace(&valid(), from, to), Mode::Light);
+        let found = messages(&replace(&valid(), from, to));
         assert!(
             found.iter().any(|m| m.contains(expected)),
             "{to}: {found:#?}"
@@ -703,10 +679,7 @@ fn values_are_checked_against_the_contract() {
 fn unknown_keys_are_preserved_and_a_case_slip_is_pointed_out() {
     // `ticket` is an unknown key — permitted (D-2) — so the error is the
     // missing `Ticket`, with a hint at the likely cause.
-    let found = messages(
-        &replace(&valid(), "Ticket: SHOP-214", "ticket: SHOP-214"),
-        Mode::Light,
-    );
+    let found = messages(&replace(&valid(), "Ticket: SHOP-214", "ticket: SHOP-214"));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("no `Ticket` key"), "{found:#?}");
     assert!(
@@ -730,7 +703,7 @@ fn a_duplicated_key_is_an_error() {
         "Module: orders\n",
         "Module: orders\nModule: billing\n",
     );
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(
         found,
         ["line 4: `Module` appears twice (first on line 3); keep one of them"]
@@ -752,7 +725,7 @@ fn header_lines_must_be_flat_key_value_lines() {
             "Status: draft\n",
             &format!("Status: draft\n{line}\n"),
         );
-        let found = messages(&text, Mode::Light);
+        let found = messages(&text);
         assert!(
             found
                 .iter()
@@ -819,7 +792,7 @@ fn every_missing_section_is_reported_in_one_run() {
     // section goes with its text, since list items that joined the criteria
     // would be criteria without ids. The problems left are exactly the three
     // missing headings.
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(
         found,
         [
@@ -841,7 +814,7 @@ fn misspelled_headings_are_reported_where_they_are() {
             "## Open Questions/Answers",
             1,
         );
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 4, "{found:#?}");
     for (fragment, should_be) in [
         (
@@ -875,7 +848,7 @@ fn sections_out_of_order_are_reported() {
         &format!("## Intent\n{intent}## Scope\n{scope}"),
         &format!("## Scope\n{scope}## Intent\n{intent}"),
     );
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].contains("`## Intent` is out of order"),
@@ -887,7 +860,7 @@ fn sections_out_of_order_are_reported() {
 #[test]
 fn a_repeated_required_section_is_reported() {
     let text = format!("{}\n## Intent\nMore intent.\n", valid());
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("`## Intent` appears again"), "{found:#?}");
 }
@@ -907,27 +880,14 @@ fn additional_sections_are_allowed_anywhere() {
 }
 
 #[test]
-fn scenario_sections_are_ignored_in_light_mode() {
-    // D-9: present, even empty, they are ordinary additional sections.
+fn the_retired_scenario_sections_are_ordinary_additional_sections() {
+    // D-9: a Plan written for 1.0.0 may still carry them, even empty.
     let text = replace(
         &valid(),
         "## Implementation context\n",
         "## Scenarios to write\n\n## Scenarios to delete\n\n## Implementation context\n",
     );
     parse(&text);
-}
-
-#[test]
-fn scenarios_mode_requires_its_own_list() {
-    let found = messages(&valid(), Mode::Scenarios);
-    assert!(
-        found.iter().any(|m| m.contains("`## Scenarios to write`")),
-        "{found:#?}"
-    );
-    assert!(
-        found.iter().any(|m| m.contains("`## Scenarios to delete`")),
-        "{found:#?}"
-    );
 }
 
 #[test]
@@ -940,7 +900,7 @@ fn every_required_section_must_have_content() {
             &format!("## {heading}\n{content}"),
             &format!("## {heading}\n\n"),
         );
-        let found = messages(&text, Mode::Light);
+        let found = messages(&text);
         assert_eq!(found.len(), 1, "{heading}: {found:#?}");
         assert!(
             found[0].contains(&format!("`## {heading}` is empty")),
@@ -953,7 +913,7 @@ fn every_required_section_must_have_content() {
 fn none_does_not_count_as_acceptance_criteria() {
     let criteria = parse(&valid()).acceptance_criteria().unwrap().to_owned();
     let text = replace(&valid(), &criteria, "_none_\n\n");
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].contains("`_none_` is not accepted here"),
@@ -972,7 +932,7 @@ fn with_criteria(content: &str) -> String {
 /// `content` as the acceptance criteria is rejected, and as nothing else than
 /// an empty section.
 fn assert_criteria_rejected(content: &str) {
-    let found = messages(&with_criteria(content), Mode::Light);
+    let found = messages(&with_criteria(content));
     assert_eq!(found.len(), 1, "{content:?}: {found:#?}");
     assert!(
         found[0].contains("`## Acceptance criteria` is empty"),
@@ -1053,7 +1013,7 @@ fn real_criteria_are_accepted_in_every_list_form() {
         // An item's own margin of one space.
         " - AC1: Given x, then y.\n - AC2: Given y, then z.",
     ] {
-        Plan::parse(&with_criteria(content), Mode::Light)
+        Plan::parse(&with_criteria(content))
             .unwrap_or_else(|problems| panic!("{content:?} was refused:\n{problems}"));
     }
 }
@@ -1068,7 +1028,7 @@ fn a_comment_is_not_content_in_any_required_section() {
             &format!("## {heading}\n{content}"),
             &format!("## {heading}\n<!-- todo -->\n\n"),
         );
-        let found = messages(&text, Mode::Light);
+        let found = messages(&text);
         assert_eq!(found.len(), 1, "{heading}: {found:#?}");
         assert!(
             found[0].contains(&format!("`## {heading}` is empty")),
@@ -1102,7 +1062,7 @@ fn a_heading_on_the_last_line_without_a_line_ending_is_an_empty_section() {
 
 #[test]
 fn an_empty_header_reports_every_missing_key() {
-    let found = messages("---\n---\n", Mode::Light);
+    let found = messages("---\n---\n");
     let missing = found
         .iter()
         .filter(|m| m.contains("the header has no `"))
@@ -1143,7 +1103,7 @@ fn header_and_section_problems_are_reported_together() {
         "## Rejected alternatives",
         "## Rejected Alternatives",
     );
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].starts_with("line 4: `Status`"), "{found:#?}");
     assert!(
@@ -1160,11 +1120,11 @@ fn read_approve_write_read() {
     let path = dir.path().join("spec.md");
     fs::write(&path, valid()).unwrap();
 
-    let mut plan = Plan::read(&path, Mode::Light).unwrap();
+    let mut plan = Plan::read(&path).unwrap();
     plan.approve(approval()).unwrap();
     plan.write(&path).unwrap();
 
-    let reread = Plan::read(&path, Mode::Light).unwrap();
+    let reread = Plan::read(&path).unwrap();
     assert_eq!(reread.header().status, Status::Approved);
     assert_eq!(reread.body(), parse(&valid()).body());
     // The atomic write leaves nothing behind.
@@ -1181,7 +1141,7 @@ fn an_invalid_file_names_its_path_and_every_problem() {
     let path = dir.path().join("spec.md");
     fs::write(&path, replace(&valid(), "Status: draft", "Status: done")).unwrap();
 
-    let err = Plan::read(&path, Mode::Light).unwrap_err();
+    let err = Plan::read(&path).unwrap_err();
     assert!(matches!(err, PlanError::Invalid { .. }), "{err:?}");
     let message = err.to_string();
     assert!(
@@ -1199,24 +1159,12 @@ fn invalid_utf8_and_a_missing_file_are_reported() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("spec.md");
     assert!(matches!(
-        Plan::read(&path, Mode::Light),
+        Plan::read(&path),
         Err(PlanError::Unreadable { .. })
     ));
     fs::write(&path, b"---\nTicket: SHOP-1\xE9\n---\n").unwrap();
-    let message = Plan::read(&path, Mode::Light).unwrap_err().to_string();
+    let message = Plan::read(&path).unwrap_err().to_string();
     assert!(message.contains("not valid UTF-8"), "{message}");
-}
-
-#[test]
-fn the_mode_follows_scenarios_in_invar_yaml() {
-    use crate::format::config::Config;
-    let light = Config::default();
-    assert_eq!(Mode::of(&light), Mode::Light);
-    let scenarios = Config {
-        scenarios: true,
-        ..Config::default()
-    };
-    assert_eq!(Mode::of(&scenarios), Mode::Scenarios);
 }
 
 #[test]
@@ -1238,7 +1186,7 @@ fn the_body_digest_survives_a_crlf_checkout() {
 
 #[test]
 fn check_of_a_valid_plan_has_no_problems_and_reads_ticket_and_status() {
-    let checked = Plan::check(&valid(), Mode::Light);
+    let checked = Plan::check(&valid());
     assert!(checked.problems.is_empty(), "{}", checked.problems);
     assert_eq!(checked.ticket, Some(("SHOP-214".to_owned(), 2)));
     assert_eq!(checked.status, Some(Status::Draft));
@@ -1253,15 +1201,12 @@ fn check_reads_ticket_and_status_when_other_fields_are_wrong() {
         .replace("Module: orders", "Module: or-ders")
         .replace("Status: draft", "Status: approved")
         .replace("## Scope\n", "## Scoped\n");
-    let checked = Plan::check(&text, Mode::Light);
+    let checked = Plan::check(&text);
     assert_eq!(checked.problems.len(), 2, "{}", checked.problems);
     assert_eq!(checked.ticket, Some(("SHOP-214".to_owned(), 2)));
     assert_eq!(checked.status, Some(Status::Approved));
     // `parse` agrees on the problems.
-    assert_eq!(
-        problems(&text, Mode::Light).to_string(),
-        checked.problems.to_string()
-    );
+    assert_eq!(problems(&text).to_string(), checked.problems.to_string());
 }
 
 #[test]
@@ -1269,7 +1214,7 @@ fn check_does_not_report_a_ticket_or_status_that_is_malformed() {
     let text = valid()
         .replace("Ticket: SHOP-214", "Ticket: shop-214")
         .replace("Status: draft", "Status: Draft");
-    let checked = Plan::check(&text, Mode::Light);
+    let checked = Plan::check(&text);
     assert_eq!(checked.problems.len(), 2, "{}", checked.problems);
     assert_eq!(checked.ticket, None);
     assert_eq!(checked.status, None);
@@ -1279,11 +1224,7 @@ fn check_does_not_report_a_ticket_or_status_that_is_malformed() {
 fn check_reads_the_approval_values_well_formed_or_not_and_only_from_the_header() {
     // `plan guard` asks whether an edit fills one (#153): a malformed value is
     // filled all the same, and the body is not the header.
-    assert!(
-        Plan::check(&valid(), Mode::Light)
-            .approval_values
-            .is_empty()
-    );
+    assert!(Plan::check(&valid()).approval_values.is_empty());
     let text = valid()
         .replace("Approved-by:", "Approved-by: rade")
         .replace("Approved-at:", "Approved-at: tomorrow")
@@ -1291,7 +1232,7 @@ fn check_reads_the_approval_values_well_formed_or_not_and_only_from_the_header()
             "---\n\n## Ticket\n",
             "Acceptance: skipped\n---\n\n## Ticket\nApproved-checksum: x\n",
         );
-    let checked = Plan::check(&text, Mode::Light);
+    let checked = Plan::check(&text);
     assert!(!checked.problems.is_empty());
     assert_eq!(
         checked.approval_values,
@@ -1305,7 +1246,7 @@ fn check_reads_the_approval_values_well_formed_or_not_and_only_from_the_header()
 
 #[test]
 fn check_without_a_header_reports_only_that() {
-    let checked = Plan::check("## Ticket\nno header\n", Mode::Light);
+    let checked = Plan::check("## Ticket\nno header\n");
     assert_eq!(checked.problems.len(), 1);
     assert_eq!(checked.ticket, None);
     assert_eq!(checked.status, None);
@@ -1325,7 +1266,7 @@ fn line_of(text: &str, needle: &str) -> usize {
 /// `at`, and mentioning `what`.
 fn assert_criteria_problem(content: &str, at: &str, what: &str) {
     let text = with_criteria(content);
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{content:?}: {found:#?}");
     let prefix = format!("line {}: ", line_of(&text, at));
     assert!(found[0].starts_with(&prefix), "{prefix}: {found:#?}");
@@ -1373,7 +1314,7 @@ fn a_word_that_starts_like_an_id_is_only_a_missing_id() {
 #[test]
 fn a_duplicate_id_is_refused_at_the_second_one() {
     let text = with_criteria("- AC1: First.\n- AC2: Second.\n- AC2: Third.");
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(
         found,
         [format!(
@@ -1421,10 +1362,9 @@ fn a_gap_a_bad_item_may_fill_is_not_reported_on_top_of_it() {
         "this criterion has no id",
     );
     // One bad item cannot explain two missing ids.
-    let found = messages(
-        &with_criteria("- AC1: First.\n- Second has none.\n- AC4: Fourth."),
-        Mode::Light,
-    );
+    let found = messages(&with_criteria(
+        "- AC1: First.\n- Second has none.\n- AC4: Fourth.",
+    ));
     assert_eq!(found.len(), 2, "{found:#?}");
 }
 
@@ -1458,11 +1398,7 @@ fn an_indented_item_with_an_id_is_a_criterion_and_not_a_continuation() {
         "Third",
         "`AC2` is missing",
     );
-    Plan::parse(
-        &with_criteria("  - AC1: First.\n  - AC2: Second."),
-        Mode::Light,
-    )
-    .unwrap();
+    Plan::parse(&with_criteria("  - AC1: First.\n  - AC2: Second.")).unwrap();
 }
 
 #[test]
@@ -1488,10 +1424,9 @@ fn a_placeholder_after_an_id_is_still_a_placeholder() {
 
 #[test]
 fn every_id_problem_is_reported_in_one_run() {
-    let found = messages(
-        &with_criteria("Intro.\n- AC1: A.\n- AC1: B.\n- ac2: C.\n- AC6: D.\n- AC3: E."),
-        Mode::Light,
-    );
+    let found = messages(&with_criteria(
+        "Intro.\n- AC1: A.\n- AC1: B.\n- ac2: C.\n- AC6: D.\n- AC3: E.",
+    ));
     for needle in [
         "every criterion is a numbered",
         "`AC1` appears again",
@@ -1509,7 +1444,7 @@ fn every_id_problem_is_reported_in_one_run() {
 fn crlf_does_not_change_the_lines_or_the_verdict() {
     let text = with_criteria("- AC1: First.\n- AC3: Third.");
     let at = line_of(&text, "Third");
-    let found = messages(&text.replace('\n', "\r\n"), Mode::Light);
+    let found = messages(&text.replace('\n', "\r\n"));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].starts_with(&format!("line {at}: `AC3` follows")),
@@ -1530,7 +1465,7 @@ const UNNUMBERED: &str = "- Given x, then y.\n- Given z, then w.\nA closing rema
 fn an_approved_plan_with_no_ids_at_all_is_valid_as_it_was_approved() {
     parse(&as_approved(&with_criteria(UNNUMBERED)));
     // `Status` is what decides: the same text as a draft is not valid.
-    assert_eq!(messages(&with_criteria(UNNUMBERED), Mode::Light).len(), 3);
+    assert_eq!(messages(&with_criteria(UNNUMBERED)).len(), 3);
     // Malformed ids are no ids: 1.5.0 read them as prose.
     parse(&as_approved(&with_criteria("- ac1: Given x, then y.")));
 }
@@ -1543,7 +1478,7 @@ fn an_approved_plan_with_some_ids_is_held_to_every_rule() {
         ("- AC2: A.\n- AC1: B.", "out of order"),
         ("- AC1: A.\n- B has none.", "this criterion has no id"),
     ] {
-        let found = messages(&as_approved(&with_criteria(content)), Mode::Light);
+        let found = messages(&as_approved(&with_criteria(content)));
         assert_eq!(found.len(), 1, "{content:?}: {found:#?}");
         assert!(found[0].contains(what), "{what:?}: {found:#?}");
     }
@@ -1551,7 +1486,7 @@ fn an_approved_plan_with_some_ids_is_held_to_every_rule() {
 
 #[test]
 fn an_approved_plan_with_no_criteria_is_still_refused() {
-    let found = messages(&as_approved(&with_criteria("TBD")), Mode::Light);
+    let found = messages(&as_approved(&with_criteria("TBD")));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].contains("`## Acceptance criteria` is empty"),
@@ -1562,8 +1497,8 @@ fn an_approved_plan_with_no_criteria_is_still_refused() {
 #[test]
 fn a_new_approval_is_held_to_the_rules_whatever_the_status_says() {
     let approved = as_approved(&with_criteria(UNNUMBERED));
-    assert_eq!(Plan::problems_as_draft(&approved, Mode::Light).len(), 3);
-    assert!(Plan::problems_as_draft(&valid(), Mode::Light).is_empty());
+    assert_eq!(Plan::problems_as_draft(&approved).len(), 3);
+    assert!(Plan::problems_as_draft(&valid()).is_empty());
 }
 
 #[test]
@@ -1571,8 +1506,8 @@ fn a_plan_just_reset_to_draft_reads_back_with_its_body_as_it_was() {
     let mut plan = parse(&as_approved(&with_criteria(UNNUMBERED)));
     plan.reset_to_draft();
     let text = plan.to_text();
-    assert!(Plan::parse(&text, Mode::Light).is_err());
-    Plan::parse_reset(&text, Mode::Light).unwrap();
+    assert!(Plan::parse(&text).is_err());
+    Plan::parse_reset(&text).unwrap();
 }
 
 fn fixture_approved_under_1_5_0() -> String {
@@ -1588,17 +1523,6 @@ fn the_plan_approved_under_1_5_0_is_valid_and_has_no_ids() {
     assert!(!plan.acceptance_criteria().unwrap().contains("AC1"));
 }
 
-#[test]
-fn the_new_rules_do_not_apply_with_scenarios() {
-    // Both are ordinary additional sections there (D-17).
-    let text = contract_example("9.4").replace(
-        "## Scenarios to delete\n",
-        "## Scenarios to delete\n_none_\n\n## Acceptance criteria\nnot numbered\n\n\
-         ## Acceptance tests to change\n\n## Implementation context\n- AI_CONTEXT: x\n",
-    );
-    Plan::parse(&text, Mode::Scenarios).unwrap();
-}
-
 // --- `## Acceptance tests to change` (plan-header.md §6.5, D-17) -------------
 
 /// Example 9.1 with `content` as the section, right after the criteria.
@@ -1612,7 +1536,7 @@ fn with_tests_to_change(content: &str) -> String {
 
 fn assert_tests_to_change_problem(content: &str, at: &str, what: &str) {
     let text = with_tests_to_change(content);
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{content:?}: {found:#?}");
     let prefix = format!("line {}: ", line_of(&text, at));
     assert!(found[0].starts_with(&prefix), "{prefix}: {found:#?}");
@@ -1630,7 +1554,7 @@ fn the_section_is_optional_and_its_valid_forms_pass() {
         // Only the first two separators are separators.
         "- tests/A.php — change — the rule moved — see SHOP-9\n",
     ] {
-        Plan::parse(&with_tests_to_change(content), Mode::Light)
+        Plan::parse(&with_tests_to_change(content))
             .unwrap_or_else(|problems| panic!("{content:?} was refused:\n{problems}"));
     }
 }
@@ -1648,7 +1572,7 @@ fn an_item_without_a_path_an_action_or_a_reason_is_refused_at_its_line() {
     ] {
         let text = with_tests_to_change(content);
         let line = line_of(&text, "## Acceptance tests to change") + 1;
-        let found = messages(&text, Mode::Light);
+        let found = messages(&text);
         assert_eq!(found.len(), 1, "{content:?}: {found:#?}");
         assert!(
             found[0].starts_with(&format!("line {line}: ")),
@@ -1660,7 +1584,7 @@ fn an_item_without_a_path_an_action_or_a_reason_is_refused_at_its_line() {
 
 #[test]
 fn an_item_missing_two_parts_reports_both() {
-    let found = messages(&with_tests_to_change("- tests/A.php —\n"), Mode::Light);
+    let found = messages(&with_tests_to_change("- tests/A.php —\n"));
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].contains("has no action"), "{found:#?}");
     assert!(found[1].contains("has no reason"), "{found:#?}");
@@ -1721,7 +1645,7 @@ fn the_section_appears_once_in_its_place_spelled_exactly() {
     let item = "- tests/A.php — change — why\n";
 
     let twice = with_tests_to_change(&format!("{item}\n## Acceptance tests to change\n{item}"));
-    let found = messages(&twice, Mode::Light);
+    let found = messages(&twice);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("appears again"), "{found:#?}");
 
@@ -1730,7 +1654,7 @@ fn the_section_appears_once_in_its_place_spelled_exactly() {
         "## Acceptance criteria\n",
         &format!("## Acceptance tests to change\n{item}\n## Acceptance criteria\n"),
     );
-    let found = messages(&misplaced, Mode::Light);
+    let found = messages(&misplaced);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("is out of order"), "{found:#?}");
 
@@ -1738,7 +1662,7 @@ fn the_section_appears_once_in_its_place_spelled_exactly() {
         "## Acceptance tests to change",
         "## Acceptance Tests To Change",
     );
-    let found = messages(&misspelled, Mode::Light);
+    let found = messages(&misspelled);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].contains("should be `## Acceptance tests to change`"),
@@ -1833,7 +1757,7 @@ fn emphasis_in_the_text_of_a_criterion_stays_fine() {
         "- AC1: _AC2_ is only a name here.",
         "- AC1: Given a paid order,\n  **AC2** is its code, and it is refused.",
     ] {
-        Plan::parse(&with_criteria(content), Mode::Light)
+        Plan::parse(&with_criteria(content))
             .unwrap_or_else(|problems| panic!("{content:?} was refused:\n{problems}"));
     }
 }
@@ -1862,10 +1786,9 @@ fn an_emphasised_id_fills_a_gap() {
 fn an_emphasised_id_counts_as_no_id_in_an_approved_plan() {
     parse(&as_approved(&with_criteria("- **AC1:** Given x, then y.")));
     // Beside a valid id the Plan is numbered, and it is an error like any other.
-    let found = messages(
-        &as_approved(&with_criteria("- AC1: First.\n- **AC2:** Second.")),
-        Mode::Light,
-    );
+    let found = messages(&as_approved(&with_criteria(
+        "- AC1: First.\n- **AC2:** Second.",
+    )));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("written with emphasis"), "{found:#?}");
 }
@@ -1881,7 +1804,7 @@ fn the_items_of_the_tests_to_change_are_read_with_their_actions() {
          <!-- - tests/Acceptance/hidden.php — delete — a comment is not an item -->\n\
          - tests/Acceptance/b.php — delete — the feature is gone — for good",
     );
-    let plan = Plan::parse(&text, Mode::Light).unwrap();
+    let plan = Plan::parse(&text).unwrap();
     assert_eq!(
         plan.tests_to_change(),
         [
@@ -1897,12 +1820,7 @@ fn the_items_of_the_tests_to_change_are_read_with_their_actions() {
     );
 
     let none = with_tests_to_change("_none_");
-    assert!(
-        Plan::parse(&none, Mode::Light)
-            .unwrap()
-            .tests_to_change()
-            .is_empty()
-    );
+    assert!(Plan::parse(&none).unwrap().tests_to_change().is_empty());
 }
 
 #[test]
@@ -1924,18 +1842,6 @@ fn the_tests_to_change_are_there_only_when_the_plan_lists_some() {
     );
     let none_crlf = with_tests_to_change("_none_\n").replace('\n', "\r\n");
     assert_eq!(parse(&none_crlf).acceptance_tests_to_change(), None);
-}
-
-#[test]
-fn the_tests_to_change_are_ignored_with_scenarios() {
-    // An ordinary additional section there (D-17), whatever it holds.
-    let text = contract_example("9.4").replace(
-        "## Scenarios to delete\n",
-        "## Scenarios to delete\n_none_\n\n## Acceptance tests to change\nanything\n\n\
-         ## Implementation context\n- AI_CONTEXT: x\n",
-    );
-    let plan = Plan::parse(&text, Mode::Scenarios).unwrap();
-    assert_eq!(plan.acceptance_tests_to_change(), None);
 }
 
 // --- the criteria with their ids (§6.4) ---------------------------------------------
@@ -2085,12 +1991,9 @@ fn a_citation_that_is_not_a_list_of_ids_is_refused_and_the_id_still_counts() {
         "(2)",
         "()",
     ] {
-        let found = messages(
-            &with_criteria(&format!(
-                "- AC1: Given a, when b, then c.\n- AC2 {citation}: Given a, when b, then c."
-            )),
-            Mode::Light,
-        );
+        let found = messages(&with_criteria(&format!(
+            "- AC1: Given a, when b, then c.\n- AC2 {citation}: Given a, when b, then c."
+        )));
         assert_eq!(found.len(), 1, "{citation}: {found:#?}");
         assert!(
             found[0].contains(&format!("`AC2 {citation}` does not cite invariants")),
@@ -2101,10 +2004,7 @@ fn a_citation_that_is_not_a_list_of_ids_is_refused_and_the_id_still_counts() {
 
 #[test]
 fn an_unclosed_citation_is_refused() {
-    let found = messages(
-        &with_criteria("- AC1 (INV-2: Given a, when b, then c."),
-        Mode::Light,
-    );
+    let found = messages(&with_criteria("- AC1 (INV-2: Given a, when b, then c."));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].contains("`AC1 (INV-2` does not cite invariants"),
@@ -2129,7 +2029,7 @@ fn implementation_context_names_an_invariant_by_its_id() {
 fn a_malformed_id_in_implementation_context_is_refused_at_its_line() {
     for token in ["INV-0:", "inv-2:", "INV-2", "INV-x:"] {
         let text = with_context(&format!("- BUSINESS_CONTEXT {token} scoped."));
-        let found = messages(&text, Mode::Light);
+        let found = messages(&text);
         assert_eq!(found.len(), 1, "{token}: {found:#?}");
         assert!(
             found[0].contains(&format!("`{token}` is not an invariant id")),
@@ -2148,7 +2048,7 @@ fn the_contracts_example_with_invariant_ids_is_valid() {
 
 #[test]
 fn the_contracts_invalid_citation_example_is_refused() {
-    let found = messages(&contract_example("9.14"), Mode::Light);
+    let found = messages(&contract_example("9.14"));
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(found[0].contains("does not cite invariants"), "{found:#?}");
 }
@@ -2225,7 +2125,7 @@ fn prose_about_a_boundary_is_not_an_item() {
 #[test]
 fn the_contracts_invalid_boundary_example_is_refused_at_each_line() {
     let text = with_context(&context_of_example("9.25"));
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 3, "{found:#?}");
     let first = text
         .lines()
@@ -2266,7 +2166,7 @@ fn every_case_of_the_first_word_is_meant_as_a_boundary() {
         "- Boundary:   ",
         "- [ ] boundary: x",
     ] {
-        let found = messages(&with_context(item), Mode::Light);
+        let found = messages(&with_context(item));
         assert_eq!(found.len(), 1, "{item}: {found:#?}");
     }
 }
@@ -2283,7 +2183,7 @@ fn an_approved_plan_is_not_held_to_the_boundary_form() {
         ["OrderCancellation::cancel(Order, User)"]
     );
     // A new approval is held to the rule.
-    assert_eq!(Plan::problems_as_draft(&approved, Mode::Light).len(), 3);
+    assert_eq!(Plan::problems_as_draft(&approved).len(), 3);
 }
 
 // --- `## Changes from review` (§6.9, #186) ----------------------------------------------
@@ -2337,7 +2237,7 @@ fn the_contracts_example_with_changes_from_review_is_valid() {
 #[test]
 fn the_contracts_invalid_changes_from_review_are_refused_at_each_line() {
     let text = with_review_example("9.27");
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 3, "{found:#?}");
     assert!(
         found[0].starts_with(&format!(
@@ -2365,7 +2265,7 @@ fn the_contracts_invalid_changes_from_review_are_refused_at_each_line() {
 #[test]
 fn changes_from_review_after_the_tests_to_change_are_out_of_order() {
     let text = with_review_example("9.28");
-    let found = messages(&text, Mode::Light);
+    let found = messages(&text);
     assert_eq!(found.len(), 1, "{found:#?}");
     assert!(
         found[0].starts_with(&format!(
@@ -2390,7 +2290,7 @@ fn with_changes(content: &str) -> String {
 #[test]
 fn an_empty_section_is_refused_and_none_is_not_an_escape() {
     for content in ["", "<!-- later -->", "_none_"] {
-        let found = messages(&with_changes(content), Mode::Light).join("\n");
+        let found = messages(&with_changes(content)).join("\n");
         assert!(
             found.contains("`## Changes from review` is empty"),
             "{content:?}: {found}"
@@ -2406,7 +2306,7 @@ fn a_link_must_be_an_https_address_without_spaces() {
         "- RC1 (https://exa mple.com): log it.",
         "- RC1 (#r103): log it.",
     ] {
-        let found = messages(&with_changes(item), Mode::Light).join("\n");
+        let found = messages(&with_changes(item)).join("\n");
         assert!(found.contains("is not a link"), "{item}: {found}");
     }
 }
@@ -2427,7 +2327,7 @@ fn a_malformed_id_or_an_item_with_no_text_is_refused() {
             "`RC1` says nothing after its link",
         ),
     ] {
-        let found = messages(&with_changes(item), Mode::Light).join("\n");
+        let found = messages(&with_changes(item)).join("\n");
         assert!(found.contains(expected), "{item}: {found}");
     }
 }
@@ -2449,10 +2349,9 @@ fn a_wrapped_item_is_one_item_and_ids_count_from_rc1_in_order() {
             ("RC2", "log the order id.")
         ]
     );
-    let found = messages(
-        &with_changes("- RC2 (https://e.com/2): b.\n- RC1 (https://e.com/1): a."),
-        Mode::Light,
-    )
+    let found = messages(&with_changes(
+        "- RC2 (https://e.com/2): b.\n- RC1 (https://e.com/1): a.",
+    ))
     .join("\n");
     assert!(found.contains("`RC1` is out of order"), "{found}");
 }
@@ -2461,22 +2360,15 @@ fn a_wrapped_item_is_one_item_and_ids_count_from_rc1_in_order() {
 fn an_approved_plan_is_held_to_the_section_too() {
     let text = with_changes("- RC1: no link.");
     let approved = replace(&text, "Status: draft", "Status: approved");
-    let found = messages(&approved, Mode::Light).join("\n");
+    let found = messages(&approved).join("\n");
     assert!(found.contains("`RC1` has no link"), "{found}");
-}
-
-#[test]
-fn with_scenarios_the_section_is_an_ordinary_one() {
-    let plan = Plan::read_anyway(&with_changes("- RC1: no link."), Mode::Scenarios).unwrap();
-    assert_eq!(plan.changes_from_review(), None);
-    assert!(plan.review_changes().is_empty());
 }
 
 #[test]
 fn a_misspelled_heading_is_named() {
     let text = with_changes("- RC1 (https://e.com/1): log it.")
         .replace("## Changes from review", "## Changes From Review");
-    let found = messages(&text, Mode::Light).join("\n");
+    let found = messages(&text).join("\n");
     assert!(
         found.contains("`## Changes From Review` should be `## Changes from review`"),
         "{found}"

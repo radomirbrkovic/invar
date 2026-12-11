@@ -1,6 +1,6 @@
 # Contract: Plan header and required sections
 
-**Version:** 1.14.0 — the optional `## Changes from review` section, and what the gate shows of a Plan a review returned to draft; see §10 for what changed and why
+**Version:** 1.15.0 — one Plan shape: the `scenarios: true` sections and the `.feature` rules are gone; see §10 for what changed and why
 **Status:** stable
 **Implements:** §4a (Plan document structure), §4d (Checksums), §5c (Context
 delivery), §12 (Plan lifecycle); light mode L-1, L-2, L-5
@@ -30,11 +30,11 @@ and the ticket. What this contract fixes is the **header**, the **minimum
 required sections**, and the **ids of the acceptance criteria**, since those are
 what the core and the coder depend on.
 
-Which sections are required depends on `scenarios` in `invar.yaml`
-(`invar-yaml.md` §3.1). **Light mode** — `scenarios: false`, and the default —
-is what M1 implements: acceptance criteria live in the Plan, as numbered prose,
-and no `.feature` files exist (L-1). The rules for `scenarios: true` stay in this
-contract, marked as such, for the milestone that introduces `.feature` files.
+There is one Plan shape, called **light mode** until 1.15.0: acceptance criteria
+live in the Plan, as numbered prose (L-1), and the test-writer turns them into
+tests in the project's own framework. The `scenarios: true` shape this contract
+also described, for a `.feature` workflow that was never built, is gone
+(`invar-yaml.md` §3.1, D-9).
 
 A Plan is a consumable instruction, not documentation. It is deleted inside the
 same PR once its cycle passes (§12), which is why absence is a normal state and
@@ -46,8 +46,7 @@ not an integrity failure (§4d).
 .invar/plans/<TICKET>-<slug>/spec.md
 ```
 
-- `<TICKET>` matches `^[A-Z][A-Z0-9]*-[0-9]+$` — the same pattern as the
-  `.feature` `Ticket` field.
+- `<TICKET>` matches `^[A-Z][A-Z0-9]*-[0-9]+$`.
 - `<slug>` matches `^[a-z0-9]+(-[a-z0-9]+)*$`, non-empty.
 - The file is always named `spec.md`. Other files may sit beside it; the core
   reads `spec.md`, and, since 1.8.0, `approval.sig`, the signature of a signed
@@ -67,7 +66,7 @@ not an integrity failure (§4d).
 
 ## 3. Encoding and line endings
 
-As for `.feature` files: UTF-8, optional BOM ignored, all three line
+UTF-8, optional BOM ignored, all three line
 terminators accepted when parsing, digests computed over canonicalized text
 (§4d). `init` writes a `.gitattributes` entry marking
 `.invar/plans/**/*.md` as `text eol=lf`.
@@ -96,8 +95,7 @@ YAML mapping, one key per line, scalar values only. No nested structures,
 lists or multi-line values are used; a parser may reject them.
 
 - Keys are matched **case-sensitively** against §5.
-- Unknown keys are **permitted and preserved on write.** This is the opposite
-  of the `.feature` rule (D-2 there) and deliberately so: the header is
+- Unknown keys are **permitted and preserved on write** (D-2): the header is
   delimited, so an unknown key cannot move the header/body boundary. Nothing is
   at risk, and tolerance here costs nothing.
 - A duplicated key is an error.
@@ -140,8 +138,7 @@ exempt: it may be left out entirely (D-7). So are `Acceptance` and
 can write `Status: approved` itself. What makes the ordinary failure mode
 detectable is `Approved-checksum`: if the body or the `Acceptance` value changes
 after approval, the approval is stale, and `plan check` refuses — and with it `invar done`
-(M1-10, M1-12). With `scenarios: true`, `scenario confirm` refuses as well
-(§4a, honesty note). The checksum does not show who approved: anything that can
+(M1-10, M1-12). The checksum does not show who approved: anything that can
 run `invar` can compute it. A signed approval does, with `approval.signed` in
 `invar.yaml` (`approval-signature.md`, D-21).
 
@@ -162,8 +159,6 @@ run `invar` can compute it. A signed approval does, with `approval.signed` in
   `Approval-id` has a value when the approval was signed, and none when it was
   not (`approval-signature.md` §3).
 - `Ticket` must equal the `<TICKET>` part of the directory name.
-- *When `scenarios: true`:* every `.feature` file confirmed against this Plan
-  carries the same `Ticket`.
 
 **Form and approval are checked by different commands** (D-11).
 `plan validate` checks **form**: the path and directory name (§2), encoding
@@ -179,7 +174,7 @@ Plan of example 9.3 as far as `plan validate` is concerned.
 
 ### 5.2 `Lockfile-checksum`
 
-**Optional since 1.1.0 (L-5).** Light mode neither writes nor reads it: it
+**Optional since 1.1.0 (L-5).** The core neither writes nor reads it: it
 records an observation that only matters once package context exists (§5b),
 and no M1 command produces package context. A Plan without the key, and a Plan
 with the key and an empty value, both mean the same thing — no lockfile
@@ -418,10 +413,8 @@ prints `skipped`.
 
 ## 6. Required sections
 
-The required sections depend on `scenarios` in `invar.yaml`. Each is a level-2
-heading written exactly as shown, and they appear in the order shown.
-
-**Light mode — `scenarios: false` (and absent).** Seven headings:
+Each is a level-2 heading written exactly as shown, and they appear in the order
+shown. Seven headings:
 
 ```markdown
 ## Ticket
@@ -433,35 +426,16 @@ heading written exactly as shown, and they appear in the order shown.
 ## Implementation context
 ```
 
-`## Scenarios to write` and `## Scenarios to delete` are **not required** in
-light mode. If a Plan contains them anyway, they are ordinary additional
-sections: the core ignores them, and the rules of §6.2 and D-5 do not apply
-(D-9).
+`## Scenarios to write` and `## Scenarios to delete` belonged to the retired
+`scenarios: true` shape. If a Plan contains them, they are ordinary additional
+sections: the core ignores them (D-9).
 
-Two sections are **optional** in light mode: `## Changes from review`, right after
+Two sections are **optional**: `## Changes from review`, right after
 `## Acceptance criteria` (§6.9, *new in 1.14.0*), and `## Acceptance tests to
 change`, after the criteria and after `## Changes from review` when both are there
 (§6.5). Absent means none.
 
-**`scenarios: true`.** Eight headings, as specified in version 1.0.0:
-
-```markdown
-## Ticket
-## Intent
-## Scope
-## Open questions / answers
-## Rejected alternatives
-## Scenarios to write
-## Scenarios to delete
-## Implementation context
-```
-
-Whether `## Acceptance criteria` is required in this mode as well is open
-(OQ-2) and is decided by the milestone that introduces `.feature` files. In this
-mode `## Acceptance criteria` and `## Acceptance tests to change` are ordinary
-additional sections: the rules of §6.4 and §6.5 do not apply (D-17).
-
-**Rules for both modes:**
+**Rules:**
 
 - Order is fixed so a reviewer reads every Plan the same way and so a diff
   between two Plans is meaningful (D-4).
@@ -488,45 +462,21 @@ additional sections: the rules of §6.4 and §6.5 do not apply (D-17).
 | `## Scope` | Modules and layers touched; what is explicitly out of scope | No |
 | `## Open questions / answers` | The clarifying questions of Phase 1 and the developer's answers | Yes — with an explicit line saying none were needed |
 | `## Rejected alternatives` | Approaches considered and dropped, with the reason | Yes — same |
-| `## Acceptance criteria` | What the change will be judged against, as numbered items (§6.4) — light mode | **No** — and no placeholder counts as content (D-8, D-14) |
-| `## Changes from review` | Fixes from a PR review that no criterion covers, one numbered item each (§6.9) — light mode, **optional** | Absent means none; if present, at least one item |
-| `## Acceptance tests to change` | Another ticket's locked tests this ticket changes or deletes (§6.5) — light mode, **optional** | Absent means none; if present, not blank — `_none_` when there are none |
-| `## Scenarios to write` | A machine-readable list (§6.2) — `scenarios: true` only | No |
-| `## Scenarios to delete` | A machine-readable list (§6.2) — `scenarios: true` only | Yes — written `_none_`, never left blank (D-5) |
+| `## Acceptance criteria` | What the change will be judged against, as numbered items (§6.4) | **No** — and no placeholder counts as content (D-8, D-14) |
+| `## Changes from review` | Fixes from a PR review that no criterion covers, one numbered item each (§6.9) — **optional** | Absent means none; if present, at least one item |
+| `## Acceptance tests to change` | Another ticket's locked tests this ticket changes or deletes (§6.5) — **optional** | Absent means none; if present, not blank — `_none_` when there are none |
 | `## Implementation context` | Ticket-specific guidance for Phase 2 (§6.3) | Yes — with an explicit line saying no context source applies |
 
 `## Open questions / answers` and `## Rejected alternatives` are the sections
 that justify the Plan's existence: everything else could be inferred from the
 ticket and the diff, and these two cannot.
 
-### 6.2 List sections — machine-readable form (`scenarios: true` only)
+### 6.2 (retired)
 
-**Applies when `scenarios: true`.** In light mode these sections are not
-required and, if present, not parsed (§6, D-9).
-
-The core parses `## Scenarios to write` and `## Scenarios to delete`; the bulk
-form of `scenario confirm` and the deletion check of §4c depend on them.
-
-One item per line, no nesting, no blank lines inside the list:
-
-```
-- <path>
-- <path> — <reason>
-```
-
-- `<path>` is a `.feature` path **relative to the project root**, starting
-  with `specs/`, as the first token after `- `.
-- In `## Scenarios to delete` a reason is required, separated by a space, an em
-  dash and a space. In `## Scenarios to write` anything after the path is
-  ignored.
-- An empty list is expressed as a single line: `_none_`. An absent line is an
-  error, since "no items" and "the agent forgot the section" must be
-  distinguishable.
-
-`scenario confirm --plan <ticket>` confirms every draft scenario this list
-names and **refuses on any mismatch, in either direction**, between the list
-and the files on disk. That check is what keeps the bulk form honest: it cannot
-confirm a scenario the approved Plan never announced.
+Until 1.15.0 this section specified the lists of `## Scenarios to write` and
+`## Scenarios to delete` for the `scenarios: true` shape. Both are ordinary
+additional sections now (D-9). The number is kept so that references to §6.3 and
+later stay valid.
 
 ### 6.3 `## Implementation context`
 
@@ -540,7 +490,7 @@ with `<source>` one of `AI_CONTEXT`, `BUSINESS_CONTEXT`, a package name, or the
 framework name, and `<version-info>` — required for external context — giving
 the installed version, the published version and the match class exactly as
 `context show` labels them (§5b). External context is out of scope for M1, so
-in light mode every item names `AI_CONTEXT` or `BUSINESS_CONTEXT` and carries
+every item names `AI_CONTEXT` or `BUSINESS_CONTEXT` and carries
 no version information.
 
 **An invariant is named by its id** when `BUSINESS_CONTEXT.md` gives it one
@@ -603,10 +553,10 @@ the specification.
 
 ### 6.4 `## Acceptance criteria`
 
-New in 1.1.0. **Required in light mode, and never empty.** It states what the
-change will be judged against: by the developer approving the Plan, by the
-coder in Phase 2, by `/invar:review` before the PR (M1-20), and later by the
-`.feature` files written from it (L-1).
+New in 1.1.0. **Required, and never empty.** It states what the change will be
+judged against: by the developer approving the Plan, by the coder in Phase 2, by
+the acceptance tests the test-writer writes from it, and by `/invar:review`
+before the PR (M1-20).
 
 **Non-empty, in substance.** The section must contain at least one criterion:
 a line of real text (§6, D-14) that is not a placeholder. The placeholders are
@@ -614,8 +564,8 @@ a line of real text (§6, D-14) that is not a placeholder. The placeholders are
 emphasis or trailing punctuation (`**TBD**`, `N/A.`), when they are the whole
 line. A Plan with nothing to accept cannot be reviewed against, cannot be
 approved meaningfully — there is nothing for the person at the gate to agree
-to — and cannot be turned into tests later. Unlike `## Scenarios to delete`,
-"nothing" is never a valid answer here, so `_none_` is not an escape (D-8), and
+to — and cannot be turned into tests later. "Nothing" is never a valid answer here,
+so `_none_` is not an escape (D-8), and
 neither is any other way of writing it (D-14).
 
 **One criterion per list item, numbered, in Given/When/Then prose.** *Numbered
@@ -685,8 +635,8 @@ heading is present, in order, that the section is non-empty, and the rules above
   `unclear`, with evidence (M1-20). One criterion per item is what lets it answer
   per criterion instead of for the section as a whole.
 - **The PR description** carries them to the reviewer (M1-16).
-- **The later conversion into `.feature` files** (L-1). One Given/When/Then
-  criterion becomes one `Scenario:`; a criterion written that way converts
+- **The acceptance tests** (`acceptance-lock.md`). The test-writer writes at
+  least one test per criterion; a Given/When/Then criterion becomes a test
   without reinterpretation.
 
 **Invariants need a criterion that would catch their violation.** Every
@@ -703,11 +653,11 @@ the diff appears to break (M1-20). Without ids, this is guidance to the planner,
 before 1.9.0.
 
 Because the section is part of the body, `Approved-checksum` covers it: the
-criteria are frozen at approval exactly as a confirmed scenario would be (L-1).
+criteria are frozen at approval (L-1).
 
 ### 6.5 `## Acceptance tests to change`
 
-New in 1.6.0. **Optional, and light mode only** (D-17). It is how a later ticket
+New in 1.6.0. **Optional** (D-17). It is how a later ticket
 is allowed to change or remove another ticket's locked acceptance tests: the
 change is declared in the Plan, so it passes the gate and a person sees it (§4c,
 A-3). Absent means none.
@@ -1035,7 +985,7 @@ one, are checked for nothing here, as before 1.12.0.
 
 ### 6.9 `## Changes from review`
 
-*New in 1.14.0.* **Optional, and light mode only.** A PR review can ask for a fix
+*New in 1.14.0.* **Optional.** A PR review can ask for a fix
 that changes no behavior a criterion states: a message, a name, a log line, a
 missing guard the criteria already imply. When the developer takes such a comment
 into the ticket (`decision-entry.md` §7, a `revised` entry), the planner writes it
@@ -1082,14 +1032,11 @@ item by its id as `met`, `not met` or `unclear`.
 ## 7. Decisions and their reasons
 
 **D-1 — The body starts at the first non-blank line after the closing
-delimiter.** Same reasoning as in `feature-metadata.md`: canonicalization
-strips trailing blank lines, not leading ones (§4d), so counting them would let
+delimiter.** Canonicalization strips trailing blank lines, not leading ones (§4d), so counting them would let
 a cosmetic edit invalidate an approval.
 
 **D-2 — Unknown header keys are preserved, not rejected.** The header is
-delimited, so an unknown key cannot move the boundary. This differs from the
-`.feature` rule for that reason alone, and the difference is recorded here so
-neither side looks like an oversight.
+delimited, so an unknown key cannot move the boundary.
 
 **D-3 — The three approval keys are present from creation, with empty
 values.** `Approved-by`, `Approved-at` and `Approved-checksum`. Otherwise
@@ -1102,10 +1049,9 @@ paths where one will do. *Changed in 1.1.0:* this rule covered four keys;
 by a reviewer in the PR diff. A stable order is what makes that reading fast
 enough to actually happen.
 
-**D-5 — `_none_` rather than an absent line** (`scenarios: true`). An empty
-section and a forgotten section must not look the same. This matters most for
-`## Scenarios to delete`, where "nothing to delete" and "the agent did not
-consider deletions" have very different consequences (§4c).
+**D-5 — `_none_` rather than an absent line.** An empty section and a forgotten
+section must not look the same. *Retired in 1.15.0* with the scenario lists it
+was written for; `## Acceptance tests to change` follows the same idea (§6.5).
 
 **D-6 — Dates, not timestamps.** `Approved-at` and `Confirmed-at` are both
 `YYYY-MM-DD`. These fields are read by a developer checking when an approval
@@ -1129,13 +1075,12 @@ accept is either not ready for approval or does not need a Plan at all (L-9).
 Accepting `_none_` would turn the one section the gate depends on into a
 formality.
 
-**D-9 — In light mode, the scenario sections are ignored, not rejected**
-(1.1.0). A Plan written from an older planner prompt, or by a team preparing
-for `.feature` files, may carry them. Rejecting them would fail a Plan for
-containing extra information; parsing them would enforce rules for files that
-do not exist in this mode. They are ordinary additional sections, which is
-also what makes switching modes later a change of required headings, not of
-parsing.
+**D-9 — The scenario sections are ignored, not rejected** (1.1.0; 1.15.0). A
+Plan written from an older planner prompt may carry `## Scenarios to write` or
+`## Scenarios to delete`. Rejecting them would fail a Plan for containing extra
+information; parsing them would enforce rules for `.feature` files, which do not
+exist. They are ordinary additional sections. Since 1.15.0 there is no other
+shape, so this holds for every Plan.
 
 **D-10 — Lookup matches whole segments** (1.2.0). Plain substring matching
 lets `PROJ-41` find `PROJ-412-reserve-stock`. When `PROJ-41` has a Plan of its
@@ -1216,12 +1161,10 @@ its `Status`. `decision record --type failed` still returns such a Plan to draft
 with its body untouched (§4c); it is then an ordinary draft, and needs its ids
 before it can be approved again.
 
-**D-17 — The new rules apply in light mode only** (1.6.0). With
-`scenarios: true`, `## Acceptance criteria` is not required (OQ-2), and locked
-acceptance tests are written from numbered criteria, so neither those criteria
-nor a list of changes to their tests has a meaning yet. Both are ordinary
-additional sections there, as the scenario sections are in light mode (D-9). The
-milestone that introduces `.feature` files decides again, with OQ-2.
+**D-17 — The new rules apply in light mode only** (1.6.0). With the
+`scenarios: true` shape, `## Acceptance criteria` was not required, so the
+numbered criteria and `## Acceptance tests to change` were ordinary sections
+there. *Since 1.15.0* that shape is gone, and the rules apply to every Plan.
 
 **D-18 — The core reads the id and nothing after it** (1.6.0). A later command
 joins criteria to tests, to the review and to the PR by id (A-5), and that is a
@@ -1468,22 +1411,16 @@ a help to the person approving, not a condition of the approval.
 **OQ-1 — Re-approving an already approved Plan.** *Resolved in 1.3.0 by
 D-12:* refused unless `--reapprove` is given.
 
-**OQ-2 — `## Acceptance criteria` when `scenarios: true`.** Light mode
-requires it; the 1.0.0 shape for `scenarios: true` does not have it. Once
-`.feature` files exist, the criteria could stay as the human-readable source
-the scenarios are written from (L-1), or the scenarios could replace them.
-Decide in the milestone that introduces `.feature` files; until then the
-`scenarios: true` section list is the 1.0.0 one, unchanged.
+**OQ-2 — `## Acceptance criteria` when `scenarios: true`.** *Closed in 1.15.0:*
+the `scenarios: true` shape is gone, and the criteria are required in every
+Plan.
 
 ## 9. Examples
 
-Examples 9.1 to 9.3 and 9.5 to 9.28 are light mode. Example 9.4 applies when
-`scenarios: true`.
-
-### 9.1 Valid — a light-mode draft, as the agent creates it
+### 9.1 Valid — a draft, as the agent creates it
 
 A Laravel + Vue ticket. `Lockfile-checksum` is absent, which is valid since
-1.1.0 (D-7), and there are no scenario sections.
+1.1.0 (D-7).
 
 ```markdown
 ---
@@ -1552,7 +1489,7 @@ answers in `## Open questions / answers`.
 ### 9.2 Valid — the same Plan after `plan approve`
 
 Only the header changes; the body is untouched, which is what makes
-`Approved-checksum` verifiable later. Light mode writes no
+`Approved-checksum` verifiable later. The core writes no
 `Lockfile-checksum`. With no flag and nothing in `invar.yaml`, `Acceptance` is
 `skipped`. The checksum is the real approval digest of that value and example
 9.1's body (§5.3); the core's tests approve 9.1 as `rade` on 2026-10-05 and
@@ -1591,7 +1528,7 @@ instead of running `plan approve`. Reported by `plan check`; `plan validate`
 checks form only and accepts it (§5.1, D-11); `plan approve` refuses it
 without `--reapprove` (D-12).
 
-### 9.4 Invalid (`scenarios: true`) — missing section, and an ambiguous empty list
+### 9.4 Invalid — no criteria, and no implementation context
 
 ```markdown
 ---
@@ -1618,24 +1555,16 @@ None were needed.
 
 ## Rejected alternatives
 None considered.
-
-## Scenarios to write
-- specs/orders/reserve-stock.feature
-
-## Scenarios to delete
 ```
 
-**Why, two reasons:** `## Implementation context` is absent (§6), so Phase 2
-would have to redo the research Phase 1 already did — the failure this section
-exists to prevent. And `## Scenarios to delete` is empty without `_none_`
-(D-5), so "nothing to delete" cannot be distinguished from "deletions were
-never considered". Both are reported in the same `plan validate` run.
+**Why, two reasons:** `## Acceptance criteria` is absent (§6), so there is
+nothing to approve, test or review against. And `## Implementation context` is
+absent, so Phase 2 would have to redo the research Phase 1 already did — the
+failure that section exists to prevent. Both are reported in the same
+`plan validate` run. *Until 1.15.0 this example showed the `scenarios: true`
+shape.*
 
-In light mode the second reason would not apply — the scenario sections are
-ignored there (D-9) — but the Plan would still be invalid: it lacks both
-`## Acceptance criteria` and `## Implementation context`.
-
-### 9.5 Invalid (light mode) — empty acceptance criteria
+### 9.5 Invalid — empty acceptance criteria
 
 The header and every other section as in 9.1; only this part differs:
 
@@ -2231,6 +2160,26 @@ _none_
 `## Acceptance tests to change` (§6).
 
 ## 10. Version history
+
+**1.15.0 — one Plan shape (#202).**
+
+- §1, §6: there is one Plan shape, the one called light mode until now. The
+  `scenarios: true` section list is gone; `## Scenarios to write` and
+  `## Scenarios to delete` stay ordinary additional sections (D-9). §6.1 loses
+  their rows; §6.2 is retired, its number kept.
+- §2, §3, §4.2, §5, §5.1, §6.4, D-1 and D-2 no longer compare the Plan with
+  `.feature` files; D-5 is retired; D-9 and D-17 say why; OQ-2 is closed.
+- Example 9.4 is a Plan without criteria or implementation context, where it
+  showed the `scenarios: true` shape.
+
+**Why:** the `.feature` workflow was never built, and will not be: the
+test-writer writes acceptance tests from the criteria in the project's own
+language and framework, and locks them (#202).
+
+**Compatibility:** every Plan that was valid stays valid, and reads the same:
+`scenarios: true`, the only setting under which the removed rules applied, was
+refused by every command. A Plan that carries the scenario sections is valid as
+before.
 
 **1.14.0 — `## Changes from review`, and the gate after a review (#186).**
 

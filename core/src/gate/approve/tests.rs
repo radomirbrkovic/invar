@@ -10,7 +10,7 @@ use super::{
     ApproveError, Decision, Earlier, Pending, Prior, choose_acceptance, classify, prepare,
 };
 use crate::digest::{canonicalize, digest};
-use crate::format::plan::{Acceptance, Header, Mode, Plan, Status};
+use crate::format::plan::{Acceptance, Header, Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::gate::approval::{ApprovedValue, approved_value};
 
@@ -51,7 +51,7 @@ fn project(text: &str) -> (TempDir, ProjectRoot, PathBuf) {
 }
 
 fn pending(root: &ProjectRoot, spec: &Path, reapprove: bool) -> Pending {
-    match prepare(root, spec, Mode::Light, reapprove, None, None) {
+    match prepare(root, spec, reapprove, None, None) {
         Ok(Decision::Approve(pending)) => *pending,
         Ok(other) => panic!("expected an approval, got {other:?}"),
         Err(err) => panic!("expected an approval, got: {err}"),
@@ -65,7 +65,7 @@ fn approve(root: &ProjectRoot, spec: &Path, reapprove: bool) {
 }
 
 fn refusal(root: &ProjectRoot, spec: &Path, reapprove: bool) -> ApproveError {
-    match prepare(root, spec, Mode::Light, reapprove, None, None) {
+    match prepare(root, spec, reapprove, None, None) {
         Err(err) => err,
         Ok(decision) => panic!("expected a refusal, got {decision:?}"),
     }
@@ -408,7 +408,7 @@ fn an_approved_plan_whose_body_is_unchanged_is_left_alone() {
     approve(&root, &spec, false);
     let approved = fs::read_to_string(&spec).unwrap();
     for reapprove in [false, true] {
-        match prepare(&root, &spec, Mode::Light, reapprove, None, None).unwrap() {
+        match prepare(&root, &spec, reapprove, None, None).unwrap() {
             Decision::AlreadyApproved { by, at, .. } => {
                 assert_eq!((by.as_str(), at.as_str()), ("rade", "2026-10-05"));
             }
@@ -726,7 +726,7 @@ fn config_comes_after_the_flag_and_the_earlier_approval_and_before_the_default()
 fn parsed(number: &str) -> Plan {
     let draft = contract_example("9.1");
     let text = contract_example(number) + draft.split_once("\n---\n").unwrap().1;
-    Plan::parse(&text, Mode::Light).unwrap()
+    Plan::parse(&text).unwrap()
 }
 
 #[test]

@@ -6,41 +6,38 @@ contracts: changing one is a deliberate, versioned PR (see `../README.md`).
 
 | File | Version | Specifies | Implemented by |
 |---|---|---|---|
-| `invar-yaml.md` | 2.10.0 | `invar.yaml`: the keys M1 reads (including `done.commit`, the `acceptance` section, the `approval` section and `review.test_paths`), the §6 keys it ignores, value rules (§6) | M1-3; `done.*` read by `invar done`; `approval.*` read by `plan approve`; `review.test_paths` read by `review-input` (#185) |
-| `plan-header.md` | 1.14.0 | The Plan header and required sections, per mode (§4a, §5c), the ids of the acceptance criteria, their case tables and state diagrams with the ids of cases and transitions, `## Changes from review` and its `RC` ids, `## Acceptance tests to change`, the `Acceptance` field, what `plan approve` writes, a signature and its `Approval-id` included, the invariant ids a Plan names and cites, by criterion or case row, case rows held to the facts tables, the `Boundary:` items that name what locked tests go through, and what the gate shows of a Plan a review returned to draft | M1-6 (parsing), M1-7 (lookup), M1-8 (`plan validate`), M1-9 (`plan approve`), AT-2 (ids, the new section), #158 (invariant ids), #178 (cases and transitions), #179 (invariants per row, facts), #184 (boundaries), #186 (changes from review); read by M1-10 |
+| `invar-yaml.md` | 2.11.0 | `invar.yaml`: the keys M1 reads (including `done.commit`, the `acceptance` section, the `approval` section and `review.test_paths`), the §6 keys it ignores and the retired ones, value rules (§6) | M1-3; `done.*` read by `invar done`; `approval.*` read by `plan approve`; `review.test_paths` read by `review-input` (#185) |
+| `plan-header.md` | 1.15.0 | The Plan header and required sections (§4a, §5c), the ids of the acceptance criteria, their case tables and state diagrams with the ids of cases and transitions, `## Changes from review` and its `RC` ids, `## Acceptance tests to change`, the `Acceptance` field, what `plan approve` writes, a signature and its `Approval-id` included, the invariant ids a Plan names and cites, by criterion or case row, case rows held to the facts tables, the `Boundary:` items that name what locked tests go through, and what the gate shows of a Plan a review returned to draft | M1-6 (parsing), M1-7 (lookup), M1-8 (`plan validate`), M1-9 (`plan approve`), AT-2 (ids, the new section), #158 (invariant ids), #178 (cases and transitions), #179 (invariants per row, facts), #184 (boundaries), #186 (changes from review); read by M1-10 |
 | `business-context.md` | 1.1.0 | `BUSINESS_CONTEXT.md`: the marker, the empty-file rule, what `invar init` writes, the binding limit, invariant ids, and the facts tables held against case rows | `context/` (`context show`), `context/invariants` (#158: `plan validate`, `plan approve`, `review-input`, `pr-body`), `context/facts` (#179: `plan validate`, `plan approve`) |
-| `decision-entry.md` | 1.6.0 | A decision entry: filename, front matter, the five types, insert-only, who writes, and the `failed` and `revised` resets (§7, §4c); its draft in the Plan directory (§8.1); the `acceptance` key (§4.2); and the `approval-id` and `approved-checksum` a reset cancels | M1-11 (`decision record`, `decision log`), `decision validate` (the draft), AT-15 (`acceptance`), #186 (`revised`); read by M1-12 to M1-14, `plan approve` (#186) and `approval verify` |
+| `decision-entry.md` | 1.7.0 | A decision entry: filename, front matter, the five types, insert-only, who writes, and the `failed` and `revised` resets (§7, §4c); its draft in the Plan directory (§8.1); the `acceptance` key (§4.2); and the `approval-id` and `approved-checksum` a reset cancels | M1-11 (`decision record`, `decision log`), `decision validate` (the draft), AT-15 (`acceptance`), #186 (`revised`); read by M1-12 to M1-14, `plan approve` (#186) and `approval verify` |
 | `acceptance-lock.md` | 1.7.0 | The `invar-lock:` line of an acceptance test: grammar, where it may stand, errors, the digest of a locked file (§4d), the ids it records (criteria, cases and transitions), what `invar acceptance lock` checks and writes, what verifying a lock means, and how the developer unlocks a test | AT-5: `format/lock`, `invar hash --lock`; AT-8: `acceptance/lock`; AT-9: `acceptance/verify`; AT-13: `acceptance/unlock`; #183: coverage per case and transition |
 | `approval-signature.md` | 1.1.0 | A signed approval: `.invar/approvers` (read from the base branch), the statement signed, `approval.sig`, how `plan approve` signs, and what a verifier checks | #154: `plan approve` signs; #168: `invar approval verify`, signed `Invar-Skip` and `Invar-Config` |
 | `plan-audit.md` | 1.1.0 | The Plan audit: its files under `.invar/out/<TICKET>-audit/`, its two passes (blind spots, then feasibility), the findings the auditor writes and their closed list of blocking kinds, the named notes, what it may change, the input combinations no case row covers, the report and its verdict, the line `plan approve` computes, and the files `plan guard` protects | #167: `invar plan audit begin`, `input`, `report`; `plan approve`; `plan guard`; #180: the blind-spot kinds and the uncovered combinations |
 | `plan-render.md` | 1.0.0 | `invar plan render --json`: a deterministic JSON description of a Plan for viewers: its state and checksums, sections, criteria with cases, transitions and diagrams, invariants, the audit line, locked test files and results per id | #181: `plan render`; read by the VS Code preview (#182) |
 | `test-results.md` | 1.3.0 | The subset of JUnit XML the core reads: test cases, outcomes, a failure's type and message, the path in `file`, the criterion, case and transition token, and every error | AT-6: `format/junit`; AT-8 reads the message; #183: case and transition tokens |
-| `feature-metadata.md` | 1.0.0 | The `.feature` metadata block and header/body boundary (§4) | The feature-tests milestone (deferred from M1, L-1) |
 
 ## Why the boundary rules carry so much weight
 
 Checksums are computed over the body alone (§4d). A parser that splits one byte
 differently from another implementation produces a different digest for the
 same file, and every integrity check then fails for a reason the developer
-cannot see. The `.feature` and Plan specifications therefore state the boundary
-as a rule that can be implemented without judgement, and name the edge cases
-explicitly: blank lines around the boundary, comments before the tag, an
-indented `Feature:` line, a `---` appearing inside a Plan's body.
+cannot see. The Plan specification therefore states the boundary as a rule that
+can be implemented without judgement, and names the edge cases explicitly:
+blank lines around the boundary, a `---` appearing inside a Plan's body.
 
 ## Open questions
 
 Each file carries its own `Open questions` section. Live ones:
 
-- **Acceptance criteria when `scenarios: true`** (`plan-header.md` OQ-2).
-  Decide in the milestone that introduces `.feature` files.
 - **A JSON Schema for `invar.yaml`** (`invar-yaml.md` OQ-1). Not needed by any
   M1 reader; no deadline.
 - **Relations between decision entries** (`decision-entry.md` OQ-1), such as
   `supersedes:`, for the post-MVP decision graph. No deadline.
 
-The former question on date formats is closed: `Approved-at` and
-`Confirmed-at` are both `YYYY-MM-DD` (`plan-header.md` D-6,
-`feature-metadata.md` D-6).
+The former question on date formats is closed: `Approved-at` is
+`YYYY-MM-DD` (`plan-header.md` D-6). So is acceptance criteria when
+`scenarios: true` (`plan-header.md` OQ-2): that shape is gone, and with it the
+`.feature` metadata block `feature-metadata.md` specified, removed in #202.
 Re-approving a changed Plan is closed too: refused unless `--reapprove` is
 given (`plan-header.md` D-12).
 

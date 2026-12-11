@@ -5,9 +5,9 @@
 use std::path::PathBuf;
 
 use super::{Change, Kind, Revision, compare, gate_text};
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 
-/// A light-mode draft with `criteria` and `scope`, and `extra` between the criteria
+/// A draft with `criteria` and `scope`, and `extra` between the criteria
 /// and the Implementation context.
 fn plan(criteria: &str, scope: &str, extra: &str) -> Plan {
     let text = format!(
@@ -17,7 +17,7 @@ fn plan(criteria: &str, scope: &str, extra: &str) -> Plan {
          ## Rejected alternatives\nNone.\n\n## Acceptance criteria\n{criteria}\n\n{extra}\
          ## Implementation context\n- AI_CONTEXT: controllers stay thin.\n"
     );
-    Plan::parse(&text, Mode::Light).unwrap_or_else(|problems| panic!("{problems}"))
+    Plan::parse(&text).unwrap_or_else(|problems| panic!("{problems}"))
 }
 
 const AC1: &str = "- AC1: Given an unpaid order, when its owner cancels it, then it is cancelled.";

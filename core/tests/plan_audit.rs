@@ -45,7 +45,7 @@ impl Project {
         let project = Self {
             dir: tempfile::tempdir().unwrap(),
         };
-        project.write("invar.yaml", "scenarios: false\n");
+        project.write("invar.yaml", "# invar.yaml\n");
         project.write(SPEC, plan);
         project.write("BUSINESS_CONTEXT.md", BUSINESS);
         project.write("AI_CONTEXT.md", AI);

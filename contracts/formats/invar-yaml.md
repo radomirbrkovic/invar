@@ -1,6 +1,6 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.10.0 — `review.test_paths`, the test files the review is shown; see §11
+**Version:** 2.11.0 — `scenarios` retired: Invar has one Plan shape, and no `.feature` files; see §11
 **Status:** stable
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
 mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`)
@@ -27,9 +27,10 @@ Plan header, to be read with a YAML library (D-1): nothing has to survive a
 round trip.
 
 §6 of the design document describes the full key set the finished system will
-read. Version 1.0.0 of this contract covers **light mode** (M1), which reads
+read. Version 1.0.0 of this contract covered **light mode** (M1), which read
 four keys (unchanged in 2.0.0); 2.1.0 adds the two keys of the `done` section,
-and 2.2.0 the `acceptance` section.
+and 2.2.0 the `acceptance` section. 2.11.0 retires `scenarios`: light mode is the
+only Plan shape, so there is no mode to choose (§5.1).
 The rest of §6 is listed in §5 below so that a config written for a
 later milestone is read by this one without failing and without noise.
 
@@ -44,11 +45,10 @@ later milestone is read by this one without failing and without noise.
 - Comments (`# …`) are permitted anywhere YAML permits them.
 - A key appearing twice in the same mapping is an error.
 
-## 3. Keys read in light mode
+## 3. Keys read
 
 | Key | Type | Default | Meaning in M1 |
 |---|---|---|---|
-| `scenarios` | bool | `false` | Plan shape (L-2). `false` is light mode. `true` is reserved for the milestone that introduces `.feature` files; see §3.1 |
 | `review.offer` | bool | `true` (since 2.0.0; `false` before) | Whether the protocol skill offers `/invar:review` before `invar done` (L-7, D-8) |
 | `review.test_paths` | list of strings | empty: no file is picked out as a test | The test files `invar review-input` shows the reviewer on their own, with a budget of their own; see §3.10 |
 | `git.base_branch` | string | detected, see §3.3 | Base branch for the review diff |
@@ -56,7 +56,7 @@ later milestone is read by this one without failing and without noise.
 | `done.commit` | bool | `false` | Whether `invar done` commits the deletion of the Plan without being given `--commit`; see §3.5 |
 | `done.commit_message` | string | `Remove plan {ticket}` | The message of that commit; `{ticket}` is replaced by the Plan's ticket id |
 | `acceptance.required` | bool | `true` when the section is present | The default of `plan approve` for whether a ticket needs acceptance tests; see §3.6 |
-| `acceptance.style` | string | `integration` | The kind of acceptance tests; `gherkin` is reserved |
+| `acceptance.style` | string | `integration` | The kind of acceptance tests; `integration` is the only value |
 | `acceptance.dir` | string | none: **required** in the section | Where the acceptance tests live, relative to the project root |
 | `acceptance.run` | list of strings | none: **required** in the section | The command that runs them, with no shell |
 | `acceptance.fakes_allowed` | list of strings | empty | What the tests may fake; not interpreted by the core |
@@ -76,19 +76,13 @@ The sections `review`, `git`, `context`, `done`, `acceptance`, `approval` and `c
 when present. An empty section (`review:` with nothing under it) is the same as an
 absent one.
 
-### 3.1 `scenarios`
+### 3.1 `scenarios` (retired)
 
-`false` — light mode. The Plan carries `## Acceptance criteria`, and no
-`.feature` files exist (L-1, L-2).
-
-`true` — the `.feature` workflow. **The reader accepts it; every command
-refuses to run** with a message saying that `.feature` files arrive in a later
-milestone. The value is syntactically valid and will be meaningful once
-scenarios exist, so rejecting it while reading would misreport a capability
-gap as a broken file (D-4).
-
-Absent means `false`. That is the behavior of every config written before
-scenarios existed — the compatibility rule of §14.3 applied forward.
+Retired in 2.11.0, and ignored silently whatever it holds (§5.1). It chose
+between light mode and a `.feature` workflow that was never built; acceptance
+tests are written by the test-writer in the project's own test framework, and
+there is one Plan shape. The section number is kept so that references to
+§3.2–§3.10 stay valid.
 
 ### 3.2 `review.offer`
 
@@ -181,7 +175,7 @@ The key applies only when a commit is made; set alone, it changes nothing.
 ```yaml
 acceptance:
   required: true                  # default when the section is present
-  style: integration              # integration | gherkin (reserved)
+  style: integration              # the only value
   dir: tests/Acceptance           # required
   run: ["vendor/bin/pest", "--colors=never", "--log-junit", "{report}", "{files}"]   # required
   fakes_allowed: [http, mail, queue, notification]                 # default []
@@ -196,8 +190,8 @@ the section is present (D-10). It is only a default: the developer still decides
 per ticket at approval, and a flag or a recorded value comes first (`plan-header.md`
 §5.3).
 
-**`style`** is `integration`. `gherkin` is reserved: an error that names it and says
-it arrives later. Any other value is an error listing the allowed ones.
+**`style`** is `integration`. Any other value is an error that names the allowed one.
+Until 2.11.0, `gherkin` was reserved for a `.feature` workflow that was never built.
 
 **`dir`** is a path relative to the project root: not empty, not absolute, with no
 `..` segment and no trailing separator. A backslash counts as a separator, and a
@@ -530,8 +524,8 @@ These apply to every key in §3.
   named `1.10` is written `base_branch: "1.10"`; unquoted, YAML reads it as the
   number `1.1`. A plain value that resolves to a number, a boolean or null
   where a string is expected is an error (D-7).
-- **A key with an empty value is the same as an absent key.** `scenarios:` with
-  nothing after it, and `scenarios: ~`, both mean `false` (D-3).
+- **A key with an empty value is the same as an absent key.** `offer:` with
+  nothing after it under `review`, and `offer: ~`, both mean the default (D-3).
 - **Quoted booleans and integers are not part of this contract.** Write
   `true`, not `"true"`; `9000`, not `"9000"`. A reader may accept the quoted
   form or reject it. The core currently accepts it, because its YAML library
@@ -550,14 +544,24 @@ a later milestone therefore reads cleanly here (D-2).
 | `language` | Language adapters (§14.2) |
 | `framework` | Framework context (§5b) |
 | `infrastructure` (and everything under it) | Framework context (§5b) |
-| `pipeline` (and everything under it) | `.feature` files and `invar generate` (§3, §4b) |
+| `pipeline` (and everything under it) | Nothing planned: it served the retired `.feature` workflow (§5.1) |
 | `context.sync_on_plan` | `invar context sync` (§5b) |
 | `context.business_context_ref` | Business context by reference (§5, post-MVP) |
 | `lint` (and everything under it) | Lint (§6, L-3) |
-| `exclude` | Lint and scenario discovery (§6) |
+| `exclude` | Lint (§6) |
 
 Note that `context` is a section M1 reads: `context.binding_limit` is read,
 and the two keys above are ignored beside it.
+
+### 5.1 Retired keys
+
+A retired key was read by an earlier version and is no longer. It is ignored
+silently, with everything under it and whatever its value, like a key of a later
+milestone: a file that was valid stays valid, and no command warns about it.
+
+| Key | Retired in | Why |
+|---|---|---|
+| `scenarios` | 2.11.0 | It chose a `.feature` workflow that was never built. Every config `invar init` wrote before 2.11.0 holds `scenarios: false`; it can be deleted |
 
 ## 6. Unknown keys
 
@@ -572,8 +576,8 @@ version of `invar` must not break an older one.
   that subtree belongs to a later milestone as a whole.
 - The value of an unknown key is not validated. It may be any YAML.
 
-The warning is what makes a typo visible. Without it, `senarios: true` would be
-silently ignored and the team would believe it had switched modes.
+The warning is what makes a typo visible. Without it, `revew: {offer: false}` would be
+silently ignored and the team would believe it had turned the review off.
 
 ## 7. Errors
 
@@ -584,7 +588,6 @@ Each of these is a distinct failure, so a caller can tell them apart:
 | **Missing** | No `invar.yaml` in the project root | The path it looked for, and that `invar init` creates it |
 | **Unreadable** | The file exists but cannot be read (permissions, a directory of that name) | The path and the operating system's reason |
 | **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8, a `review.test_paths` that breaks §3.10 | The path, the line and column where YAML reports one, and what is wrong |
-| **Scenarios not supported** | `scenarios: true`, when a command runs | That `.feature` files arrive in a later milestone, and to set `scenarios: false` |
 
 An invalid file reports every problem with a known key's value in one message
 where it can. A YAML syntax error stops reading at the first one, because what
@@ -600,10 +603,11 @@ anchors, and block scalars. A block scalar is the dangerous case:
 
 ```yaml
 notes: |
-  scenarios: true
+  done:
+    commit: true
 ```
 
-A flat reader sees `scenarios: true` and switches modes; a YAML parser sees a
+A flat reader sees `commit: true` and commits; a YAML parser sees a
 string value of `notes`. Skipping arbitrary YAML correctly *is* parsing YAML.
 The Plan header is the opposite case (M1-6): written by the tool, flat by
 specification, and required to round-trip byte for byte — which a YAML library
@@ -628,11 +632,13 @@ set, unset, and explicitly empty — that no key here needs. For the Plan header
 the opposite rule applies, because there the empty value is meaningful
 (`plan-header.md` D-3); here it is not.
 
-**D-4 — `scenarios: true` is read, then refused by commands.** Rejecting it in
-the reader would report a valid file as broken, and would also block anything
-that only reads the config without acting on the mode. The refusal belongs
-where the capability is missing: in the commands, with a message that names
-the milestone gap rather than a syntax problem.
+**D-4 — `scenarios` is retired and ignored, not refused (2.11.0).** Until
+2.11.0 the reader accepted `scenarios: true` and every command refused it, because
+the `.feature` workflow it chose did not exist. That workflow is not coming: the
+test-writer writes acceptance tests in the project's own framework. Every config
+`invar init` wrote holds `scenarios: false`, so refusing or warning about the key
+would make every existing project noisy for a value that never meant anything
+but the one Plan shape. It is ignored silently instead (§5.1).
 
 **D-5 — `context.binding_limit` is capped at 10,000.** The cap is Claude Code's
 hook output limit (§3.4), not a preference. If Claude Code changes that limit,
@@ -820,13 +826,11 @@ four, or when an editor integration asks for it.
 The examples are executable: the core's tests read each block below by its
 marker comment and check the documented result.
 
-### 10.1 Valid — a light-mode project
+### 10.1 Valid — a project
 
-<!-- example: valid-light-mode -->
+<!-- example: valid-project -->
 ```yaml
 # invar.yaml — written by `invar init`, then adjusted by the team
-
-scenarios: false
 
 review:
   offer: true
@@ -842,7 +846,7 @@ done:
   commit_message: "chore: remove the Plan of {ticket}"
 ```
 
-Reads as: light mode, the review is offered, `develop` is the base branch,
+Reads as: the review is offered, `develop` is the base branch,
 binding context may be at most 8,000 characters, and `invar done` commits the
 Plan's deletion as `chore: remove the Plan of SHOP-214`. There are no acceptance
 tests. No warnings.
@@ -854,7 +858,7 @@ tests. No warnings.
 # Nothing set yet: every key takes its default.
 ```
 
-Reads as: `scenarios: false`, `review.offer: true` (D-8), base branch
+Reads as: `review.offer: true` (D-8), base branch
 detected, `binding_limit: 9000`, `done.commit: false`, no `acceptance` section.
 
 ### 10.3 Valid — written for a later milestone
@@ -888,33 +892,33 @@ exclude:
   - "specs/**/drafts/**"
 ```
 
-Reads as the defaults plus `binding_limit: 9000`. Every other key is a §5 key:
-ignored, and **no warnings**.
+Reads as the defaults plus `binding_limit: 9000`. Every other key is a §5 key,
+or retired (§5.1) like `scenarios`: ignored, and **no warnings**.
 
 ### 10.4 Valid, with a warning — a typo
 
 <!-- example: valid-typo-warns -->
 ```yaml
-senarios: true
+revew:
+  offer: false
 review:
-  ofer: true
+  ofer: false
 ```
 
-Reads as the defaults — light mode, the review offered — with **two warnings**,
-for `senarios` and `review.ofer`. This is why unknown keys warn: the file reads
-without error, and without the warnings the team would believe it had switched
-modes.
+Reads as the defaults — the review offered — with **two warnings**, for `revew`
+and `review.ofer`. This is why unknown keys warn: the file reads without error,
+and without the warnings the team would believe it had turned the review off.
 
 ### 10.5 Invalid — a YAML 1.1 boolean
 
 <!-- example: invalid-yaml11-boolean -->
 ```yaml
-scenarios: no
+done: {commit: no}
 ```
 
 **Why:** `no` is `false` under YAML 1.1 and the string `"no"` under YAML 1.2
-(D-6). Reported as an invalid boolean at line 1, column 12, with the hint that
-only `true` and `false` are accepted.
+(D-6). Reported as an invalid boolean on line 1, with the hint that only `true`
+and `false` are accepted.
 
 ### 10.6 Invalid — a binding limit above the hook cap
 
@@ -976,9 +980,9 @@ acceptance:
 **Why:** the report is where the core reads the result, so the command has to be told
 where to write it.
 
-### 10.11 Invalid — `style: gherkin`
+### 10.11 Invalid — a `style` other than `integration`
 
-<!-- example: invalid-acceptance-gherkin -->
+<!-- example: invalid-acceptance-style -->
 ```yaml
 acceptance:
   style: gherkin
@@ -986,8 +990,8 @@ acceptance:
   run: ["vendor/bin/pest", "--colors=never", "--log-junit", "{report}", "{files}"]
 ```
 
-**Why:** the value is reserved (A-7). The message names it and says it arrives later,
-so it is not mistaken for a typo.
+**Why:** `integration` is the only style. Until 2.11.0 `gherkin` was reserved (A-7)
+for a `.feature` workflow that was never built; it is now an error like any other value.
 
 ### 10.12 Invalid — a `..` in `dir`
 
@@ -1060,6 +1064,26 @@ review:
 **Why:** the value is a list of patterns; one pattern is written `["tests/"]`.
 
 ## 11. Version history
+
+**2.11.0 — `scenarios` retired (#202).**
+
+- §1, §3: light mode is the only Plan shape; the `scenarios` row is gone from the
+  table, and §3.1 says the key is retired. New §5.1, retired keys: `scenarios` is
+  ignored silently, whatever it holds. §7: the *Scenarios not supported* failure is
+  gone. D-4 rewritten.
+- §3.6: `acceptance.style: gherkin` is no longer reserved; it is an invalid value like
+  any other. Example 10.11 shows it so.
+- §4, D-1 and examples 10.1, 10.2, 10.4 and 10.5 no longer use `scenarios`; example
+  10.1 is named `valid-project`.
+
+**Why:** the `.feature` workflow `scenarios: true` and `gherkin` were reserved for was
+never built, and will not be: the test-writer writes acceptance tests in the
+project's own language and framework, linked to the criteria and locked (#202).
+
+**Compatibility:** every file that was valid stays valid, and reads the same:
+`scenarios: false` and an absent key meant light mode, the only shape there is.
+`scenarios: true`, which every command refused, is now ignored. `style: gherkin`
+stays an error, with another message.
 
 **2.10.0 — `review.test_paths` (#185).**
 

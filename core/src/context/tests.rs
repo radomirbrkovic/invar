@@ -48,7 +48,6 @@ fn add_entry(root: &ProjectRoot, module: &str, second: u32, body: &str) -> Strin
         ticket: "SHOP-1".to_owned(),
         module: module.to_owned(),
         kind: Type::Note,
-        scenario: None,
         acceptance: None,
         approval_id: None,
         approved_checksum: None,

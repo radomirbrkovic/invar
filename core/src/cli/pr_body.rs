@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::approval_verify::{self, APPROVERS};
 use crate::cycle::short;
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 use crate::format::values::is_ticket;
 use crate::fs::plans::parse_dir_name;
 use crate::git;
@@ -58,18 +58,17 @@ pub fn run(args: Args) -> Result<()> {
     }
     let (root, spec) = target::resolve(&args.target, &cwd)?;
     let config = super::config(&root)?;
-    let mode = Mode::of(&config);
 
     // A PR description describes an approved specification: one that has been
     // approved, and has not changed since. That is the question `plan check`
     // asks, and this asks it too, in the same words. A lighter
     // rule — refusing only a draft — would let a Plan edited after approval be
     // described under an "Approved by …" line it no longer has any right to.
-    require_approved::require(&root, &spec, mode, &cwd).context(
+    require_approved::require(&root, &spec, &cwd).context(
         "a PR description describes an approved specification, and this Plan is not one",
     )?;
 
-    let plan = Plan::read(&spec, mode)?;
+    let plan = Plan::read(&spec)?;
     let ticket = plan.header().ticket.clone();
 
     let plan_dir = spec.parent().unwrap_or(&spec);
@@ -95,7 +94,6 @@ fn from_approval(args: &Args, cwd: &Path) -> Result<()> {
     }
     let root = crate::fs::project_root()?;
     let config = super::config(&root)?;
-    let mode = Mode::of(&config);
     let report = approval_verify::check(root.path(), args.base.as_deref())?;
     if let Some(off) = &report.off {
         bail!("`--from-approval` renders the Plan a person signed, and the check is off: {off}");
@@ -145,7 +143,7 @@ fn from_approval(args: &Args, cwd: &Path) -> Result<()> {
         .with_context(|| format!("{} is not at {}", signed.spec, short(&signed.commit)))?;
     let text = String::from_utf8(bytes)
         .with_context(|| format!("{} at {} is not UTF-8", signed.spec, short(&signed.commit)))?;
-    let plan = Plan::parse(&text, mode).map_err(|problems| {
+    let plan = Plan::parse(&text).map_err(|problems| {
         anyhow::anyhow!(
             "{} at {} is not a valid Plan:\n{}",
             signed.spec,

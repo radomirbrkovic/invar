@@ -58,7 +58,7 @@ pub fn run(args: Args) -> Result<()> {
     // invar project, and a command that is given no text must say what is
     // wrong before it waits for some from a stdin that may never end.
     let root = fs::project_root()?;
-    let mode = crate::cli::mode(&root)?;
+    crate::cli::config(&root)?;
     let now = git::now(root.path())?;
 
     let body = match args.message {
@@ -72,7 +72,7 @@ pub fn run(args: Args) -> Result<()> {
         acceptance: args.acceptance,
         body,
     };
-    let recorded = decision::record(&root, request, now, mode)?;
+    let recorded = decision::record(&root, request, now)?;
 
     let cwd = std::env::current_dir().unwrap_or_default();
     println!(

@@ -272,22 +272,19 @@ fn input_it_cannot_read_lets_the_planner_stop_and_says_why() {
 
 #[test]
 fn a_configuration_it_cannot_load_lets_the_planner_stop_and_says_why() {
-    // `scenarios: true` is refused by every command until feature files exist;
-    // a hook must not hold the planner because of that.
-    let (_dir, root) = project("scenarios: true\n");
+    // A config every command refuses: a hook must not hold the planner
+    // because of it.
+    let (_dir, root) = project("context:\n  binding_limit: 12000\n");
     add_plan(&root, "SHOP-214-cancel-unpaid-order", &broken_draft());
 
     let message = unsure_message(decide_in(&root, false));
 
-    assert!(
-        message.contains("feature") || message.contains("scenarios"),
-        "{message}"
-    );
+    assert!(message.contains("binding_limit"), "{message}");
 }
 
 #[test]
 fn an_invar_yaml_that_is_not_yaml_lets_the_planner_stop_and_says_why() {
-    let (_dir, root) = project("scenarios: [unclosed\n");
+    let (_dir, root) = project("review: [unclosed\n");
     add_plan(&root, "SHOP-214-cancel-unpaid-order", &broken_draft());
 
     assert!(matches!(decide_in(&root, false), Verdict::Unsure { .. }));

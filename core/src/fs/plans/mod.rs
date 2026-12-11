@@ -30,7 +30,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::format::plan::{Mode, Plan, PlanError};
+use crate::format::plan::{Plan, PlanError};
 use crate::format::values::{is_slug, is_ticket};
 
 use super::ProjectRoot;
@@ -143,9 +143,9 @@ pub fn find(root: &ProjectRoot, query: &str) -> Result<PlanDir, LookupError> {
 
 /// Find the Plan `query` names, read it, and check that its header agrees
 /// with its directory.
-pub fn open(root: &ProjectRoot, query: &str, mode: Mode) -> Result<(PlanDir, Plan), LookupError> {
+pub fn open(root: &ProjectRoot, query: &str) -> Result<(PlanDir, Plan), LookupError> {
     let dir = find(root, query)?;
-    let plan = Plan::read(&dir.spec_path(), mode).map_err(LookupError::Plan)?;
+    let plan = Plan::read(&dir.spec_path()).map_err(LookupError::Plan)?;
     if let Some(problem) = ticket_mismatch(&dir.name, &dir.ticket, &plan.header().ticket) {
         return Err(LookupError::TicketMismatch {
             spec: dir.spec_path(),

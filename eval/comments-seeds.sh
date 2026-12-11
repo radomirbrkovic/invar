@@ -68,7 +68,7 @@ git config user.email seed@example.com
 w() { mkdir -p "$(dirname "$1")"; cat > "$1"; }
 
 w invar.yaml <<'EOF'
-scenarios: false
+# invar.yaml
 review:
   offer: true
 EOF

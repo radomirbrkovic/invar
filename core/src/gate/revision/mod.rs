@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use crate::digest;
 use crate::format::decision::Type;
-use crate::format::plan::{Criterion, Mode, Plan, Status};
+use crate::format::plan::{Criterion, Plan, Status};
 use crate::fs::ProjectRoot;
 use crate::git;
 
@@ -72,7 +72,7 @@ impl Kind {
 /// What changed in `plan`, the Plan at `spec`, since the approval its ticket's
 /// newest `revised` entry cancelled. `None` unless the Plan is a draft and that
 /// entry is newer than any `failed` one for the ticket.
-pub fn since_revised(root: &ProjectRoot, plan: &Plan, spec: &Path, mode: Mode) -> Option<Revision> {
+pub fn since_revised(root: &ProjectRoot, plan: &Plan, spec: &Path) -> Option<Revision> {
     if plan.header().status != Status::Draft {
         return None;
     }
@@ -119,7 +119,7 @@ pub fn since_revised(root: &ProjectRoot, plan: &Plan, spec: &Path, mode: Mode) -
             Ok(None) => continue,
             Err(err) => return Some(unavailable(format!("git cannot read it: {err}"))),
         };
-        let Some(approved) = Plan::read_anyway(&String::from_utf8_lossy(&bytes), mode) else {
+        let Some(approved) = Plan::read_anyway(&String::from_utf8_lossy(&bytes)) else {
             continue;
         };
         if approved.header().approved_checksum.as_deref() == Some(checksum.as_str())

@@ -15,7 +15,6 @@ use anyhow::{Context as _, Result, bail};
 use clap::{Parser, Subcommand};
 
 use crate::format::config;
-use crate::format::plan::Mode;
 use crate::fs::ProjectRoot;
 
 mod acceptance;
@@ -49,10 +48,9 @@ pub enum Command {
     /// Print the canonical digest of a whole file (§4d).
     ///
     /// The whole file is hashed: its entire content is canonicalized (UTF-8,
-    /// BOM, line endings, trailing whitespace) and run through SHA-256. A
-    /// `Confirmed-checksum` or `Approved-checksum` covers the body below a
-    /// header, not the whole file, so this command run on a `.feature` or a Plan does not
-    /// reproduce that field.
+    /// BOM, line endings, trailing whitespace) and run through SHA-256. An
+    /// `Approved-checksum` covers the body below a header, not the whole file,
+    /// so this command run on a Plan does not reproduce that field.
     Hash(hash::Args),
     /// Work with the Plan of a ticket: `.invar/plans/<TICKET>-<slug>/spec.md`.
     #[command(subcommand)]
@@ -130,11 +128,10 @@ pub enum Command {
     /// `BUSINESS_CONTEXT.md` and the decision log (§5, §5c, §7).
     #[command(subcommand)]
     Context(context::Command),
-    /// Scaffold this directory as an invar project, in light mode.
+    /// Scaffold this directory as an invar project.
     ///
     /// Run it in the directory that should hold `invar.yaml` — the project
-    /// root — inside a git repository. Creates `invar.yaml` (with `scenarios:
-    /// false` stated outright), `.invar/plans/`, `.invar/decisions/`, and
+    /// root — inside a git repository. Creates `invar.yaml`, `.invar/plans/`, `.invar/decisions/`, and
     /// `AI_CONTEXT.md` and `BUSINESS_CONTEXT.md` holding the marker and the
     /// section headings only: never content, which only your team knows.
     ///
@@ -149,7 +146,7 @@ pub enum Command {
     /// right, and never touches `invar.yaml` or the context files once they
     /// exist.
     Init,
-    // Later milestones: scenario validate | confirm, generate, lint, doctor.
+    // Later milestones: lint, doctor.
 }
 
 impl Cli {
@@ -189,20 +186,13 @@ fn read_stdin() -> Result<String> {
     Ok(body)
 }
 
-/// Read `invar.yaml` for a command: warnings to stderr, `scenarios: true`
-/// refused (invar-yaml.md §3.1).
+/// Read `invar.yaml` for a command, with its warnings to stderr.
 fn config(root: &ProjectRoot) -> Result<config::Config> {
-    let loaded = config::load_for_command(root)?;
+    let loaded = config::load(root)?;
     for warning in &loaded.warnings {
         eprintln!("warning: {}: {warning}", loaded.path.display());
     }
     Ok(loaded.config)
-}
-
-/// The Plan shape the config selects, for the commands that need nothing else
-/// from it.
-fn mode(root: &ProjectRoot) -> Result<Mode> {
-    Ok(Mode::of(&config(root)?))
 }
 
 /// `result`, as a command run with `--skill` reports it: a failure is printed

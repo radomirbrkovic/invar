@@ -192,7 +192,11 @@ fn input_it_cannot_read_lets_the_planner_stop_and_says_why() {
 #[test]
 fn a_configuration_it_cannot_load_lets_the_planner_stop() {
     let project = Project::new(Some(&broken_draft()));
-    fs::write(project.root().join("invar.yaml"), "scenarios: true\n").unwrap();
+    fs::write(
+        project.root().join("invar.yaml"),
+        "context:\n  binding_limit: 12000\n",
+    )
+    .unwrap();
 
     project
         .hook(&project.payload(false))

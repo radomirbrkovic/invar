@@ -21,7 +21,7 @@ mod tests;
 /// The sections an `edit` may name (§5.2).
 pub const EDITABLE: [&str; 2] = ["Implementation context", "Scope"];
 
-/// The sections a `finding` may name: the required sections of a light-mode Plan
+/// The sections a `finding` may name: the required sections of a Plan
 /// (`plan-header.md` §6).
 pub const SECTIONS: [&str; 7] = [
     "Ticket",

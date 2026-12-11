@@ -49,7 +49,7 @@ pub enum Command {
     /// The draft is what the agent writes for the developer to read before an
     /// entry is recorded (`/invar:log`); `invar decision approve` records it.
     /// It has an entry's front matter — `ticket`, `module`, `type`
-    /// (`confirmed`, `failed`, `revised` or `note`), optionally `scenario` — but no `id`
+    /// (`confirmed`, `failed`, `revised` or `note`) — but no `id`
     /// and no `date`, which are assigned when it is recorded; and a body that
     /// says what was decided and why.
     ///

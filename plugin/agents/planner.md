@@ -197,8 +197,8 @@ person approves it. One line per file, never wrapped:
 The action is exactly `change` or `delete`, and the reason is required. Otherwise
 leave the section out; do not write it empty.
 
-This is **light mode**: acceptance criteria live in the Plan. Write no
-`## Scenarios` sections and no `.feature` files.
+Acceptance criteria live in the Plan; the test-writer turns them into tests.
+Write no other kind of specification file.
 
 ### 6. Validate, and fix what it says
 

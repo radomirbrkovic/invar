@@ -1,7 +1,7 @@
 use super::{Mismatch, check, warnings};
 use crate::context::MARKER;
 use crate::context::facts::{Facts, parse};
-use crate::format::plan::{Cell, Mode, Plan};
+use crate::format::plan::{Cell, Plan};
 
 /// A `BUSINESS_CONTEXT.md` whose facts section holds `tables`; the first table's
 /// header is on line 3.
@@ -26,7 +26,7 @@ fn plan(table: &str) -> Plan {
          - AC1: Given an order, when it is paid, then:\n\n{rows}\n\
          ## Implementation context\n- AI_CONTEXT: thin\n"
     );
-    Plan::parse(&text, Mode::Light).unwrap_or_else(|problems| panic!("{problems}"))
+    Plan::parse(&text).unwrap_or_else(|problems| panic!("{problems}"))
 }
 
 fn mismatches(facts_tables: &str, table: &str) -> Vec<Mismatch> {

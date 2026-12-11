@@ -5,7 +5,6 @@ use anyhow::{Context as _, Result};
 
 use crate::acceptance::unlock::{self, UnlockError};
 use crate::cli::plan::target;
-use crate::format::plan::Mode;
 
 use super::spec::show_problems;
 
@@ -47,16 +46,8 @@ fn unlock(args: Args) -> Result<()> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let (root, plan) = target::resolve(&args.target, &cwd)?;
     let config = crate::cli::config(&root)?;
-    let mode = Mode::of(&config);
 
-    match unlock::unlock(
-        &root,
-        &plan,
-        mode,
-        config.acceptance.as_ref(),
-        &args.files,
-        &cwd,
-    ) {
+    match unlock::unlock(&root, &plan, config.acceptance.as_ref(), &args.files, &cwd) {
         Ok(unlocked) => {
             print!("{}", unlocked.render());
             Ok(())

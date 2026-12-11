@@ -3,7 +3,7 @@
 //! `tests/review_input.rs`.
 
 use crate::context::{Binding, File, State};
-use crate::format::plan::{Mode, Plan};
+use crate::format::plan::Plan;
 
 use super::{
     Diff, FileStat, LockedFor, TestChanges, TestDiffs, TestFile, choose, locked_for, parse_numstat,
@@ -77,7 +77,7 @@ Only `app/Actions/Orders`.
 ";
 
 fn plan(text: &str) -> Plan {
-    Plan::parse(text, Mode::Light).unwrap()
+    Plan::parse(text).unwrap()
 }
 
 fn no_binding() -> Binding {

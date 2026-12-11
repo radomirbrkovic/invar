@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::super::{Mode, Plan};
+use super::super::Plan;
 use super::{Case, Cell};
 
 // --- fixtures ---------------------------------------------------------------
@@ -61,13 +61,12 @@ fn approved(text: &str) -> String {
 }
 
 fn parse(text: &str) -> Plan {
-    Plan::parse(text, Mode::Light)
-        .unwrap_or_else(|problems| panic!("expected a valid Plan:\n{problems}"))
+    Plan::parse(text).unwrap_or_else(|problems| panic!("expected a valid Plan:\n{problems}"))
 }
 
 /// Every message, `line N: ` prefixed.
 fn messages(text: &str) -> Vec<String> {
-    Plan::check(text, Mode::Light)
+    Plan::check(text)
         .problems
         .to_string()
         .lines()
@@ -463,7 +462,7 @@ fn an_approved_plan_is_not_refused_for_its_tables_and_a_broken_criterion_has_no_
     // All or nothing per criterion (D-28): a sound one is still read.
     assert_eq!(criteria[1].cases.len(), 1);
     // A new approval is held to them again.
-    assert!(!Plan::problems_as_draft(&approved, Mode::Light).is_empty());
+    assert!(!Plan::problems_as_draft(&approved).is_empty());
 }
 
 #[test]
@@ -992,7 +991,7 @@ fn an_approved_plan_is_not_refused_for_its_diagrams() {
     assert_eq!(messages(&broken).len(), 1, "{:#?}", messages(&broken));
     let approved = approved(&broken);
     assert!(parse(&approved).criteria()[0].transitions.is_empty());
-    assert!(!Plan::problems_as_draft(&approved, Mode::Light).is_empty());
+    assert!(!Plan::problems_as_draft(&approved).is_empty());
 }
 
 // --- the invariant column (§6.7, D-29) --------------------------------------------
@@ -1151,7 +1150,7 @@ fn rows_cite_invariants_by_reference_in_file_order_with_criteria() {
 #[test]
 fn the_contracts_example_with_an_inv_column_cites_from_a_row() {
     let text = contract_example("9.21");
-    let plan = Plan::parse(&with_criteria_of(&valid(), &text), Mode::Light)
+    let plan = Plan::parse(&with_criteria_of(&valid(), &text))
         .unwrap_or_else(|problems| panic!("{problems}"));
     let refs = plan.invariant_refs();
     assert_eq!(refs.citing(1), ["AC1"]);
@@ -1273,7 +1272,7 @@ fn a_diagram_that_breaks_a_rule_is_still_source_while_its_transitions_are_not_re
         "- AC1: Given an order, then:\n\n  ```mermaid\n  stateDiagram-v2\n      \
          pending --> cancelled\n  ```\n",
     );
-    let criterion = &Plan::read_anyway(&text, Mode::Light).unwrap().criteria()[0];
+    let criterion = &Plan::read_anyway(&text).unwrap().criteria()[0];
     assert!(criterion.transitions.is_empty());
     assert_eq!(
         criterion.diagrams[0].source,

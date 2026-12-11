@@ -55,11 +55,11 @@ pub fn run(args: Args) -> Result<()> {
         }
         None => (fs::project_root()?, None),
     };
-    let mode = super::mode(&root)?;
+    super::config(&root)?;
 
     let reports = match &spec {
-        Some(spec) => vec![validate::file(&root, spec, mode)],
-        None => match validate::drafts(&root, mode)? {
+        Some(spec) => vec![validate::file(&root, spec)],
+        None => match validate::drafts(&root)? {
             Some(reports) if !reports.is_empty() => reports,
             found => {
                 let plans_dir = target::shown(&root.plans_dir(), &cwd);
