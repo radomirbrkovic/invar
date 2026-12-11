@@ -3,6 +3,11 @@
 The extension's version follows the release of Invar it is made for. Invar's
 own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+- The **Open Plan Preview to the Side** button and the preview's tab show the
+  Invar mark instead of a generic preview icon.
+
 ## 0.4.0
 
 The first release, for Invar 0.4.0.
