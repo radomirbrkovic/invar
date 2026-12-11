@@ -312,7 +312,7 @@ checks it ([`docs/INSTALL.md`](docs/INSTALL.md#signed-approvals),
 
 ## Status
 
-Invar is at **0.3.0**, in beta, and under active development as a side
+Invar is at **0.4.0**, in beta, and under active development as a side
 project. Tell us how it went on your project with the
 [Beta feedback](https://github.com/radomirbrkovic/invar/issues/new?template=2-beta-feedback.yml)
 form.

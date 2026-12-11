@@ -51,6 +51,8 @@ export function planLabel(spec: string, outcome: Outcome): Label {
       return { label: dir, description: "the extension needs updating", icon: "warning" };
     case "failed":
       return { label: dir, description: "invar failed", icon: "error" };
+    case "outdated":
+      return { label: dir, description: "invar needs updating", icon: "warning" };
   }
 }
 

@@ -38,7 +38,7 @@ The preview refreshes when a Plan, one of its locked tests or a report changes.
 
 ## Requirements
 
-The `invar` binary, found in this order:
+The `invar` binary, 0.4.0 or later, found in this order:
 
 1. the setting `invar.path`;
 2. `invar` on `PATH`;

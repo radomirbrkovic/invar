@@ -65,3 +65,16 @@ test("a binary that cannot be run, or prints no render, fails with a message", a
   const old = await runRender(binary, tmpdir(), "p/spec.md", []);
   assert.equal(old.kind, "failed");
 });
+
+test("an invar without plan render (0.3.0 and earlier) is reported as outdated, not as a refusal", async () => {
+  const { binary } = fakeInvar(
+    `echo "error: unrecognized subcommand 'render'" >&2; echo; echo 'Usage: invar plan <COMMAND>' >&2; exit 2`,
+  );
+  assert.deepEqual(await runRender(binary, tmpdir(), "p/spec.md", []), { kind: "outdated", binary });
+});
+
+test("a refusal that mentions render for another reason stays a refusal", async () => {
+  const { binary } = fakeInvar(`echo 'error: SHOP-214: render refused: the Plan is not valid' >&2; exit 1`);
+  const outcome = await runRender(binary, tmpdir(), "p/spec.md", []);
+  assert.equal(outcome.kind, "refused");
+});

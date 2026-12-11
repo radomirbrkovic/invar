@@ -6,7 +6,7 @@ import { approve, type ClaudeTerminals } from "./approval";
 import { readFlags } from "./approve";
 import { isHttps, messageBody, page, renderBody } from "./html";
 import { opens } from "./render";
-import { runRender, type Outcome } from "./run";
+import { MINIMUM_INVAR, runRender, type Outcome } from "./run";
 import { INSTALL, results, type Workspace } from "./workspace";
 
 interface Preview {
@@ -104,6 +104,13 @@ export class Previews implements vscode.Disposable {
         );
       case "failed":
         return messageBody("invar could not be run", outcome.message);
+      case "outdated":
+        return messageBody(
+          "invar needs updating",
+          `${outcome.binary} has no "plan render", which this extension reads: it needs invar ${MINIMUM_INVAR} or later. ` +
+            "Update the Invar plugin in Claude Code, or point the setting invar.path at a newer binary.",
+          "claude plugin marketplace update invar\nclaude plugin update invar@invar",
+        );
     }
   }
 

@@ -2,15 +2,49 @@
 
 ## Unreleased
 
-### Changed
+## 0.4.0 — 2026-12-11
 
-- **Invar moved to `radomirbrkovic/invar`**, its author's own account. GitHub
-  redirects the old address, but add the marketplace again from the new one:
-  `claude plugin marketplace add radomirbrkovic/invar#dist`. Binaries released
-  up to 0.3.0 keep their attestations under the `webzards-org` organization;
-  verify them with `--owner webzards-org` (`docs/INSTALL.md`). The VS Code extension, not
-  yet published, will be published as `radomirbrkovic.invar`. The licenses name
-  Radomir Brkovic as the copyright holder.
+A Plan you can see: case tables and state diagrams in acceptance criteria, a
+Plan audit that looks for what the Plan leaves out, `invar plan render --json`,
+and the VS Code extension built on it. Review comments on the pull request now
+enter the ticket through the Plan. The repository moved to
+`radomirbrkovic/invar`.
+
+### Upgrading from 0.3.0
+
+Add the marketplace from its new address, then update the plugin:
+
+```bash
+claude plugin marketplace remove invar
+claude plugin marketplace add radomirbrkovic/invar#dist
+claude plugin update invar@invar
+```
+
+The old address still redirects, but only for as long as GitHub keeps the
+redirect. Every Plan, lock line, decision entry and `invar.yaml` written by
+0.3.0 reads as before; nothing has to be migrated. What changes for work
+already in progress:
+
+- **Approved Plans stay approved.** An indented `|` line or a ```` ```mermaid ````
+  block under a criterion is now read as a case table or a diagram and held to
+  their rules, but only in a draft: a Plan approved before is never refused for
+  one. A re-approval is held to them.
+- **Locked test files keep their meaning.** A name such as `test_ac2_r3` now
+  names the case `AC2.R3`; a file locked before still counts for `AC2`, with a
+  note, until it is locked again.
+- **A malformed table under `## Regional / parameterized facts` in
+  `BUSINESS_CONTEXT.md` now refuses every draft.** Before, the section was not
+  read. Fix the table (one number of cells per row, a `|---|` row, unique
+  column names) before planning the next ticket.
+- **The plan-auditor reports blind spots first**, and three of the new kinds
+  block approval: `error-path-missing`, `transition-missing` and
+  `row-contradicts-invariant`. Expect more findings on a Plan that would have
+  passed 0.3.0's audit.
+- **The VS Code extension** is new: install *Invar* from the Marketplace or Open
+  VSX. It needs this release's `invar`.
+
+Releases from this one on are attested under `radomirbrkovic/invar`: verify
+them with `gh attestation verify <file> --repo radomirbrkovic/invar`.
 
 ### Added
 
@@ -193,6 +227,14 @@
     that does not exist yet.
 
 ### Changed
+
+- **Invar moved to `radomirbrkovic/invar`**, its author's own account. GitHub
+  redirects the old address, but add the marketplace again from the new one:
+  `claude plugin marketplace add radomirbrkovic/invar#dist`. Binaries released
+  up to 0.3.0 keep their attestations under the `webzards-org` organization;
+  verify them with `--owner webzards-org` (`docs/INSTALL.md`). The VS Code extension, not
+  yet published, will be published as `radomirbrkovic.invar`. The licenses name
+  Radomir Brkovic as the copyright holder.
 
 - **A test name holding a case token reads as the case** (#183). Under the new
   token rule, a name such as `test_ac2_r3` names `AC2.R3`, where it named `AC2`
