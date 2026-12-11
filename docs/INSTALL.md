@@ -174,14 +174,15 @@ Install it from either marketplace, publisher `radomirbrkovic`:
 - **Cursor and other VS Code forks**: the same, from
   [Open VSX](https://open-vsx.org/extension/radomirbrkovic/invar).
 
-It needs the `invar` binary, and looks for it in this order:
+It needs the `invar` binary, 0.4.0 or later, and looks for it in this order:
 
 1. the setting `invar.path`, in your user settings (a workspace cannot set it);
 2. `invar` on your `PATH` ([the CLI in your terminal](#optional-the-cli-in-your-terminal));
 3. the binary of the Invar plugin installed in Claude Code, as above. Nothing more
    to install.
 
-When none is found, the **Invar Plans** view says so. To show test results in the
+When none is found, the **Invar Plans** view says so; when the one found is older
+than 0.4.0, the preview says what to update. To show test results in the
 preview, list your JUnit reports, relative to the workspace folder, in the setting
 `invar.results`.
 
@@ -276,11 +277,11 @@ steps:
   - name: Install invar
     env:
       GH_TOKEN: ${{ github.token }}
-      INVAR_VERSION: v0.3.0   # pin the release you checked
+      INVAR_VERSION: v0.4.0   # pin the release you checked
     run: |
       gh release download "$INVAR_VERSION" --repo radomirbrkovic/invar --pattern invar-linux-x86_64
-      # Releases up to v0.3.0 are attested under webzards-org; later ones: --repo radomirbrkovic/invar
-      gh attestation verify invar-linux-x86_64 --owner webzards-org
+      # Releases up to v0.3.0 are attested under webzards-org: verify them with --owner webzards-org
+      gh attestation verify invar-linux-x86_64 --repo radomirbrkovic/invar
       sudo install -m 755 invar-linux-x86_64 /usr/local/bin/invar
       invar --version
   - name: Verify acceptance locks
@@ -756,8 +757,8 @@ Enterprise Cloud): on a private repository the workflow stops at
 3. Tag and push:
 
    ```bash
-   git tag v0.3.0
-   git push origin v0.3.0
+   git tag v0.4.0
+   git push origin v0.4.0
    ```
 
 4. Check that the workflow ran, that `dist` holds
@@ -765,7 +766,7 @@ Enterprise Cloud): on a private repository the workflow stops at
    `invar-darwin-x86_64`, and that the release has the same three files and
    `SHA256SUMS`.
 5. Put that version's section of `CHANGELOG.md` into the release notes:
-   `gh release edit v0.3.0 --notes-file <file>`.
+   `gh release edit v0.4.0 --notes-file <file>`.
 
 Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
 

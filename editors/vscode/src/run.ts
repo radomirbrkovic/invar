@@ -14,7 +14,17 @@ export type Outcome =
    */
   | { kind: "refused"; message: string; report: string }
   /** invar could not be run, or printed something that is not a render. */
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string }
+  /** An invar older than 0.4.0, which has no `plan render`. */
+  | { kind: "outdated"; binary: string };
+
+/** The first release of invar with `plan render --json`. */
+export const MINIMUM_INVAR = "0.4.0";
+
+/** What clap prints when `plan` has no `render` subcommand (invar 0.3.0 and earlier). */
+function lacksRender(stderr: string): boolean {
+  return /unrecognized subcommand '?render'?/.test(stderr);
+}
 
 /**
  * The arguments for a Plan, given as its `spec.md` relative to `cwd`. The Plan
@@ -40,6 +50,10 @@ export function runRender(
         if (error !== null) {
           // A number is invar's exit code; anything else is a failure to start it.
           if (typeof error.code === "number") {
+            if (lacksRender(stderr)) {
+              resolve({ kind: "outdated", binary });
+              return;
+            }
             resolve({ kind: "refused", message: stderr.trim(), report: stdout.trim() });
           } else {
             resolve({ kind: "failed", message: `${binary}: ${error.message}` });
