@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/invar-mark-dark.svg">
+    <img src="assets/logo/invar-mark-light.svg" alt="Invar logo: two hexagons, an outer frame held to a fixed core" width="120">
+  </picture>
+</p>
+
 # Invar
 
 [![CI](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml/badge.svg)](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml)

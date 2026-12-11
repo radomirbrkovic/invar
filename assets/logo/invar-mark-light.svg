@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 24 192 192" width="192" height="192">
+  <title>Invar</title>
+  <g fill="none" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#1F2A37">
+    <polygon points="120,36 193,78 193,162 120,204 47,162 47,78"/>
+    <line x1="120" y1="92" x2="120" y2="36"/><line x1="144" y1="106" x2="193" y2="78"/>
+    <line x1="144" y1="134" x2="193" y2="162"/><line x1="120" y1="148" x2="120" y2="204"/>
+    <line x1="96" y1="134" x2="47" y2="162"/><line x1="96" y1="106" x2="47" y2="78"/>
+    </g>
+    <g stroke="#2E8B78"><polygon points="120,92 144,106 144,134 120,148 96,134 96,106"/></g>
+  </g>
+</svg>

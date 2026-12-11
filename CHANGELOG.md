@@ -14,6 +14,12 @@
 
 ### Added
 
+- **A logo.** Two hexagons, an outer frame held to a core that does not move.
+  The sources are in `assets/logo/`: the mark for light and dark backgrounds,
+  the icon on its tile, one-color icons at 24 and 16 px, and a plain-text
+  version for a terminal. The VS Code extension uses it as its icon, and for
+  the **Invar Plans** view in place of a generic checklist icon (#201).
+
 - **PR review comments through the Plan** (#186). `/invar:comments <TICKET>` reads
   a pull request's review comments, reviews and conversation comments with `gh api`
   (never `gh pr`), leaves resolved threads out and counts them, and sets each comment
