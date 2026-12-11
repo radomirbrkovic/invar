@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="24 24 192 192" width="192" height="192">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 16 208 208" width="208" height="208">
   <title>Invar</title>
   <g fill="none" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
     <g stroke="#E8EEF4">
@@ -8,5 +8,13 @@
     <line x1="96" y1="134" x2="47" y2="162"/><line x1="96" y1="106" x2="47" y2="78"/>
     </g>
     <g stroke="#5FB3A1"><polygon points="120,92 144,106 144,134 120,148 96,134 96,106"/></g>
+  </g>
+  <g>
+    <circle cx="120" cy="36" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="193" cy="78" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="193" cy="162" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="120" cy="204" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="47" cy="162" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="47" cy="78" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
   </g>
 </svg>

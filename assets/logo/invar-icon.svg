@@ -10,4 +10,12 @@
     </g>
     <g stroke="#5FB3A1"><polygon points="120,92 144,106 144,134 120,148 96,134 96,106"/></g>
   </g>
+  <g>
+    <circle cx="120" cy="36" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="193" cy="78" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="193" cy="162" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="120" cy="204" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="47" cy="162" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+    <circle cx="47" cy="78" r="15" fill="#E8EEF4" stroke="#E8EEF4" stroke-width="0"/>
+  </g>
 </svg>
