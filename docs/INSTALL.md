@@ -205,7 +205,7 @@ and put it on your `PATH`. With the GitHub CLI:
 ```bash
 gh release download --repo radomirbrkovic/invar --pattern 'invar-linux-x86_64' --pattern SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS      # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify invar-linux-x86_64 --repo radomirbrkovic/invar
+gh attestation verify invar-linux-x86_64 --repo radomirbrkovic/invar   # up to 0.3.0: --owner webzards-org
 sudo install -m 755 invar-linux-x86_64 /usr/local/bin/invar
 invar --version
 ```
@@ -231,8 +231,18 @@ done
 The code they were built from is the tagged commit in this repository.
 
 Releases up to 0.3.0 were built before the repository moved from
-`webzards-org/invar` to `radomirbrkovic/invar`, and their attestations name the
-old repository. Verify those binaries with `--repo webzards-org/invar`.
+`webzards-org/invar` to `radomirbrkovic/invar`. Their attestations stayed with
+the `webzards-org` organization and did not move with the repository, so
+`--repo` finds none for them. Verify those binaries with `--owner` instead:
+
+```bash
+gh attestation verify invar-linux-x86_64 --owner webzards-org
+```
+
+The output names `webzards-org/invar` as the build repository and
+`release.yml` at the release's tag as the workflow.
+
+`gh attestation` needs GitHub CLI 2.49 or later.
 
 ## Optional: CI checks (early)
 
@@ -266,10 +276,11 @@ steps:
   - name: Install invar
     env:
       GH_TOKEN: ${{ github.token }}
-      INVAR_VERSION: v0.3.0   # pin the release you checked (up to v0.3.0, verify with --repo webzards-org/invar)
+      INVAR_VERSION: v0.3.0   # pin the release you checked
     run: |
       gh release download "$INVAR_VERSION" --repo radomirbrkovic/invar --pattern invar-linux-x86_64
-      gh attestation verify invar-linux-x86_64 --repo radomirbrkovic/invar
+      # Releases up to v0.3.0 are attested under webzards-org; later ones: --repo radomirbrkovic/invar
+      gh attestation verify invar-linux-x86_64 --owner webzards-org
       sudo install -m 755 invar-linux-x86_64 /usr/local/bin/invar
       invar --version
   - name: Verify acceptance locks
