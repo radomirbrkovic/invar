@@ -1,12 +1,18 @@
 name: VS Code extension
 
-# Publishes the extension in editors/vscode to the VS Code Marketplace and to
-# Open VSX (for Cursor and other forks), on a tag `vscode-vX.Y.Z` that a
-# maintainer pushes. Only on that tag: never on a branch or a pull request, so
-# no code from a fork ever runs with the publishing tokens.
+# Packages the extension in editors/vscode, publishes it to Open VSX (for
+# Cursor, VSCodium and other forks) and attaches the .vsix to a GitHub release,
+# on a tag `vscode-vX.Y.Z` that a maintainer pushes. Only on that tag: never on
+# a branch or a pull request, so no code from a fork ever runs with the token.
 #
-# The tokens are repository secrets: VSCE_PAT (Azure DevOps, Marketplace
-# publisher `radomirbrkovic`) and OVSX_PAT (Open VSX, namespace `radomirbrkovic`).
+# The VS Code Marketplace is not published from here: its CLI needs an Azure
+# DevOps "global" personal access token, which can no longer be created, and
+# federated publishing needs an Azure subscription. The maintainer uploads the
+# .vsix from the release on the Marketplace's publisher page (docs/INSTALL.md,
+# "For maintainers").
+#
+# The token is a repository secret: OVSX_PAT (Open VSX, namespace
+# `radomirbrkovic`).
 
 on:
   push:
@@ -66,13 +72,7 @@ jobs:
       - name: Package
         run: npm run package
 
-      # One .vsix, published to both registries. Each tool reads its token
-      # from the environment, so neither is on a command line.
-      - name: Publish to the VS Code Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath invar.vsix
-
+      # ovsx reads its token from the environment, so it is not on a command line.
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
@@ -90,5 +90,5 @@ jobs:
             --verify-tag \
             --latest=false \
             --title "Invar for VS Code ${GITHUB_REF_NAME#vscode-v}" \
-            --notes "See CHANGELOG.md. Installed from the VS Code Marketplace or Open VSX (publisher radomirbrkovic)." \
+            --notes "See editors/vscode/CHANGELOG.md. Install it from the VS Code Marketplace or Open VSX (publisher radomirbrkovic), or this .vsix: code --install-extension invar.vsix" \
             invar.vsix

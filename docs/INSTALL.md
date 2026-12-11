@@ -770,6 +770,41 @@ Enterprise Cloud): on a private repository the workflow stops at
 
 Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
 
+### The VS Code extension
+
+The extension in `editors/vscode/` has its own tag, `vscode-vX.Y.Z`, and takes
+the version of the Invar release it is made for. Release Invar first: the
+extension reads `invar plan render --json` from the released CLI.
+
+1. **Bump the version** in `editors/vscode/package.json` (`npm version X.Y.Z
+   --no-git-tag-version` in `editors/vscode/`, which updates the lock file too)
+   and add its section to `editors/vscode/CHANGELOG.md`. Merge to `main`.
+2. Tag and push:
+
+   ```bash
+   git tag vscode-vX.Y.Z
+   git push origin vscode-vX.Y.Z
+   ```
+
+   `.github/workflows/vscode.yml` checks the tag against `package.json`, runs
+   the extension's checks, publishes the `.vsix` to Open VSX and attaches it to
+   a GitHub release that is not marked latest.
+3. **Upload the same `.vsix` to the VS Code Marketplace** by hand: download
+   `invar.vsix` from the release, open
+   [the publisher page](https://marketplace.visualstudio.com/manage/publishers/radomirbrkovic),
+   and choose **⋯ → Update** on the extension (the first time: **New extension
+   → Visual Studio Code**). The Marketplace checks the version and refuses one
+   it already has.
+
+The Marketplace is not published from CI: its CLI needs an Azure DevOps
+personal access token for all organizations, which Azure DevOps no longer
+creates, and publishing with a federated identity needs an Azure subscription.
+
+Open VSX needs one secret, `OVSX_PAT`: an access token from
+[open-vsx.org](https://open-vsx.org) (sign in with GitHub, link an Eclipse
+account and sign the publisher agreement), for the namespace `radomirbrkovic`,
+created once with `npx ovsx create-namespace radomirbrkovic -p <token>`.
+
 For local development of the plugin itself, see `plugin/NOTES.md` §3:
 `claude --plugin-dir plugin`, with a locally built binary copied to
 `plugin/bin/invar-<os>-<arch>`.
