@@ -18,6 +18,40 @@ the developer can run it", because each records a decision that is yours.
 | `/invar:log <TICKET>`, then `/invar:log-approve <TICKET>` | Optional, if the cycle is worth a decision entry; required, as `revised`, for review comments you take in |
 | `/invar:done <TICKET>` | The PR review is over |
 
+One ticket, from the request to the close, and who acts at each step:
+
+```mermaid
+flowchart TD
+    Ticket([Ticket]) --> Plan[planner<br/>reads the ticket, the context and the code<br/>asks questions, writes a draft Plan]
+    Plan --> Validate[CLI · plan validate<br/>checks the Plan's form when the planner stops]
+    Validate -- problems --> Plan
+    Validate -- valid --> Approve{{developer · /invar:approve<br/>reads the criteria and approves<br/>the CLI freezes the Plan with a checksum}}
+    Approve -- "changes wanted" --> Plan
+    Approve -- "Acceptance: required" --> Write[test-writer<br/>writes a test per criterion]
+    Write --> Lock[CLI · acceptance lock<br/>every test fails first, then is locked]
+    Lock --> Check
+    Approve -- "Acceptance: skipped" --> Check[CLI · plan check<br/>the Plan is approved and unchanged]
+    Check --> Code[coder<br/>implements inside the Plan's Scope]
+    Code --> Run[CLI · acceptance run<br/>the locked tests pass, if there are any]
+    Run -- red --> Code
+    Run -- green --> Review[reviewer, optional · /invar:review<br/>each criterion met or not, with file and line]
+    Review --> PR[developer<br/>opens the PR, the team reviews it]
+    PR --> Done{{developer · /invar:done}}
+    Done --> Close[CLI · done<br/>checks the Plan and the locks once more<br/>deletes the Plan in the same PR]
+    Close --> Merged([Merged])
+
+    classDef developer fill:#fde2b8,stroke:#b26a00,color:#1a1a1a
+    classDef agent fill:#cfe3ff,stroke:#2f6db5,color:#1a1a1a
+    classDef cli fill:#d8f0d2,stroke:#3d8a2f,color:#1a1a1a
+    class Approve,PR,Done developer
+    class Plan,Write,Code,Review agent
+    class Validate,Lock,Check,Run,Close cli
+```
+
+Orange is you, blue an agent, green a deterministic check by the `invar` CLI. Every
+branch of it (a `BLOCKED` coder, a test you unlock, review comments, the audit) is in
+[`DESIGN.md` §4](DESIGN.md#4-the-cycle-in-detail).
+
 ![A full cycle on a real ticket: questions, the approved Plan, the coder, and a review of every acceptance criterion and business rule.](media/full-cycle.gif)
 
 ---
@@ -414,6 +448,37 @@ hook refuses both. To change an approved Plan, either:
 - edit the Plan yourself, then approve it again with
   `/invar:approve SHOP-214 --reapprove`.
 
+A Plan is always in one of the four states `invar plan check` tells apart, and these
+commands move it between them:
+
+```mermaid
+stateDiagram-v2
+    state "changed after approval" as changed
+    state "approved without its values" as unrecorded
+
+    [*] --> draft: the planner writes spec.md
+    draft --> draft: the planner revises it
+    draft --> approved: plan approve
+    draft --> unrecorded: Status approved written by hand
+    approved --> changed: any edit of the body or of Acceptance
+    changed --> approved: plan approve --reapprove
+    unrecorded --> approved: plan approve --reapprove
+    approved --> draft: decision approve of a failed or revised entry
+    changed --> draft: decision approve of a failed or revised entry
+    approved --> [*]: done deletes the Plan
+```
+
+The arrows name the CLI commands. You run them as `/invar:approve` (with
+`--reapprove`), `/invar:log-approve` and `/invar:done`; a state diagram's label
+cannot hold a colon. Only `approved` passes `plan check`, so only an approved Plan reaches the test-writer,
+the coder or `/invar:done`. A Plan changed after approval, or one whose approval values
+no `plan approve` wrote, is refused until you approve it again. `failed` and `revised`
+are kinds of decision entry, not states: recording either returns the Plan to draft
+with its approval cleared. `/invar:done` leaves no state behind: the Plan is deleted,
+and the locked tests and the decision log remain.
+The same lifecycle, with the agents around it, is in
+[`DESIGN.md` §7](DESIGN.md#lifecycle).
+
 ## 3. The acceptance tests are locked
 
 *Only when the approval says `required`.*
@@ -577,6 +642,32 @@ changes what the code does without the Plan, the gate, the locked tests or the r
 knowing. With Invar, a comment changes the code only by changing the Plan, through the
 same gate as the first time. The approved Plan is still on the branch while the PR is in
 review, so this works until `/invar:done`.
+
+```mermaid
+flowchart TD
+    Comments([Review comments on the PR]) --> Gather[main session · /invar:comments<br/>sets each comment against the approved Plan<br/>changes nothing]
+    Gather --> Choose{{developer<br/>chooses which comments enter the ticket}}
+    Choose -- "beyond the ticket" --> NewTicket([a ticket description<br/>for your tracker])
+    Choose -- "already addressed or not accurate" --> Reply[a reply, drafted<br/>posted only once you approve its text]
+    Choose -- "enter the ticket" --> Draft[main session · /invar:log<br/>drafts the entry, with the comments' links]
+    Draft --> Record{{developer · /invar:log-approve<br/>records it}}
+    Record --> Entry[(decision entry of kind revised<br/>in .invar/decisions/)]
+    Record --> ToDraft[CLI · decision approve<br/>returns the Plan to draft, approval cleared]
+    ToDraft --> Replan[planner<br/>revises the Plan from the chosen comments only<br/>new or changed criteria, Changes from review]
+    Replan --> Reapprove{{developer · /invar:approve<br/>the gate shows what changed<br/>since the approval the entry cancelled}}
+    Reapprove --> Cycle[test-writer, coder, reviewer<br/>as for any approval]
+    Cycle --> Updated([the PR, updated])
+
+    classDef developer fill:#fde2b8,stroke:#b26a00,color:#1a1a1a
+    classDef agent fill:#cfe3ff,stroke:#2f6db5,color:#1a1a1a
+    classDef cli fill:#d8f0d2,stroke:#3d8a2f,color:#1a1a1a
+    class Choose,Record,Reapprove developer
+    class Gather,Draft,Replan,Cycle agent
+    class ToDraft cli
+```
+
+`revised` is the kind of the decision entry, not a state of the Plan: recording it
+returns the Plan to `draft`, as in the [states above](#2-approve).
 
 1. **`/invar:comments SHOP-214`** reads the PR's review comments, reviews and
    conversation comments, with `gh api` (or the GitHub MCP tools when they are
