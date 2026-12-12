@@ -1,9 +1,9 @@
 {
   "name": "invar",
   "displayName": "Invar",
-  "description": "Shows an Invar Plan, its state, its criteria with case tables and diagrams, and its locked tests. Decides nothing.",
+  "description": "An Invar sidebar: Plans with their state, the decision log, outputs and context, with buttons for review and pull request comments. Shows a Plan, its criteria with case tables and diagrams, and its locked tests. Decides nothing.",
   "version": "0.4.0",
-  "publisher": "radomirbrkovic",
+  "publisher": "invar",
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#2D333B",
@@ -32,7 +32,9 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:.invar/plans/*/spec.md"
+    "workspaceContains:.invar/plans/*/spec.md",
+    "workspaceContains:.invar/decisions/*",
+    "workspaceContains:invar.yaml"
   ],
   "contributes": {
     "commands": [
@@ -50,14 +52,37 @@
           "light": "media/icons/invar-light.svg",
           "dark": "media/icons/invar-dark.svg"
         }
+      },
+      {
+        "command": "invar.comments",
+        "title": "Comments on a Pull Request…",
+        "category": "Invar",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "invar.review",
+        "title": "Review…",
+        "category": "Invar",
+        "icon": "$(checklist)"
       }
     ],
     "views": {
-      "explorer": [
+      "invar": [
         {
           "id": "invar.plans",
-          "name": "Invar Plans",
-          "icon": "media/icons/invar.svg"
+          "name": "Plans"
+        },
+        {
+          "id": "invar.logs",
+          "name": "Logs"
+        },
+        {
+          "id": "invar.outputs",
+          "name": "Outputs"
+        },
+        {
+          "id": "invar.settings",
+          "name": "Settings"
         }
       ]
     },
@@ -69,16 +94,38 @@
       },
       {
         "view": "invar.plans",
-        "contents": "No Plans under `.invar/plans/` in this workspace.",
+        "contents": "No Plans under `.invar/plans/` in this workspace. Give Claude Code a ticket id and its text to plan one.",
         "when": "!invar.notFound"
+      },
+      {
+        "view": "invar.logs",
+        "contents": "No decisions recorded under `.invar/decisions/`."
+      },
+      {
+        "view": "invar.outputs",
+        "contents": "Nothing under `.invar/out/` yet: audits and PR descriptions are written there."
+      },
+      {
+        "view": "invar.settings",
+        "contents": "No `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md` or `invar.yaml` here. `invar init` scaffolds them; the team fills them in once."
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "invar.refresh",
+          "command": "invar.review",
           "when": "view == invar.plans",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "invar.comments",
+          "when": "view == invar.plans",
+          "group": "navigation@2"
+        },
+        {
+          "command": "invar.refresh",
+          "when": "view =~ /^invar\\./",
+          "group": "navigation@9"
         }
       ],
       "editor/title": [
@@ -92,6 +139,18 @@
         {
           "command": "invar.openPreview",
           "when": "resourcePath =~ /[\\\\/]\\.invar[\\\\/]plans[\\\\/][^\\\\/]+[\\\\/]spec\\.md$/"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "invar.review",
+          "when": "view == invar.plans && viewItem == plan",
+          "group": "inline@1"
+        },
+        {
+          "command": "invar.comments",
+          "when": "view == invar.plans && viewItem == plan",
+          "group": "inline@2"
         }
       ]
     },
@@ -114,6 +173,15 @@
           "markdownDescription": "JUnit reports, relative to the workspace folder, passed to `invar plan render --results`. Each criterion, case and transition is then shown as passed, not passed or not run. Empty: no results are shown."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "invar",
+          "title": "Invar",
+          "icon": "media/icons/invar.svg"
+        }
+      ]
     }
   },
   "scripts": {

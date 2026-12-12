@@ -4,6 +4,7 @@
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as vscode from "vscode";
+import { usesInvar } from "./entries";
 import { findInvar, type Environment, type Found } from "./find";
 import { listPlans } from "./plans";
 import { runRender, type Outcome } from "./run";
@@ -58,7 +59,7 @@ export function results(folder: vscode.WorkspaceFolder): string[] {
 export class Workspace implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
-  /** The folders that have Plans, in workspace order. */
+  /** The folders that use Invar (have Plans, `.invar/` or `invar.yaml`), in workspace order. */
   folders: Folder[] = [];
   private generation = 0;
   private lastBadSetting: string | undefined;
@@ -72,7 +73,8 @@ export class Workspace implements vscode.Disposable {
     const loaded = await Promise.all((vscode.workspace.workspaceFolders ?? []).map((f) => this.load(f)));
     if (generation !== this.generation) return;
     this.folders = loaded.filter((f): f is Folder => f !== undefined);
-    const missing = this.folders.find((f) => f.found.kind !== "found");
+    // Only a folder with Plans needs the binary: the other views list files.
+    const missing = this.folders.find((f) => f.found.kind !== "found" && listPlans(f.folder.uri.fsPath).length > 0);
     await vscode.commands.executeCommand("setContext", "invar.notFound", missing !== undefined);
     this.warnBadSetting(missing?.found);
     this.changed.fire();
@@ -80,7 +82,7 @@ export class Workspace implements vscode.Disposable {
 
   private async load(folder: vscode.WorkspaceFolder): Promise<Folder | undefined> {
     const specs = listPlans(folder.uri.fsPath);
-    if (specs.length === 0) return undefined;
+    if (specs.length === 0 && !usesInvar(folder.uri.fsPath)) return undefined;
     const found = this.find(folder);
     if (found.kind !== "found") return { folder, found, plans: [] };
     const plans = await Promise.all(
@@ -96,6 +98,11 @@ export class Workspace implements vscode.Disposable {
       void vscode.window.showWarningMessage(`invar.path is set to ${bad}, which is not an executable file.`);
     }
     this.lastBadSetting = bad;
+  }
+
+  /** Tells the views that a file they list changed, without rendering any Plan again. */
+  filesChanged(): void {
+    this.changed.fire();
   }
 
   dispose(): void {

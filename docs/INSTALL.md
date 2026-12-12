@@ -162,17 +162,26 @@ under `/plugin` → **Marketplaces**.
 
 ## Optional: the Plan preview in VS Code
 
-The **Invar** extension shows a Plan as the gate needs it read: its state, its
-criteria with case tables and state diagrams drawn, the invariants, the Plan audit,
-and the acceptance tests locked for each criterion, case and transition. It decides
-nothing and writes nothing: every value comes from `invar plan render --json`.
+The **Invar** extension adds an Invar icon to the activity bar. Its sidebar lists
+the Plans with their state, the decision log, the outputs under `.invar/out/` and
+the settings (the context files and `invar.yaml`), and has buttons that type `/invar:review` and
+`/invar:comments` into Claude Code for you to send. It shows a Plan as the gate
+needs it read: its state, its criteria with case tables and state diagrams drawn,
+the invariants, the Plan audit, and the acceptance tests locked for each
+criterion, case and transition. It decides nothing and writes nothing: every
+value comes from `invar plan render --json`.
 
-Install it from either marketplace, publisher `radomirbrkovic`:
+Install it from either marketplace, publisher `invar`:
 
 - **VS Code**: search for *Invar* in the Extensions view, or
-  `code --install-extension radomirbrkovic.invar`.
+  `code --install-extension invar.invar`.
 - **Cursor and other VS Code forks**: the same, from
-  [Open VSX](https://open-vsx.org/extension/radomirbrkovic/invar).
+  [Open VSX](https://open-vsx.org/extension/invar/invar).
+- **A `.vsix`** from a `vscode-v*` release: `code --install-extension invar.vsix`.
+
+Up to 0.4.0 the extension was published as `radomirbrkovic.invar`. If you
+installed that one, uninstall it and install `invar.invar`: an extension
+under a new publisher is a new extension, and the old one gets no updates.
 
 It needs the `invar` binary, 0.4.0 or later, and looks for it in this order:
 
@@ -181,7 +190,7 @@ It needs the `invar` binary, 0.4.0 or later, and looks for it in this order:
 3. the binary of the Invar plugin installed in Claude Code, as above. Nothing more
    to install.
 
-When none is found, the **Invar Plans** view says so; when the one found is older
+When none is found, the **Plans** view says so; when the one found is older
 than 0.4.0, the preview says what to update. To show test results in the
 preview, list your JUnit reports, relative to the workspace folder, in the setting
 `invar.results`.
@@ -791,7 +800,7 @@ extension reads `invar plan render --json` from the released CLI.
    a GitHub release that is not marked latest.
 3. **Upload the same `.vsix` to the VS Code Marketplace** by hand: download
    `invar.vsix` from the release, open
-   [the publisher page](https://marketplace.visualstudio.com/manage/publishers/radomirbrkovic),
+   [the publisher page](https://marketplace.visualstudio.com/manage/publishers/invar),
    and choose **⋯ → Update** on the extension (the first time: **New extension
    → Visual Studio Code**). The Marketplace checks the version and refuses one
    it already has.
@@ -802,8 +811,8 @@ creates, and publishing with a federated identity needs an Azure subscription.
 
 Open VSX needs one secret, `OVSX_PAT`: an access token from
 [open-vsx.org](https://open-vsx.org) (sign in with GitHub, link an Eclipse
-account and sign the publisher agreement), for the namespace `radomirbrkovic`,
-created once with `npx ovsx create-namespace radomirbrkovic -p <token>`.
+account and sign the publisher agreement), for the namespace `invar`,
+created once with `npx ovsx create-namespace invar -p <token>`.
 
 For local development of the plugin itself, see `plugin/NOTES.md` §3:
 `claude --plugin-dir plugin`, with a locally built binary copied to
