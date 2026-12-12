@@ -12,8 +12,8 @@ Needs Zensical from requirements.txt and the Node packages from package.json
 2. Rewrites every relative link that leaves docs/ into a link to the same path
    on GitHub; a link inside docs/ is left as written.
 3. Fails when a staged page is neither in the nav nor excluded, when the home
-   page's comparison differs from docs/COMPARISON.md, or when a Mermaid block
-   does not parse (check-mermaid.mjs).
+   page's opening or comparison differs from README.md or docs/COMPARISON.md,
+   or when a Mermaid block does not parse (check-mermaid.mjs).
 4. Runs `zensical build`, strict: a broken link or anchor fails it.
 5. Checks the built site loads Mermaid from itself, never from unpkg.com.
 
@@ -37,8 +37,9 @@ CONFIG = HERE / "zensical.toml"
 
 GITHUB = "https://github.com/radomirbrkovic/invar/blob/main/"
 
-# The logo files the site uses (zensical.toml, theme.logo and theme.favicon).
-LOGO = ["invar-mark-dark.svg", "invar-icon.svg"]
+# The logo files the site uses: theme.logo and theme.favicon in zensical.toml,
+# and the light-scheme logo in assets/stylesheets/invar.css.
+LOGO = ["invar-mark-dark.svg", "invar-mark-light.svg", "invar-icon.svg"]
 
 MERMAID = HERE / "node_modules" / "mermaid"
 
@@ -252,6 +253,20 @@ def check_comparison(home_text, comparison_text):
         raise BuildError("docs-site/index.md, the comparison:\n  " + "\n  ".join(problems))
 
 
+OPENING = "<!-- opening: the first paragraph of README.md, checked by build.py -->"
+
+
+def check_opening(home_text, readme_text):
+    """The home page's opening paragraph is the README's, word for word."""
+    after = home_text.split(OPENING, 1)[1].strip()
+    paragraph = " ".join(after.split("\n\n", 1)[0].split())
+    readme = " ".join(readme_text.split())
+    if paragraph not in readme:
+        raise BuildError(
+            "docs-site/index.md: the opening paragraph is not the one in README.md"
+        )
+
+
 def check_mermaid():
     result = subprocess.run(["node", "check-mermaid.mjs", str(STAGE)], cwd=HERE)
     if result.returncode != 0:
@@ -317,10 +332,9 @@ def main():
         config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
         stage()
         check_nav(config, STAGE)
-        check_comparison(
-            (STAGE / "index.md").read_text(encoding="utf-8"),
-            (STAGE / "COMPARISON.md").read_text(encoding="utf-8"),
-        )
+        home = (STAGE / "index.md").read_text(encoding="utf-8")
+        check_opening(home, (REPO / "README.md").read_text(encoding="utf-8"))
+        check_comparison(home, (STAGE / "COMPARISON.md").read_text(encoding="utf-8"))
         check_mermaid()
         zensical_build()
         check_site(SITE)

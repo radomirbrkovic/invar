@@ -15,3 +15,9 @@
   --md-typeset-a-color: #5fb3a1;
   --md-accent-fg-color: #5fb3a1;
 }
+
+/* Zensical takes one logo, the mark for a dark background; the light scheme's
+   header is light, so it gets the mark for a light background. */
+[data-md-color-scheme="default"] .md-logo img {
+  content: url("../logo/invar-mark-light.svg");
+}

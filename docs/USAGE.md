@@ -23,6 +23,7 @@ is in the [command reference](COMMANDS.md).
 
 One ticket, from the request to the close, and who acts at each step:
 
+<!-- --8<-- [start:cycle] -->
 ```mermaid
 flowchart TD
     Ticket([Ticket]) --> Plan[planner<br/>reads the ticket, the context and the code<br/>asks questions, writes a draft Plan]
@@ -54,6 +55,8 @@ flowchart TD
 Orange is you, blue an agent, green a deterministic check by the `invar` CLI. Every
 branch of it (a `BLOCKED` coder, a test you unlock, review comments, the audit) is in
 [`DESIGN.md` §4](DESIGN.md#4-the-cycle-in-detail).
+
+<!-- --8<-- [end:cycle] -->
 
 ![A full cycle on a real ticket: questions, the approved Plan, the coder, and a review of every acceptance criterion and business rule.](media/full-cycle.gif)
 
