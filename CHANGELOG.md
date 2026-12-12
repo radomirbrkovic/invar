@@ -4,6 +4,17 @@
 
 ### Added
 
+- **A command reference, and diagrams of the cycle** (#204).
+  [`docs/COMMANDS.md`](docs/COMMANDS.md) has one entry per slash command and per
+  CLI command, including those only hooks, agents and CI run: what it does, when
+  to use it, its flags, what it reads and writes, and whether it is
+  developer-only. `core/tests/commands_doc.rs` checks it against the CLI's own
+  `--help`, the plugin's skills and the guard, so it cannot drift silently.
+  `docs/USAGE.md` links to it instead of listing the commands, and gains three
+  Mermaid diagrams: the ticket cycle with who acts at each step, the Plan's
+  states, and a review comment's path. `docs/DESIGN.md` §11 shows where each
+  guarantee is checked.
+
 - **Invar for VS Code: a sidebar, Review and Comments.** The extension gets its
   own icon in the activity bar, with the views Plans, Logs (the decision log),
   Outputs (`.invar/out/`) and Settings (`AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`,

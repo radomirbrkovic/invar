@@ -389,13 +389,16 @@ gate nobody reads turns into a click.
 stateDiagram-v2
     [*] --> draft: planner writes it
     draft --> draft: revised on your feedback<br/>plan validate on every stop
-    draft --> approved: 👤 /invar:approve<br/>name, date, checksum
+    draft --> approved: 👤 approve<br/>name, date, checksum
     approved --> approved: plan check passes<br/>while nothing changes
     approved --> draft: 👤 failed entry recorded<br/>(coder answered BLOCKED)
     approved --> draft: 👤 revised entry recorded<br/>(review comments taken in)
     approved --> approved: 👤 --reapprove after a revision
-    approved --> [*]: 👤 /invar:done<br/>deleted in the same PR
+    approved --> [*]: 👤 done<br/>deleted in the same PR
 ```
+
+👤 approve is `/invar:approve` and 👤 done is `/invar:done`: a colon in a state
+diagram's label does not parse.
 
 **At the gate.** `/invar:approve` prints the criteria once more. When the
 invariants have ids, it lists every one of them after the criteria, named in
@@ -621,6 +624,30 @@ the step to you instead.
 Invar is honest about the strength of each mechanism, because a boundary you
 overestimate is worse than one you know the limits of.
 
+Where each guarantee is checked, for a change an agent makes:
+
+```mermaid
+flowchart LR
+    Edit[An agent's Write or Edit] --> Guard
+    Shell[An agent's Bash call] --> Guard
+    Guard{{"plan guard · PreToolUse hook<br/>convenience<br/>denies edits of guarded files<br/>and the developer's commands, by name"}}
+    Guard -- denied --> Refused([the call does not run])
+    Guard -- passed --> Disk[(Files on disk<br/>Plan · locked tests · invar.yaml)]
+    Shell -. "a write the guard cannot see<br/>sed -i, a heredoc, a script" .-> Disk
+
+    Disk --> Checksum{{"Plan checksum<br/>Approved-checksum<br/>plan check · done"}}
+    Disk --> Locks{{"Lock digests and ac= lists<br/>plan check · done · acceptance verify"}}
+    Disk --> Red{{"Red before green<br/>acceptance lock"}}
+    Disk --> Green{{"Locked tests green<br/>done --results"}}
+
+    Disk -- "the branch, pushed" --> CI{{"CI, its own binary<br/>acceptance verify --results<br/>config check · cycle check<br/>approval verify"}}
+```
+
+The hook sees only what an agent's tools say they will do. The checksum, the digests
+and the red check read the files themselves, whatever changed them; CI reads them
+again, on a binary and a history the agent cannot reach (§12). Which of these is a
+boundary and which a convenience is in the table below.
+
 **On the developer's machine**, where the cycle runs:
 
 | Mechanism | Strength | What it means |
@@ -712,6 +739,7 @@ can drop the check that would refuse it ([`INSTALL.md`](INSTALL.md#protect-the-w
 ## Further reading
 
 - [`USAGE.md`](USAGE.md): one ticket, every command, step by step
+- [`COMMANDS.md`](COMMANDS.md): every command, one entry each
 - [`INSTALL.md`](INSTALL.md): setup for a team, acceptance tests, the optional CI checks
 - [`contracts/formats/`](../contracts/formats/): the exact on-disk formats
 - [`plugin/NOTES.md`](../plugin/NOTES.md): what was verified against Claude
