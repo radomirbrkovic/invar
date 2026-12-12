@@ -23,15 +23,7 @@ a test-writer agent has locked them, by checks that run without a model.
 
 ## The Plan, as you approve it
 
-<!--
-  PLACEHOLDER: replace this admonition with
-  ![The Plan preview in VS Code: the Plan's state, its acceptance criteria with their case tables and diagrams drawn, and its locked tests.](assets/plan-preview.png)
-  once docs-site/assets/plan-preview.png is added.
--->
-!!! warning "Placeholder: screenshot to come"
-
-    A screenshot of the VS Code Plan preview goes here, as
-    `docs-site/assets/plan-preview.png`.
+![The Invar sidebar in VS Code, listing a draft Plan, beside the preview of that draft Plan: its acceptance criteria, one of them with a case table of inputs and expected results.](assets/plan-preview.png)
 
 The [VS Code extension](https://github.com/radomirbrkovic/invar/blob/main/editors/vscode/README.md)
 shows a Plan with its state, its case tables and diagrams drawn, and its locked
