@@ -13,7 +13,6 @@ site_description = "Keep the specification fixed while an AI agent writes the co
 site_url = "https://radomirbrkovic.github.io/invar/"
 repo_url = "https://github.com/radomirbrkovic/invar"
 repo_name = "radomirbrkovic/invar"
-edit_uri = "edit/main/docs/"
 copyright = "Licensed under either of MIT or Apache-2.0, at your option."
 
 docs_dir = "build/docs"
