@@ -4,6 +4,15 @@
 
 ### Added
 
+- **A quickstart, a comparison and an FAQ** (#203).
+  [`docs/QUICKSTART.md`](docs/QUICKSTART.md) takes one ticket from install to
+  `/invar:done` with nothing optional; [`docs/COMPARISON.md`](docs/COMPARISON.md)
+  sets Invar beside GitHub Spec Kit, Kiro, Traycer, an agent's plan mode and rules
+  in `CLAUDE.md`, from each tool's own documentation, dated; and
+  [`docs/FAQ.md`](docs/FAQ.md) answers why not a prompt, whether better models make
+  Invar unnecessary, whether the reviewer can be another model, and what works
+  outside Claude Code. The README now opens with what Invar is and how it differs.
+
 - **A command reference, and diagrams of the cycle** (#204).
   [`docs/COMMANDS.md`](docs/COMMANDS.md) has one entry per slash command and per
   CLI command, including those only hooks, agents and CI run: what it does, when
