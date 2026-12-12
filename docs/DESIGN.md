@@ -715,6 +715,7 @@ can drop the check that would refuse it ([`INSTALL.md`](INSTALL.md#protect-the-w
 ## Further reading
 
 - [`USAGE.md`](USAGE.md): one ticket, every command, step by step
+- [`COMMANDS.md`](COMMANDS.md): every command, one entry each
 - [`INSTALL.md`](INSTALL.md): setup for a team, acceptance tests, the optional CI checks
 - [`contracts/formats/`](../contracts/formats/): the exact on-disk formats
 - [`plugin/NOTES.md`](../plugin/NOTES.md): what was verified against Claude

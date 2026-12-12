@@ -6,6 +6,8 @@ Project documentation.
   terminal CLI, troubleshooting, and publishing a release.
 - [`USAGE.md`](USAGE.md): the cycle, step by step: every command the developer
   runs, and what each agent does.
+- [`COMMANDS.md`](COMMANDS.md): the command reference: one entry per slash
+  command and per CLI command, checked against the code.
 - [`DESIGN.md`](DESIGN.md): how Invar works: its parts, the cycle in detail,
   and why it is built the way it is.
 
@@ -34,3 +36,5 @@ Invar.
 
 A behavior change updates `USAGE.md`, and `DESIGN.md` where it affects how the
 system works, in the same PR that changes the behavior.
+A command or flag added, renamed or removed updates `COMMANDS.md` too:
+`core/tests/commands_doc.rs` fails until it does.
