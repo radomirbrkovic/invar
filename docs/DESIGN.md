@@ -389,13 +389,16 @@ gate nobody reads turns into a click.
 stateDiagram-v2
     [*] --> draft: planner writes it
     draft --> draft: revised on your feedback<br/>plan validate on every stop
-    draft --> approved: 👤 /invar:approve<br/>name, date, checksum
+    draft --> approved: 👤 approve<br/>name, date, checksum
     approved --> approved: plan check passes<br/>while nothing changes
     approved --> draft: 👤 failed entry recorded<br/>(coder answered BLOCKED)
     approved --> draft: 👤 revised entry recorded<br/>(review comments taken in)
     approved --> approved: 👤 --reapprove after a revision
-    approved --> [*]: 👤 /invar:done<br/>deleted in the same PR
+    approved --> [*]: 👤 done<br/>deleted in the same PR
 ```
+
+👤 approve is `/invar:approve` and 👤 done is `/invar:done`: a colon in a state
+diagram's label does not parse.
 
 **At the gate.** `/invar:approve` prints the criteria once more. When the
 invariants have ids, it lists every one of them after the criteria, named in
