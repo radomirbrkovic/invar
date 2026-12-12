@@ -1,0 +1,23 @@
+/* The Invar colors (assets/logo/README.md): the dark gray of the mark for the
+   header, the core's green for links and accents. */
+:root {
+  --md-primary-fg-color: #2d333b;
+  --md-primary-fg-color--light: #444c56;
+  --md-primary-fg-color--dark: #22272e;
+  --md-accent-fg-color: #2e8b78;
+}
+
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #2e8b78;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-typeset-a-color: #5fb3a1;
+  --md-accent-fg-color: #5fb3a1;
+}
+
+/* Zensical takes one logo, the mark for a dark background; the light scheme's
+   header is light, so it gets the mark for a light background. */
+[data-md-color-scheme="default"] .md-logo img {
+  content: url("../logo/invar-mark-light.svg");
+}

@@ -1,0 +1,14 @@
+{
+  "name": "invar-docs-site",
+  "private": true,
+  "description": "The Mermaid parse check of the documentation site, and the Mermaid the site loads.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "jsdom": "29.1.1",
+    "mermaid": "12.4.1"
+  }
+}

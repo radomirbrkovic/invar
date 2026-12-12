@@ -1,0 +1,103 @@
+# The documentation site, built from docs/ by build.py, published at
+# https://radomirbrkovic.github.io/invar/. Build it with `python3 build.py` from
+# this directory (README.md); never with `zensical build` alone, which would
+# build a staging directory build.py has not prepared.
+#
+# Zensical needs docs_dir and site_dir inside the directory of this file, so
+# build.py copies docs/ into build/docs and the site is written to build/site.
+# Both are gitignored.
+
+[project]
+site_name = "Invar"
+site_description = "Keep the specification fixed while an AI agent writes the code against it."
+site_url = "https://radomirbrkovic.github.io/invar/"
+repo_url = "https://github.com/radomirbrkovic/invar"
+repo_name = "radomirbrkovic/invar"
+copyright = "Licensed under either of MIT or Apache-2.0, at your option."
+
+docs_dir = "build/docs"
+site_dir = "build/site"
+
+# A broken link or anchor fails the build. A page missing from nav is checked
+# by build.py, which Zensical does not do.
+strict = true
+
+# docs/README.md is a guide to the directory on GitHub, not a page of the site.
+# build.py accepts only anchored paths here (a line starting with "/").
+exclude_docs = """
+/README.md
+"""
+
+nav = [
+  { "Home" = "index.md" },
+  { "Quickstart" = "QUICKSTART.md" },
+  { "Install" = "INSTALL.md" },
+  { "Usage" = "USAGE.md" },
+  { "Commands" = "COMMANDS.md" },
+  { "Comparison" = "COMPARISON.md" },
+  { "FAQ" = "FAQ.md" },
+  { "Design" = "DESIGN.md" },
+  { "Changelog" = "CHANGELOG.md" },
+]
+
+# Mermaid from the pinned package in package.json, copied into the site by
+# build.py, instead of https://unpkg.com/mermaid@12, which floats.
+#
+# This relies on Zensical 0.1.6's behavior, not on a documented setting: its
+# bundle loads Mermaid from unpkg only when no global `mermaid` is defined, and
+# this script defines one. build.py's guard fails the build when a version bump
+# changes that.
+extra_javascript = ["assets/javascripts/mermaid.min.js"]
+extra_css = ["assets/stylesheets/invar.css"]
+
+[project.theme]
+language = "en"
+logo = "assets/logo/invar-mark-dark.svg"
+favicon = "assets/logo/invar-icon.svg"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "search.highlight",
+]
+
+# Light and dark, following the system; the toggle overrides it.
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions.toc]
+permalink = true
+
+[project.markdown_extensions.admonition]
+
+[project.markdown_extensions.tables]
+
+[project.markdown_extensions.attr_list]
+
+[project.markdown_extensions."pymdownx.highlight"]
+
+[project.markdown_extensions."pymdownx.inlinehilite"]
+
+# The home page includes the ticket cycle from USAGE.md, between its
+# `--8<-- [start:cycle]` and `[end:cycle]` markers. base_path is resolved from
+# the current directory, so build.py runs Zensical from this directory.
+[project.markdown_extensions."pymdownx.snippets"]
+base_path = ["build/docs"]
+check_paths = true
+
+[project.markdown_extensions."pymdownx.superfences"]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

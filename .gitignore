@@ -34,3 +34,8 @@ plugin/bin/invar-*
 
 # Invar's own state, when this repo is used as a test subject
 .invar/plans/
+
+# The documentation site's staging directory, built site and Zensical's cache
+# (docs-site/README.md).
+docs-site/build/
+docs-site/.cache/

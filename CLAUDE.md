@@ -69,6 +69,8 @@ editors/     editor extensions, shells over `invar plan render --json`:
              vscode/ (TypeScript; lint, typecheck, tests, package: npm run check)
 eval/        seeded branches for checking the reviewer
 docs/        user documentation (INSTALL, USAGE) and DESIGN
+docs-site/   the documentation site built from docs/: Zensical config,
+             build script, home page (docs-site/README.md)
 adapters/, mcp/, conformance/, e2e/   placeholders for later work
 ```
 
