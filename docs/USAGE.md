@@ -18,6 +18,9 @@ the developer can run it", because each records a decision that is yours.
 | `/invar:log <TICKET>`, then `/invar:log-approve <TICKET>` | Optional, if the cycle is worth a decision entry; required, as `revised`, for review comments you take in |
 | `/invar:done <TICKET>` | The PR review is over |
 
+Every slash command and CLI command, with its flags and what it reads and writes,
+is in the [command reference](COMMANDS.md).
+
 One ticket, from the request to the close, and who acts at each step:
 
 ```mermaid
@@ -838,27 +841,7 @@ cycle; viewers run it for you. The format is
 
 ## Commands you may run in a terminal
 
-You never need them inside Claude Code. They are useful in a shell or in CI
-(see [`INSTALL.md`](INSTALL.md) for the CLI):
-
-| Command | What it does |
-|---|---|
-| `invar plan validate <TICKET>` | Checks the Plan's form |
-| `invar plan check <TICKET>` | Checks that the Plan is approved and unchanged, and the locks |
-| `invar plan render <TICKET> --json [--results <report>…]` | The Plan and its state as JSON, for a viewer |
-| `invar plan audit begin <TICKET> [--restart]` | What `/invar:plan-audit` runs: records a draft Plan as the baseline of an audit |
-| `invar plan audit report <TICKET>` | The audit's report: the changes since `begin` with their reasons, `plan validate`, the input combinations no case row covers, the findings, READY or NOT READY |
-| `invar plan approve <TICKET> [--acceptance\|--no-acceptance] [--reapprove] [--commit <MESSAGE>\|--no-commit]` | The approval, as `/invar:approve` runs it; signed with `approval.signed` |
-| `invar cycle skip --reason <reason>` | What `/invar:skip` runs: a signed skip of the cycle, committed |
-| `invar config accept --reason <reason>` | What `/invar:config-accept` runs: a signed weakening of `invar.yaml`, committed |
-| `invar pr-body <TICKET> --from-approval [--base <ref>]` | The PR description from the Plan as it was signed, read from git, with who signed it |
-| `invar approval verify [--base <ref>]` | Checks, for CI, that every approval on the branch is signed by a key in the base's `.invar/approvers`, when the base has `approval.signed: true` |
-| `invar acceptance verify [<TICKET>] [--results <report>… [--report-root <dir>]]` | Checks the locks. Without a ticket: the whole test directory, for CI. With `--results`, also that every locked test passed in your JUnit reports |
-| `invar acceptance run <TICKET>` | Runs the ticket's locked tests, and says per criterion, case and transition whether they pass |
-| `invar acceptance unlock <TICKET> <file>…` | What `/invar:relock` runs |
-| `invar pr-body <TICKET>` | The PR description |
-| `invar decision log` | The decision log, newest first |
-| `invar done <TICKET> [--commit <message>] [--results <report>…]` | Closes the cycle; with `--results`, only if the ticket's locked tests passed |
-| `invar hash --lock <file>` | Shows what a lock line records, for debugging |
-
-Every command has `--help`.
+You never need them inside Claude Code. They are useful in a shell or in CI (see
+[`INSTALL.md`](INSTALL.md) for the CLI). The [command reference](COMMANDS.md) has an
+entry for every one of them: what it does, when to use it, its flags, what it reads and
+writes, and whether it is the developer's alone. Every command also has `--help`.
