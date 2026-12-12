@@ -2,7 +2,7 @@
   "name": "invar",
   "displayName": "Invar",
   "description": "An Invar sidebar: Plans with their state, the decision log, outputs and context, with buttons for review and pull request comments. Shows a Plan, its criteria with case tables and diagrams, and its locked tests. Decides nothing.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "invar",
   "icon": "media/icon.png",
   "galleryBanner": {
