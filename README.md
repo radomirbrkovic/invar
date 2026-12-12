@@ -7,10 +7,12 @@
 
 **Keep the specification fixed while an AI agent writes the code against it.**
 
-Invar is a Claude Code plugin that turns AI-assisted coding into a disciplined
-cycle: a person agrees what "done" means and approves it, a checksum freezes it,
-and a change to that target after approval stops the work before it counts as
-done.
+Invar is a Claude Code plugin that takes each ticket through a fixed cycle: an
+agent drafts a Plan, you approve it, a coder agent writes the code against it,
+and you close it. Where spec-driven tools help you write a specification, Invar
+is the enforcement layer for the one you approved: a change to the Plan is
+refused until you approve again, and so is a change to its acceptance tests once
+a test-writer agent has locked them, by checks that run without a model.
 
 > **Beta.** The on-disk formats are stable; prompts and commands may still
 > change. [What that means](#status) ·
@@ -26,6 +28,8 @@ claude plugin install invar@invar --scope project
 ```
 
 Then ask Claude Code to run `invar init`. Full setup: [`docs/INSTALL.md`](docs/INSTALL.md).
+
+One ticket from Plan to close, in five minutes: [`docs/QUICKSTART.md`](docs/QUICKSTART.md).
 
 ![A full cycle on a real ticket: the planner asks its questions, the developer approves the Plan, the coder implements it, and the reviewer checks every acceptance criterion and business rule.](docs/media/full-cycle.gif)
 
@@ -366,9 +370,13 @@ Every release binary has a build provenance attestation you can check with
 
 ## Documentation
 
+- [`docs/QUICKSTART.md`](docs/QUICKSTART.md): one ticket from Plan to close, in five minutes
 - [`docs/INSTALL.md`](docs/INSTALL.md): installing for a team or yourself, acceptance tests, the optional CI checks
 - [`docs/USAGE.md`](docs/USAGE.md): one ticket, step by step
+- [`docs/COMMANDS.md`](docs/COMMANDS.md): every slash command and CLI command, one entry each
 - [`docs/DESIGN.md`](docs/DESIGN.md): the design document and its reasoning
+- [`docs/COMPARISON.md`](docs/COMPARISON.md): Invar beside GitHub Spec Kit, Kiro, Traycer, plan mode and `CLAUDE.md` rules
+- [`docs/FAQ.md`](docs/FAQ.md): why not a prompt, better models, another reviewer model, outside Claude Code
 - [`editors/vscode/README.md`](editors/vscode/README.md): the VS Code extension
 
 ## Contributing
