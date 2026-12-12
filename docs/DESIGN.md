@@ -624,6 +624,30 @@ the step to you instead.
 Invar is honest about the strength of each mechanism, because a boundary you
 overestimate is worse than one you know the limits of.
 
+Where each guarantee is checked, for a change an agent makes:
+
+```mermaid
+flowchart LR
+    Edit[An agent's Write or Edit] --> Guard
+    Shell[An agent's Bash call] --> Guard
+    Guard{{"plan guard · PreToolUse hook<br/>convenience<br/>denies edits of guarded files<br/>and the developer's commands, by name"}}
+    Guard -- denied --> Refused([the call does not run])
+    Guard -- passed --> Disk[(Files on disk<br/>Plan · locked tests · invar.yaml)]
+    Shell -. "a write the guard cannot see<br/>sed -i, a heredoc, a script" .-> Disk
+
+    Disk --> Checksum{{"Plan checksum<br/>Approved-checksum<br/>plan check · done"}}
+    Disk --> Locks{{"Lock digests and ac= lists<br/>plan check · done · acceptance verify"}}
+    Disk --> Red{{"Red before green<br/>acceptance lock"}}
+    Disk --> Green{{"Locked tests green<br/>done --results"}}
+
+    Disk -- "the branch, pushed" --> CI{{"CI, its own binary<br/>acceptance verify --results<br/>config check · cycle check<br/>approval verify"}}
+```
+
+The hook sees only what an agent's tools say they will do. The checksum, the digests
+and the red check read the files themselves, whatever changed them; CI reads them
+again, on a binary and a history the agent cannot reach (§12). Which of these is a
+boundary and which a convenience is in the table below.
+
 **On the developer's machine**, where the cycle runs:
 
 | Mechanism | Strength | What it means |
