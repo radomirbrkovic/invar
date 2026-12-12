@@ -5,6 +5,8 @@
 
 [![CI](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml/badge.svg)](https://github.com/radomirbrkovic/invar/actions/workflows/ci.yml)
 
+**Documentation: [radomirbrkovic.github.io/invar](https://radomirbrkovic.github.io/invar/)**
+
 **Keep the specification fixed while an AI agent writes the code against it.**
 
 Invar is a Claude Code plugin that takes each ticket through a fixed cycle: an
@@ -369,6 +371,9 @@ Every release binary has a build provenance attestation you can check with
 `gh attestation verify` ([how](docs/INSTALL.md#verifying-a-binary)).
 
 ## Documentation
+
+All of it, with search, on the [documentation site](https://radomirbrkovic.github.io/invar/), built from
+`docs/` on every push to `main`.
 
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md): one ticket from Plan to close, in five minutes
 - [`docs/INSTALL.md`](docs/INSTALL.md): installing for a team or yourself, acceptance tests, the optional CI checks

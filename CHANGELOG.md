@@ -4,6 +4,14 @@
 
 ### Added
 
+- **A documentation site**, [radomirbrkovic.github.io/invar](https://radomirbrkovic.github.io/invar/)
+  (#205). Built with Zensical from `docs/` on every push to `main`, with search, a
+  light and a dark scheme, the changelog as a page, and a home page that shows
+  the ticket cycle and the comparison. A pull request that changes the
+  documentation builds it, and fails on a broken link, a page missing from the
+  navigation or a Mermaid diagram that does not parse. `docs/` stays plain
+  Markdown that reads on GitHub; the site's configuration lives in `docs-site/`.
+
 - **A quickstart, a comparison and an FAQ** (#203).
   [`docs/QUICKSTART.md`](docs/QUICKSTART.md) takes one ticket from install to
   `/invar:done` with nothing optional; [`docs/COMPARISON.md`](docs/COMPARISON.md)
