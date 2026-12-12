@@ -1,0 +1,95 @@
+name: Docs
+
+# The documentation site, https://radomirbrkovic.github.io/invar/, built from
+# docs/ by docs-site/build.py (docs-site/README.md). A pull request builds it,
+# so a broken link, a page missing from the navigation or a Mermaid block that
+# does not parse fails before merge; a push to main publishes it to GitHub
+# Pages. Nothing here needs a secret.
+#
+# README.md is in the paths because the build checks the home page's opening
+# against it.
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "docs-site/**"
+      - "CHANGELOG.md"
+      - "README.md"
+      - ".github/workflows/docs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "docs-site/**"
+      - "CHANGELOG.md"
+      - "README.md"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+# A newer run of the same ref supersedes a pull request's build; a deployment
+# from main is never cancelled halfway.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The repository is public: a pull request from a fork runs this workflow, so
+# its token can read and nothing more. Only the deploy job, which never runs
+# on a pull request, can write to Pages.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Zensical and every package it needs, each checked against its hash.
+      - name: Install Zensical
+        run: python -m pip install --require-hashes -r docs-site/requirements.txt
+
+      # Mermaid and jsdom, exactly as package-lock.json records them.
+      - name: Install Mermaid
+        working-directory: docs-site
+        run: npm ci
+
+      - name: Test the build script
+        run: python -m unittest discover -s docs-site
+
+      - name: Build
+        run: python docs-site/build.py
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs-site/build/site
+
+  deploy:
+    name: publish to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      # Publish the artifact, with the run's OIDC token as proof of where it
+      # was built.
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
