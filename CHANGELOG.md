@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- **Invar for VS Code: a sidebar, Review and Comments.** The extension gets its
+  own icon in the activity bar, with the views Plans, Logs (the decision log),
+  Outputs (`.invar/out/`) and Settings (`AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`,
+  `invar.yaml`, `.invar/approvers`). **Review** and **Comments on a Pull
+  Request** put `/invar:review <TICKET>` and `/invar:comments <TICKET>
+  <NUMBER>` (from the pull request's link) in Claude Code's prompt box, not
+  sent. The extension is now published as `invar.invar`; uninstall
+  `radomirbrkovic.invar` (`editors/vscode/CHANGELOG.md`).
+
 ### Removed
 
 - **The `.feature` workflow, which was never built** (#202). Acceptance tests are

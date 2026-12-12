@@ -14,8 +14,25 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
 
 ## What you get
 
-- **Invar Plans**, in the Explorer: every Plan under `.invar/plans/`, with its
-  state (`draft`, `approved`, `changed after approval`).
+- **The Invar sidebar**, behind the Invar icon in the activity bar, with four
+  views:
+  - **Plans**: every Plan under `.invar/plans/`, with its state (`draft`,
+    `approved`, `changed after approval`); expand one for the files of its
+    directory, and **Archive** for the closed cycles under `.invar/archive/`;
+  - **Logs**: the decision log, `.invar/decisions/`, newest first;
+  - **Outputs**: what Invar wrote under `.invar/out/`, such as Plan audits and
+    PR descriptions;
+  - **Settings**: what the team fills in once, `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`, `invar.yaml` and
+    `.invar/approvers`.
+
+  Click a file to open it.
+- **Review**, on the Plans view and on each Plan: puts `/invar:review <TICKET>`
+  in Claude Code's prompt box, **not sent**.
+- **Comments on a Pull Request**, on the Plans view and on each Plan: paste the
+  pull request's link (or its number), and it puts
+  `/invar:comments <TICKET> <NUMBER>` in Claude Code's prompt box, **not
+  sent**. A link to another repository than the folder's remotes is refused,
+  since the skill reads the pull request from the folder's own repository.
 - **Invar: Open Plan Preview to the Side**, from the tree or the editor title of
   a `spec.md`:
   - the state banner, with who approved and when, and both checksums when the
@@ -32,9 +49,11 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   puts it in Claude Code's prompt box, **not sent**. You read it and press
   Enter. Without Claude Code's extension, you pick a terminal running Claude
   Code, or a new terminal with `invar plan approve <TICKET>` typed in and not
-  run.
+  run. Review and Comments work the same way; their new terminal gets
+  `claude '<command>'` typed in and not run.
 
-The preview refreshes when a Plan, one of its locked tests or a report changes.
+The preview refreshes when a Plan, one of its locked tests or a report changes;
+the sidebar when anything under `.invar/` or a context file changes.
 
 ## Requirements
 

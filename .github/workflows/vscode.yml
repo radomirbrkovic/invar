@@ -12,7 +12,7 @@ name: VS Code extension
 # "For maintainers").
 #
 # The token is a repository secret: OVSX_PAT (Open VSX, namespace
-# `radomirbrkovic`).
+# `invar`).
 
 on:
   push:
@@ -90,5 +90,5 @@ jobs:
             --verify-tag \
             --latest=false \
             --title "Invar for VS Code ${GITHUB_REF_NAME#vscode-v}" \
-            --notes "See editors/vscode/CHANGELOG.md. Install it from the VS Code Marketplace or Open VSX (publisher radomirbrkovic), or this .vsix: code --install-extension invar.vsix" \
+            --notes "See editors/vscode/CHANGELOG.md. Install it from the VS Code Marketplace or Open VSX (publisher invar), or this .vsix: code --install-extension invar.vsix" \
             invar.vsix

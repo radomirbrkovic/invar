@@ -5,6 +5,20 @@ own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/
 
 ## Unreleased
 
+- **The Invar sidebar**: an Invar icon in the activity bar, with the views
+  **Plans** (each Plan with its state and the files of its directory, and the
+  archived ones), **Logs** (`.invar/decisions/`, newest first), **Outputs**
+  (`.invar/out/`) and **Settings** (`AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`,
+  `invar.yaml`, `.invar/approvers`). Plans moved there from the Explorer.
+- **Review**: puts `/invar:review <TICKET>` in Claude Code's prompt box, not
+  sent.
+- **Comments on a Pull Request**: from a pull request's link or number, puts
+  `/invar:comments <TICKET> <NUMBER>` in Claude Code's prompt box, not sent.
+  A link to a repository the folder has no remote for is refused.
+- The extension starts in any folder with `.invar/` or `invar.yaml`, not only
+  one with a Plan.
+- Published under the publisher `invar`, as `invar.invar`. Up to 0.4.0 it was
+  `radomirbrkovic.invar`: uninstall that one, which gets no more updates.
 - The **Open Plan Preview to the Side** button and the preview's tab show the
   Invar mark instead of a generic preview icon.
 

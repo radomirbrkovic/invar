@@ -1,4 +1,4 @@
-// Where the Approve button types its command. In order: Claude Code's VS Code
+// Where the Approve, Comments and Review buttons type their command. In order: Claude Code's VS Code
 // extension, by its URI; a terminal the developer picks, those seen running
 // Claude Code first; a new terminal with the CLI's own command. In every case
 // the command is typed and not sent, and the developer presses Enter.
@@ -61,10 +61,34 @@ export async function approve(
   const prompt = skillCommand(ticket, flags);
   // `invar` when it is on PATH; the binary found otherwise, which a shell has no other way to reach.
   const binary = found.kind === "found" && found.via !== "path" ? found.binary : "invar";
-  const command = cliCommand(binary, ticket, flags);
+  await typeForClaude(folder, prompt, cliCommand(binary, ticket, flags), claude, {
+    title: "Where should the approval be typed?",
+    terminalName: `Approve ${ticket}`,
+  });
+}
+
+export interface Where {
+  /** The title of the terminal pick. */
+  title: string;
+  /** The name of a new terminal. */
+  terminalName: string;
+}
+
+/**
+ * Puts `prompt` in front of the developer, typed and not sent: in Claude
+ * Code's prompt box, in a terminal they pick, or, in a new terminal,
+ * `fallback` typed and not run.
+ */
+export async function typeForClaude(
+  folder: vscode.WorkspaceFolder,
+  prompt: string,
+  fallback: string,
+  claude: ClaudeTerminals,
+  where: Where,
+): Promise<void> {
   try {
     assertOneLine(prompt);
-    assertOneLine(command);
+    assertOneLine(fallback);
   } catch (error) {
     void vscode.window.showErrorMessage(String(error instanceof Error ? error.message : error));
     return;
@@ -87,10 +111,10 @@ export async function approve(
         detail: `Types ${prompt}`,
         terminal,
       })),
-      { label: "New terminal", detail: `Types ${command}` },
+      { label: "New terminal", detail: `Types ${fallback}` },
     ];
     const choice = await vscode.window.showQuickPick(choices, {
-      title: "Where should the approval be typed?",
+      title: where.title,
       placeHolder: "It is typed and not sent: you read it and press Enter.",
     });
     if (choice === undefined) return;
@@ -101,7 +125,7 @@ export async function approve(
     typeInto(target, prompt);
     return;
   }
-  const terminal = vscode.window.createTerminal({ name: `Approve ${ticket}`, cwd: folder.uri });
+  const terminal = vscode.window.createTerminal({ name: where.terminalName, cwd: folder.uri });
   terminal.show();
-  typeInto(terminal, command);
+  typeInto(terminal, fallback);
 }
