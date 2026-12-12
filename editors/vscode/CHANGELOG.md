@@ -1,9 +1,14 @@
 # Changelog
 
-The extension's version follows the release of Invar it is made for. Invar's
+The extension's major and minor version follow the release of Invar it is
+made for; its patch version is its own. Invar's
 own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/main/CHANGELOG.md).
 
 ## Unreleased
+
+## 0.4.1
+
+For Invar 0.4.0. The first release under the publisher `invar`.
 
 - **The Invar sidebar**: an Invar icon in the activity bar, with the views
   **Plans** (each Plan with its state and the files of its directory, and the

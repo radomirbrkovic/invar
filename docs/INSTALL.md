@@ -781,8 +781,9 @@ Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
 
 ### The VS Code extension
 
-The extension in `editors/vscode/` has its own tag, `vscode-vX.Y.Z`, and takes
-the version of the Invar release it is made for. Release Invar first: the
+The extension in `editors/vscode/` has its own tag, `vscode-vX.Y.Z`. Its major
+and minor version are those of the Invar release it is made for; its patch
+version is its own, for a release of the extension alone. Release Invar first: the
 extension reads `invar plan render --json` from the released CLI.
 
 1. **Bump the version** in `editors/vscode/package.json` (`npm version X.Y.Z
@@ -796,18 +797,21 @@ extension reads `invar plan render --json` from the released CLI.
    ```
 
    `.github/workflows/vscode.yml` checks the tag against `package.json`, runs
-   the extension's checks, publishes the `.vsix` to Open VSX and attaches it to
-   a GitHub release that is not marked latest.
-3. **Upload the same `.vsix` to the VS Code Marketplace** by hand: download
-   `invar.vsix` from the release, open
-   [the publisher page](https://marketplace.visualstudio.com/manage/publishers/invar),
-   and choose **⋯ → Update** on the extension (the first time: **New extension
-   → Visual Studio Code**). The Marketplace checks the version and refuses one
-   it already has.
+   the extension's checks, publishes the same `.vsix` to the VS Code
+   Marketplace and to Open VSX, and attaches it to a GitHub release that is not
+   marked latest. Each registry checks the version and refuses one it already
+   has.
 
-The Marketplace is not published from CI: its CLI needs an Azure DevOps
-personal access token for all organizations, which Azure DevOps no longer
-creates, and publishing with a federated identity needs an Azure subscription.
+The Marketplace is published with **trusted publishing**, without a stored
+token: the workflow runs `vsce publish --oidc`, which exchanges the run's
+GitHub OIDC token for a short-lived Marketplace token. The Marketplace accepts
+it only because the publisher `invar` has a policy for it, set once on
+[the publisher page](https://marketplace.visualstudio.com/manage/publishers/invar)
+under **Trusted Publishing**: provider *GitHub Actions*, repository owner
+`radomirbrkovic`, repository `invar`, workflow `vscode.yml`, no environment.
+Renaming the workflow file, or moving the repository, needs the policy changed
+too. Should trusted publishing fail, the `.vsix` from the release can still be
+uploaded by hand on the publisher page (**⋯ → Update**).
 
 Open VSX needs one secret, `OVSX_PAT`: an access token from
 [open-vsx.org](https://open-vsx.org) (sign in with GitHub, link an Eclipse

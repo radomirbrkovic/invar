@@ -1,17 +1,19 @@
 name: VS Code extension
 
-# Packages the extension in editors/vscode, publishes it to Open VSX (for
-# Cursor, VSCodium and other forks) and attaches the .vsix to a GitHub release,
-# on a tag `vscode-vX.Y.Z` that a maintainer pushes. Only on that tag: never on
-# a branch or a pull request, so no code from a fork ever runs with the token.
+# Packages the extension in editors/vscode, publishes it to the VS Code
+# Marketplace and to Open VSX (for Cursor, VSCodium and other forks), and
+# attaches the .vsix to a GitHub release, on a tag `vscode-vX.Y.Z` that a
+# maintainer pushes. Only on that tag: never on a branch or a pull request, so
+# no code from a fork ever runs with a credential.
 #
-# The VS Code Marketplace is not published from here: its CLI needs an Azure
-# DevOps "global" personal access token, which can no longer be created, and
-# federated publishing needs an Azure subscription. The maintainer uploads the
-# .vsix from the release on the Marketplace's publisher page (docs/INSTALL.md,
-# "For maintainers").
+# The VS Code Marketplace is published with trusted publishing: `vsce publish
+# --oidc` exchanges the run's GitHub OIDC token for a short-lived Marketplace
+# token, so no Marketplace secret is stored. It works only because the
+# publisher `invar` has a trusted publishing policy for this repository and
+# this workflow file (docs/INSTALL.md, "For maintainers"); renaming this file
+# breaks it until the policy is changed too.
 #
-# The token is a repository secret: OVSX_PAT (Open VSX, namespace
+# Open VSX still takes a token, a repository secret: OVSX_PAT (namespace
 # `invar`).
 
 on:
@@ -32,6 +34,8 @@ jobs:
     permissions:
       # The GitHub release with the .vsix.
       contents: write
+      # The OIDC token the Marketplace's trusted publishing exchanges.
+      id-token: write
 
     defaults:
       run:
@@ -71,6 +75,11 @@ jobs:
 
       - name: Package
         run: npm run package
+
+      # The vsce locked in package-lock.json, 4.1.0 or later for --oidc. The
+      # .vsix built above, so both registries get the same bytes.
+      - name: Publish to the VS Code Marketplace
+        run: npx vsce publish --no-dependencies --packagePath invar.vsix --oidc
 
       # ovsx reads its token from the environment, so it is not on a command line.
       - name: Publish to Open VSX
