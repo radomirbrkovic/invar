@@ -1,0 +1,5 @@
+# The site generator, pinned with hashes in requirements.txt. Regenerate with
+#   uv pip compile requirements.in --generate-hashes --python-version 3.11 -o requirements.txt
+# and install with
+#   pip install --require-hashes -r requirements.txt
+zensical==0.1.6
