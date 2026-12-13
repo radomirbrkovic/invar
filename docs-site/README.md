@@ -26,7 +26,7 @@ Python 3.11 or later and Node 22 or later:
 ```bash
 python3 -m venv docs-site/.venv
 docs-site/.venv/bin/pip install --require-hashes -r docs-site/requirements.txt
-(cd docs-site && npm ci)
+(cd docs-site && npm ci --ignore-scripts)
 docs-site/.venv/bin/python docs-site/build.py
 python3 -m http.server -d docs-site/build/site 8000
 ```

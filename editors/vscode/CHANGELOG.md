@@ -6,6 +6,16 @@ own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/
 
 ## Unreleased
 
+## 1.0.0
+
+For Invar 1.0.0.
+
+### Fixed
+
+- The Plans view no longer has an **Archive** node. `/invar:done` deletes a Plan,
+  and nothing creates `.invar/archive/`, so the node could never show a closed
+  cycle.
+
 ## 0.4.1
 
 For Invar 0.4.0. The first release under the publisher `invar`.
