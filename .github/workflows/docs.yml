@@ -60,10 +60,11 @@ jobs:
       - name: Install Zensical
         run: python -m pip install --require-hashes -r docs-site/requirements.txt
 
-      # Mermaid and jsdom, exactly as package-lock.json records them.
+      # Mermaid and jsdom, exactly as package-lock.json records them, without
+      # their install scripts: neither needs one.
       - name: Install Mermaid
         working-directory: docs-site
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Test the build script
         run: python -m unittest discover -s docs-site
