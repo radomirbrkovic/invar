@@ -1,6 +1,6 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.11.0 — `scenarios` retired: Invar has one Plan shape, and no `.feature` files; see §11
+**Version:** 2.12.0 — `invar init` asks for the acceptance test command and writes the section active; see §11
 **Status:** stable
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
 mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`)
@@ -224,7 +224,10 @@ Reading the command runs nothing. `invar acceptance lock` is what executes it
 not interpret it and passes it on to the test-writer, so unknown values are accepted
 as they are. A value added to it weakens the checks (§3.9, D-21).
 
-`invar init` writes this section commented out (D-12).
+`invar init` writes this section with the command and directory the developer gives it,
+`required: true`, or, given `--no-acceptance`, commented out (D-27). Either way it is the
+developer's choice, made at init; a file without the section still means no acceptance
+tests.
 
 ### 3.7 The `approval` section
 
@@ -699,7 +702,8 @@ Each placeholder is a whole element for the same reason. `{files}` becomes any n
 of arguments, which has no meaning inside a longer one, and keeping `{report}` to the
 same rule means the core never rewrites text inside an argument.
 
-**D-12 — `invar init` writes the `acceptance` section commented out** (2.2.0). `run`
+**D-12 — `invar init` writes the `acceptance` section commented out** (2.2.0; superseded
+by D-27 in 2.12.0). `run`
 and `dir` depend on the project, and the core must not guess them (A-2). An active
 section with a wrong command would stop the first cycle at the test-writer, on a
 project that has not chosen acceptance tests at all. Commented out, the section is one
@@ -813,6 +817,17 @@ has its own word; a case deleted from a test that still runs is a loosening of t
 like any other. An added test has no earlier version to compare with, so it is compared
 with what the Plan states: a new test that asserts the opposite of a criterion is as weak
 as an old one changed to.
+
+**D-27 — `invar init` writes the `acceptance` section active, from the developer's
+answer** (2.12.0; supersedes D-12). Locked acceptance tests are one of Invar's guarantees,
+and with the section commented out a new project never met them. D-12 kept it off so that a
+wrong command could not stop a project that had never chosen acceptance tests. That risk is
+gone once the choice is explicit: `invar init` refuses to create `invar.yaml` until the
+developer either gives the command (`--acceptance-run`, with `--acceptance-dir`) or declines
+(`--no-acceptance`). The values are checked by the same rules as §3.6 before anything is
+written, so a section init writes is always valid. The core still guesses no command and no
+directory (A-2), and init still runs nothing. The meaning of an absent section does not
+change: the default comes from what init writes, not from how a missing section is read.
 
 ## 9. Open questions
 
@@ -1064,6 +1079,23 @@ review:
 **Why:** the value is a list of patterns; one pattern is written `["tests/"]`.
 
 ## 11. Version history
+
+**2.12.0 — `invar init` turns acceptance tests on (#219).**
+
+- §3.6: `invar init` writes the section active, `required: true`, with the `run` and `dir`
+  the developer gives it, or commented out with `--no-acceptance`. New D-27; D-12 is
+  superseded.
+- Nothing about how a file is read changes.
+
+**Why:** locked acceptance tests are one of the guarantees that set Invar apart, and with
+the section commented out a new project, and a first-time user, never saw one. D-12 kept
+it off so that a wrong command could not stop a project that had not chosen acceptance
+tests; now the developer chooses at init, explicitly, so that risk is gone.
+
+**Compatibility:** existing configs are untouched, and every file reads exactly as before:
+an absent section still means no acceptance tests. Only what `invar init` writes in a new
+project changes, and `invar init` now refuses to create `invar.yaml` unless given
+`--acceptance-run` or `--no-acceptance`.
 
 **2.11.0 — `scenarios` retired (#202).**
 
