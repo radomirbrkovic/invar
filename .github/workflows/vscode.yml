@@ -1,10 +1,15 @@
 name: VS Code extension
 
-# Packages the extension in editors/vscode, publishes it to the VS Code
-# Marketplace and to Open VSX (for Cursor, VSCodium and other forks), and
-# attaches the .vsix to a GitHub release, on a tag `vscode-vX.Y.Z` that a
-# maintainer pushes. Only on that tag: never on a branch or a pull request, so
-# no code from a fork ever runs with a credential.
+# Packages the extension in editors/vscode, publishes it to Open VSX (for
+# Cursor, VSCodium and other forks), attaches the .vsix to a GitHub release,
+# and publishes it to the VS Code Marketplace, in that order, on a tag
+# `vscode-vX.Y.Z` that a maintainer pushes. Only on that tag: never on a branch
+# or a pull request, so no code from a fork ever runs with a credential.
+#
+# The Marketplace is last, tried up to three times 30 seconds apart, and the
+# job fails if all three fail. An outage there (a 503 on 0.4.1) then leaves
+# Open VSX and the release done, and the .vsix on the release can be uploaded
+# to the Marketplace by hand (docs/INSTALL.md, "For maintainers").
 #
 # The VS Code Marketplace is published with trusted publishing: `vsce publish
 # --oidc` exchanges the run's GitHub OIDC token for a short-lived Marketplace
@@ -76,11 +81,6 @@ jobs:
       - name: Package
         run: npm run package
 
-      # The vsce locked in package-lock.json, 4.1.0 or later for --oidc. The
-      # .vsix built above, so both registries get the same bytes.
-      - name: Publish to the VS Code Marketplace
-        run: npx vsce publish --no-dependencies --packagePath invar.vsix --oidc
-
       # ovsx reads its token from the environment, so it is not on a command line.
       - name: Publish to Open VSX
         env:
@@ -101,3 +101,21 @@ jobs:
             --title "Invar for VS Code ${GITHUB_REF_NAME#vscode-v}" \
             --notes "See editors/vscode/CHANGELOG.md. Install it from the VS Code Marketplace or Open VSX (publisher invar), or this .vsix: code --install-extension invar.vsix" \
             invar.vsix
+
+      # Last, so that an outage here leaves Open VSX and the release done. The
+      # vsce locked in package-lock.json, 4.1.0 or later for --oidc, and the
+      # .vsix built above, so both registries get the same bytes.
+      - name: Publish to the VS Code Marketplace
+        run: |
+          set -u
+          for try in 1 2 3; do
+            if npx vsce publish --no-dependencies --packagePath invar.vsix --oidc; then
+              exit 0
+            fi
+            if [ "$try" -lt 3 ]; then
+              echo "::warning::the Marketplace refused try $try of 3; trying again in 30 seconds"
+              sleep 30
+            fi
+          done
+          echo "::error::the Marketplace refused all three tries. Open VSX and the GitHub release are done: upload the .vsix from the release by hand (docs/INSTALL.md, For maintainers)"
+          exit 1

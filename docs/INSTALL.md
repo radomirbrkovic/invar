@@ -832,10 +832,10 @@ extension reads `invar plan render --json` from the released CLI.
    ```
 
    `.github/workflows/vscode.yml` checks the tag against `package.json`, runs
-   the extension's checks, publishes the same `.vsix` to the VS Code
-   Marketplace and to Open VSX, and attaches it to a GitHub release that is not
-   marked latest. Each registry checks the version and refuses one it already
-   has.
+   the extension's checks, and publishes the same `.vsix`, in this order: to
+   Open VSX, to a GitHub release that is not marked latest, and last to the VS
+   Code Marketplace, tried up to three times 30 seconds apart. Each registry
+   checks the version and refuses one it already has.
 
 The Marketplace is published with **trusted publishing**, without a stored
 token: the workflow runs `vsce publish --oidc`, which exchanges the run's
@@ -845,8 +845,11 @@ it only because the publisher `invar` has a policy for it, set once on
 under **Trusted Publishing**: provider *GitHub Actions*, repository owner
 `radomirbrkovic`, repository `invar`, workflow `vscode.yml`, no environment.
 Renaming the workflow file, or moving the repository, needs the policy changed
-too. Should trusted publishing fail, the `.vsix` from the release can still be
-uploaded by hand on the publisher page (**⋯ → Update**).
+too. If the Marketplace step fails all three tries, during an outage or because
+trusted publishing fails, the job fails with Open VSX and the GitHub release
+already done: upload the `.vsix` from the release by hand on the publisher page
+(**⋯ → Update**). Do not push the tag again: Open VSX would refuse the version
+it already has.
 
 Open VSX needs one secret, `OVSX_PAT`: an access token from
 [open-vsx.org](https://open-vsx.org) (sign in with GitHub, link an Eclipse
