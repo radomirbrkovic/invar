@@ -151,7 +151,9 @@ What the code does today.
 - **What it does.** A Claude Code plugin around a CLI. A planner drafts a Plan with
   numbered acceptance criteria, you approve it, a test-writer locks its acceptance
   tests, a coder implements it, and you close the cycle
-  ([`USAGE.md`](USAGE.md)).
+  ([`USAGE.md`](USAGE.md)). Locked tests are on in a new project, from the test command
+  you give `invar init`; you can turn them off for the project or for one ticket
+  ([`INSTALL.md`](INSTALL.md#turning-acceptance-tests-off)).
 - **What it checks.** A program, the `invar` CLI, with no model inside: the Plan's
   checksum (`invar plan check`, `invar done`), the digests of locked tests, that every
   test failed on an assertion before it was locked (`invar acceptance lock`), and, with

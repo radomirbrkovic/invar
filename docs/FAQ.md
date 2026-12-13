@@ -46,6 +46,15 @@ reviewer outside Claude Code, a person or another AI review tool on the pull req
 reads the Plan in the PR description that `invar pr-body` renders. The review is
 advisory either way: no verdict depends on which model ran.
 
+## Do I have to use locked acceptance tests?
+
+No, though a new project has them on: `invar init` asks for the command that runs your
+tests, and the test-writer then locks a test per criterion before the coder starts.
+Answer no at `invar init`, skip them for one ticket at approval, or make skipping the
+project's default
+([turning them off](INSTALL.md#turning-acceptance-tests-off)). Without them, the coder
+writes its own tests, and nothing locks them.
+
 ## Does it work outside Claude Code?
 
 The CLI does. Every check and verdict is an `invar` command, and it runs the same in a

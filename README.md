@@ -29,7 +29,8 @@ claude plugin marketplace add radomirbrkovic/invar#dist --scope project
 claude plugin install invar@invar --scope project
 ```
 
-Then ask Claude Code to run `invar init`. Full setup: [`docs/INSTALL.md`](docs/INSTALL.md).
+Then ask Claude Code to run `invar init`: it asks you for the command that runs
+your tests, to turn locked acceptance tests on, or whether to leave them off. Full setup: [`docs/INSTALL.md`](docs/INSTALL.md).
 
 One ticket from Plan to close, in five minutes: [`docs/QUICKSTART.md`](docs/QUICKSTART.md).
 
@@ -341,8 +342,9 @@ the wording of their output. Every change is listed in
   Linux arm64.
 - Locked acceptance tests need a test setup that already works on its own:
   the test-writer writes tests, it does not set up your test environment
-  ([`docs/INSTALL.md`](docs/INSTALL.md#acceptance-tests)). Without one, approve
-  tickets with `--no-acceptance`.
+  ([`docs/INSTALL.md`](docs/INSTALL.md#acceptance-tests)). Without one, turn them
+  off at `invar init` or per ticket
+  ([turning them off](docs/INSTALL.md#turning-acceptance-tests-off)).
 - On disk, the approval is a checksum and a lock is a digest. They catch a
   careless or accidental change, not an agent with a shell that sets out to
   write its own

@@ -34,6 +34,22 @@ included. Both commands write to `.claude/settings.json` in the project.
 
 > Run `invar init`.
 
+`invar init` first needs your answer to one question: does this project use
+[locked acceptance tests](#acceptance-tests)? Claude Code asks you, and proposes the
+command that runs your tests from the project's own files (`composer.json`,
+`package.json`, `pyproject.toml`, …). Confirm it, correct it, or decline; Claude
+Code then runs one of:
+
+```bash
+invar init --acceptance-run -- vendor/bin/pest --colors=never --log-junit '{report}' '{files}'
+invar init --no-acceptance
+```
+
+The command goes after `--`, program first, with `'{report}'` and `'{files}'`
+quoted: unquoted, fish and PowerShell change them. `--acceptance-dir <dir>` before
+`--` changes where the tests go, `tests/Acceptance` by default. `invar init` checks
+the command and never runs it.
+
 Or run it in your shell if you have the CLI ([below](#optional-the-cli-in-your-terminal)).
 It creates `invar.yaml`, `.invar/`, empty `AI_CONTEXT.md` and
 `BUSINESS_CONTEXT.md`, and merges its entries into `.gitattributes`,
@@ -57,9 +73,9 @@ absent. Start each invariant in `BUSINESS_CONTEXT.md` with an id, `- INV-1: …`
 as the comment under its heading shows: the gate then lists which invariants
 a Plan leaves out. [`USAGE.md`](USAGE.md) says what goes in each.
 
-**5. Optional: turn on locked acceptance tests.** See
-[Acceptance tests](#acceptance-tests) below. Without them, the cycle works as
-before: the coder writes its own tests.
+**5. Check your test setup, if you turned acceptance tests on.** See
+[Acceptance tests](#acceptance-tests) below. If you declined, the coder writes its
+own tests, unlocked, and you can turn them on later.
 
 Then read [`USAGE.md`](USAGE.md) for the cycle itself.
 
@@ -80,9 +96,11 @@ the plugin.
 
 With acceptance tests on, a test-writer agent turns each acceptance criterion
 into a test before the coder starts, proves it fails, and locks it, so the
-coder cannot weaken it. They are on per project, through `invar.yaml`, and
+coder cannot weaken it. They are on per project, through the `acceptance` section
+of `invar.yaml`, which `invar init` writes from the test command you give it, and
 decided per ticket at approval (`/invar:approve --acceptance` or
-`--no-acceptance`).
+`--no-acceptance`). To turn them off, see
+[Turning acceptance tests off](#turning-acceptance-tests-off).
 
 **1. Your test setup must work on its own first.** The test-writer writes
 tests; it does not set up your test environment. For a Laravel project with
@@ -107,8 +125,9 @@ Pest:
 
 Check it: `vendor/bin/pest` runs green on a clean checkout.
 
-**2. Turn it on in `invar.yaml`.** `invar init` writes the section commented
-out. Uncomment it and adjust:
+**2. The `acceptance` section in `invar.yaml`.** `invar init --acceptance-run` wrote
+it from your command. In a project set up with `--no-acceptance`, or before
+`invar init` asked, it is commented out: uncomment it and adjust:
 
 ```yaml
 acceptance:
@@ -132,10 +151,26 @@ acceptance:
   the project and the temp directory mounted at the same paths, for example
   `["docker", "run", "--rm", "-v", "/tmp:/tmp", "-v", "/path/to/project:/path/to/project", "-w", "/path/to/project", "<image>", "vendor/bin/pest", "--colors=never", "--log-junit", "{report}", "{files}"]`.
 
-**3. Commit `invar.yaml`.** On your machine, `invar plan check` and `invar done` now
+**3. Commit `invar.yaml`** if you changed it. On your machine, `invar plan check` and `invar done` now
 check every lock, and the guard keeps the agents' edit tools off locked files. To have
 CI check them too, see [Verify the locks in CI](#verify-the-locks-in-ci) under
 [Optional: CI checks (early)](#optional-ci-checks-early).
+
+### Turning acceptance tests off
+
+Three ways, from the narrowest:
+
+- **For one ticket:** `/invar:approve <TICKET> --no-acceptance`. The coder writes its
+  own tests, unlocked. Already approved with tests:
+  `/invar:approve <TICKET> --reapprove --no-acceptance`.
+- **For the project, as the default:** set `required: false` in the `acceptance`
+  section. Every ticket then goes without locked tests unless approved with
+  `--acceptance`. This weakens what Invar checks, so it is your change, not an
+  agent's: the guard denies the agents' edit tools it. If CI runs `invar config
+  check`, the commit needs your reason, as an `Invar-Config:` trailer or, with signed
+  approvals, through `/invar:config-accept "<reason>"`
+  ([Refuse a weakened configuration](#refuse-a-weakened-configuration)).
+- **From the start:** `invar init --no-acceptance` writes the section commented out.
 
 ## For yourself only: install for every project
 

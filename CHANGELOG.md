@@ -41,6 +41,25 @@
   sent. The extension is now published as `invar.invar`; uninstall
   `radomirbrkovic.invar` (`editors/vscode/CHANGELOG.md`).
 
+### Changed
+
+- **Locked acceptance tests are on in a new project** (#219). `invar init` now
+  asks for the developer's choice before it creates `invar.yaml`:
+  `invar init --acceptance-run -- vendor/bin/pest --colors=never --log-junit '{report}' '{files}'`
+  writes the `acceptance` section active, `required: true`, after the same checks
+  as `invar.yaml` itself (`--acceptance-dir <dir>` changes `tests/Acceptance`);
+  `invar init --no-acceptance` writes it commented out, as before. Neither is
+  refused, with nothing written, and the message names both, so Claude Code asks
+  you, proposing a command from the project's own files. `invar init` never runs
+  the command. Turning them off, at init, per ticket or for the project:
+  [`docs/INSTALL.md`](docs/INSTALL.md#turning-acceptance-tests-off).
+  `invar-yaml.md` 2.12.0 (D-27, superseding D-12).
+
+  **Upgrading:** existing projects are unchanged: `invar init` never rewrites an
+  existing `invar.yaml`, and says which flags it ignored. A script that runs
+  `invar init` in a new project must now pass `--acceptance-run …` or
+  `--no-acceptance`.
+
 ### Removed
 
 - **The `.feature` workflow, which was never built** (#202). Acceptance tests are
