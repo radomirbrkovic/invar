@@ -1,7 +1,7 @@
 //! The decision log, `.invar/decisions/` (§7): writing one entry, and reading
 //! them all.
 //!
-//! Implements `contracts/formats/decision-entry.md` v1.6.0; the draft of
+//! Implements `contracts/formats/decision-entry.md` v1.7.1; the draft of
 //! §8.1 is checked and recorded in [`draft`].
 //!
 //! **Insert-only** (§6). An entry is created with an exclusive create, so an

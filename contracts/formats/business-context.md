@@ -1,7 +1,8 @@
 # Contract: `BUSINESS_CONTEXT.md`
 
-**Version:** 1.1.0 — facts tables under `## Regional / parameterized facts`, read against a Plan's case rows; see §11
+**Version:** 1.1.1 — Stability rule for Invar 1.0; no rule changes; see §11
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §5 (Business context), §5c (Context delivery), M1-14 (`context show`),
 #158 (invariant ids), #179 (facts tables against case rows)
 **Read by:** the core (`core/src/context/`: `context show`; `context/invariants/`:
@@ -484,6 +485,8 @@ team's to add, when they choose, as ids are (D-3).
   Later, as a separate step (#158).
 
 ## 11. Version history
+
+**1.1.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.1.0 — facts tables (#179).** §6 is new: the tables under `## Regional / parameterized
 facts`, how a name and a value are compared, `*`, how a case row of a Plan is held to

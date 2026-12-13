@@ -1,5 +1,5 @@
 //! Tests for decision entries (M1-11), against
-//! `contracts/formats/decision-entry.md` v1.6.0. The examples are read out of
+//! `contracts/formats/decision-entry.md` v1.7.1. The examples are read out of
 //! the contract itself, so the two cannot drift apart.
 
 use std::fs;

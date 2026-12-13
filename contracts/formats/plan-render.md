@@ -2,6 +2,7 @@
 
 **Version:** 1.0.0 — initial version; see §9
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #181 (a deterministic description of a Plan for viewers); builds on
 `plan-header.md` (the header, sections, criteria, cases, transitions, diagrams and
 invariant citations), `business-context.md` (invariant ids), `plan-audit.md` (the audit
@@ -311,6 +312,8 @@ heading, is approved with the rest. So the render holds the body in parts that r
 command calls the section, with what a level-1 heading starts in `after`.
 
 ## 9. Version history
+
+**1.0.0, unchanged — Stability rule for Invar 1.0; no rule changes (#207).** The version is not bumped because it is written into every render, as the `render` key (§3), and the output does not change.
 
 **1.0.0** — initial version (#181).
 

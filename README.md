@@ -16,10 +16,6 @@ is the enforcement layer for the one you approved: a change to the Plan is
 refused until you approve again, and so is a change to its acceptance tests once
 a test-writer agent has locked them, by checks that run without a model.
 
-> **Beta.** The on-disk formats are stable; prompts and commands may still
-> change. [What that means](#status) ·
-> [Tell us how it went](https://github.com/radomirbrkovic/invar/issues/new?template=2-beta-feedback.yml)
-
 > The name comes from the nickel–iron alloy that barely changes shape under
 > heat or load, made for measuring instruments. The measuring rod does not
 > stretch to fit the measurement.
@@ -319,20 +315,22 @@ checks it ([`docs/INSTALL.md`](docs/INSTALL.md#signed-approvals),
 
 ## Status
 
-Invar is at **0.4.0**, in beta, and under active development as a side
-project. Tell us how it went on your project with the
-[Beta feedback](https://github.com/radomirbrkovic/invar/issues/new?template=2-beta-feedback.yml)
-form.
+Invar is at **1.0.0**, and under active development as a side project.
 
 **What is stable.** The on-disk formats: the Plan header, `invar.yaml`,
 decision entries and the lock line. Each is specified in `contracts/` with its
-own version and history. Changes follow one rule: an absent key means the
-previous behavior, so a Plan or a lock written by an earlier version keeps its
-meaning.
+own version and history, and is frozen for 1.0: a contract changes only by
+adding under one rule, an absent key means the previous behavior, so a Plan or
+a lock written by an earlier version keeps its meaning. Anything that would
+change the meaning of a valid file needs a new major version
+([the rule](contracts/formats/README.md#stability-from-invar-10)). The slash
+commands and the CLI commands, with their flags as listed in
+[`docs/COMMANDS.md`](docs/COMMANDS.md), change only with a
+[`CHANGELOG.md`](CHANGELOG.md) entry, and a change that breaks a script needs a
+new major version.
 
-**What may still change.** Everything around the formats: the agents' prompts
-and the questions they ask, slash commands and their flags, CLI commands and
-the wording of their output. Every change is listed in
+**What may still change.** The agents' prompts and the questions they ask, the
+wording of the output, and the documentation. Every change is listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 **Known limitations.**
@@ -359,8 +357,7 @@ the wording of their output. Every change is listed in
 Already using another skill set? See
 [Using Invar with other skill sets](docs/USAGE.md#using-invar-with-other-skill-sets).
 
-Next on the roadmap: a recorded pilot on a real project, and language
-adapters. Plans are tracked in
+What comes next is tracked in
 [GitHub issues](https://github.com/radomirbrkovic/invar/issues).
 
 **A Plan preview for VS Code.** The Invar extension

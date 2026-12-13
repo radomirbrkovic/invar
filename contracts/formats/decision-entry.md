@@ -1,7 +1,8 @@
 # Contract: Decision entry
 
-**Version:** 1.7.0 — the `scenario` key is retired; see the version history
+**Version:** 1.7.1 — Stability rule for Invar 1.0; no rule changes; see §13
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §7 (Decision log), §4c (a `failed` entry resets the cycle),
 §12 (the entry survives the Plan); light mode L-1, L-4 (`docs/TASKS-M1.md`);
 #186 (a `revised` entry takes review comments into the cycle)
@@ -640,6 +641,8 @@ writes on it are well formed. The body says what the review taught, with the
 comments' links.
 
 ## 13. Version history
+
+**1.7.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.7.0 — `scenario` retired (#202).**
 

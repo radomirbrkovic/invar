@@ -1,7 +1,8 @@
 # Contract: the Plan audit
 
-**Version:** 1.1.0 — blind spots first, then feasibility; see §10
+**Version:** 1.1.1 — Stability rule for Invar 1.0; no rule changes; see §10
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #167 (an agent corrects a draft Plan's facts against the code, and reports
 what it cannot correct); #180 (the audit looks first for what the Plan does not say, and
 the core lists the input combinations no case row covers); builds on `plan-header.md`
@@ -481,6 +482,8 @@ proposal and the developer's decision, and an auditor that fills its own gaps wo
 its own work.
 
 ## 10. Version history
+
+**1.1.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.1.0** — blind spots first, then feasibility (#180). The audit has two passes, blind
 spots and then feasibility, in that order (§4.2). Three blocking kinds join §4:

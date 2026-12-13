@@ -1,7 +1,8 @@
 # Contract: Plan header and required sections
 
-**Version:** 1.15.0 — one Plan shape: the `scenarios: true` sections and the `.feature` rules are gone; see §10 for what changed and why
+**Version:** 1.15.1 — Stability rule for Invar 1.0; no rule changes; see §10
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §4a (Plan document structure), §4d (Checksums), §5c (Context
 delivery), §12 (Plan lifecycle); light mode L-1, L-2, L-5
 (`docs/TASKS-M1.md`); A-3, A-5, A-6 (`docs/TASKS-AT.md`); #158 (invariant ids, with
@@ -2160,6 +2161,8 @@ _none_
 `## Acceptance tests to change` (§6).
 
 ## 10. Version history
+
+**1.15.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.15.0 — one Plan shape (#202).**
 

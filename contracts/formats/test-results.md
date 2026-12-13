@@ -1,7 +1,8 @@
 # Contract: test results (JUnit XML)
 
-**Version:** 1.3.0 — a test name may carry a case or transition id; see §9
+**Version:** 1.3.1 — Stability rule for Invar 1.0; no rule changes; see §9
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §14.2, §14.3; A-2, A-4, A-5 (`docs/TASKS-AT.md`)
 **Read by:** the core (`format/junit`), any later reimplementation
 
@@ -395,6 +396,8 @@ cannot load, and exit non-zero.
 **Wrong root**, naming `html`. A file holding `this is not xml` is **Not XML**.
 
 ## 9. Version history
+
+**1.3.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.3.0** — §4.1, §4.2, D-11, D-12 and example 8.3a (#183): a test name may carry a case or
 transition id, `AC2.R3` or `AC4.T1`, as one whole token, and the longest token wins.

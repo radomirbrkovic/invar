@@ -1,7 +1,8 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.12.0 — `invar init` asks for the acceptance test command and writes the section active; see §11
+**Version:** 2.12.1 — Stability rule for Invar 1.0; no rule changes; see §11
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
 mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`)
 **Read by:** the core (`format/config`; `invar done` for `done.*`; `plan approve`
@@ -1079,6 +1080,8 @@ review:
 **Why:** the value is a list of patterns; one pattern is written `["tests/"]`.
 
 ## 11. Version history
+
+**2.12.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **2.12.0 — `invar init` turns acceptance tests on (#219).**
 
