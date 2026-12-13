@@ -1,7 +1,7 @@
 # How Invar works
 
 This document explains what Invar is made of, how a ticket moves through it,
-and why it is built the way it is. It describes what is built in 0.3.0. Invar
+and why it is built the way it is. It describes what is built in 1.0.0. Invar
 is used on the developer's machine, in their Claude Code session; the checks
 that can also run in CI are an optional, early part (§12).
 For installing, see [`INSTALL.md`](INSTALL.md); for the step-by-step cycle,
@@ -546,7 +546,10 @@ check` and `done` keep checking every locked file on every later ticket. `invar
 acceptance verify` needs no git history either, so a team that runs it in CI,
 with `--results` on its own test report, checks them on every push.
 
-Acceptance tests are decided per ticket at approval (`--acceptance` /
+A new project has them on: `invar init` asks for the command that runs the
+project's tests and writes it into `invar.yaml`, or, given `--no-acceptance`,
+leaves them off. It never guesses the command, and never runs it. Acceptance
+tests are then decided per ticket at approval (`--acceptance` /
 `--no-acceptance`, with a project default in `invar.yaml`), because not every
 ticket justifies them, and that choice belongs to the team.
 
@@ -596,7 +599,7 @@ What you install is a Claude Code plugin. It carries:
 | Hooks | Each one a single CLI call (table below) |
 | Agents | planner, plan-auditor, test-writer, coder, reviewer |
 | Protocol skill | The cycle as the main session runs it: when to use or skip it, dispatching, the gate, closing |
-| Developer skills | `/invar:plan-audit`, `/invar:approve`, `/invar:relock`, `/invar:review`, `/invar:log`, `/invar:log-approve`, `/invar:done`; for the optional CI checks, `/invar:skip` and `/invar:config-accept` |
+| Developer skills | `/invar:plan-audit`, `/invar:approve`, `/invar:relock`, `/invar:review`, `/invar:comments`, `/invar:log`, `/invar:log-approve`, `/invar:done`; for the optional CI checks, `/invar:skip` and `/invar:config-accept` |
 
 | Event | CLI call | Purpose |
 |---|---|---|
@@ -725,9 +728,10 @@ can drop the check that would refuse it ([`INSTALL.md`](INSTALL.md#protect-the-w
   reproducible.
 - **The on-disk format is the contract.** The Plan header, `invar.yaml`, the
   decision entry, the lock line and the JUnit subset are versioned public
-  specifications in [`contracts/formats/`](../contracts/formats/). New keys
-  can always be added under one rule: an absent key means the previous
-  behavior.
+  specifications in [`contracts/formats/`](../contracts/formats/), frozen
+  for Invar 1.0: a contract changes only by adding under one rule, an absent
+  key means the previous behavior. Anything that would change the meaning of
+  a valid file needs a new major version of Invar.
 - **Language-neutral core.** The core never parses PHP, Python or JS.
   Anything language-specific belongs to your project's own tooling.
 - **Plain and inspectable.** The core reads and writes files, hashes, and
@@ -738,9 +742,15 @@ can drop the check that would refuse it ([`INSTALL.md`](INSTALL.md#protect-the-w
 
 ## Further reading
 
+- [`QUICKSTART.md`](QUICKSTART.md): one ticket on the shortest path
 - [`USAGE.md`](USAGE.md): one ticket, every command, step by step
 - [`COMMANDS.md`](COMMANDS.md): every command, one entry each
 - [`INSTALL.md`](INSTALL.md): setup for a team, acceptance tests, the optional CI checks
+- [`FAQ.md`](FAQ.md) and [`COMPARISON.md`](COMPARISON.md): common questions, and Invar
+  beside other tools
 - [`contracts/formats/`](../contracts/formats/): the exact on-disk formats
 - [`plugin/NOTES.md`](../plugin/NOTES.md): what was verified against Claude
   Code, and why the plugin is built as it is
+
+These documents are also published as a site,
+[radomirbrkovic.github.io/invar](https://radomirbrkovic.github.io/invar/).
