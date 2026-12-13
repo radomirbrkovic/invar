@@ -165,8 +165,8 @@ Three ways, from the narrowest:
   `/invar:approve <TICKET> --reapprove --no-acceptance`.
 - **For the project, as the default:** set `required: false` in the `acceptance`
   section. Every ticket then goes without locked tests unless approved with
-  `--acceptance`. This weakens what Invar checks, so it is your change, not an
-  agent's: the guard denies the agents' edit tools it. If CI runs `invar config
+  `--acceptance`. This weakens what Invar checks, so you make the change yourself:
+  the guard stops an agent's edit tools from making it. If CI runs `invar config
   check`, the commit needs your reason, as an `Invar-Config:` trailer or, with signed
   approvals, through `/invar:config-accept "<reason>"`
   ([Refuse a weakened configuration](#refuse-a-weakened-configuration)).
