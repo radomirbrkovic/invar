@@ -21,7 +21,8 @@ For Invar 1.0.0.
 For Invar 0.4.0. The first release under the publisher `invar`.
 
 - **The Invar sidebar**: an Invar icon in the activity bar, with the views
-  **Plans** (each Plan with its state and the files of its directory), **Logs** (`.invar/decisions/`, newest first), **Outputs**
+  **Plans** (each Plan with its state and the files of its directory, and the
+  archived ones), **Logs** (`.invar/decisions/`, newest first), **Outputs**
   (`.invar/out/`) and **Settings** (`AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`,
   `invar.yaml`, `.invar/approvers`). Plans moved there from the Explorer.
 - **Review**: puts `/invar:review <TICKET>` in Claude Code's prompt box, not
