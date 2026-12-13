@@ -1,6 +1,6 @@
 //! The subset of JUnit XML the core reads.
 //!
-//! Implements `contracts/formats/test-results.md` v1.2.0. The contract is the
+//! Implements `contracts/formats/test-results.md` v1.3.1. The contract is the
 //! authority; section numbers below (`§3`, `D-5`) point into it.
 //!
 //! Bytes and the project root come in, and a list of test cases comes out. No

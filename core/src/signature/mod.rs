@@ -1,6 +1,6 @@
 //! A signed approval: the statement `plan approve` signs, and the signing.
 //!
-//! Implements `contracts/formats/approval-signature.md` v1.0.0; section numbers
+//! Implements `contracts/formats/approval-signature.md` v1.1.1; section numbers
 //! below point into it.
 //!
 //! **Invar never reads a key** (§5). The key is git's `user.signingkey` and the

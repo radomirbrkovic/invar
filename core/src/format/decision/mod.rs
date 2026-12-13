@@ -1,7 +1,7 @@
 //! A decision entry: `.invar/decisions/<YYYY-MM-DD>-<HHMMSS>-<module>-<slug>.md`
 //! (§7).
 //!
-//! Implements `contracts/formats/decision-entry.md` v1.6.0, including the
+//! Implements `contracts/formats/decision-entry.md` v1.7.1, including the
 //! draft of §8.1; section numbers and decision ids below point into it.
 //!
 //! **Writing** produces one canonical text: LF line endings, the five keys in
