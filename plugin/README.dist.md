@@ -18,8 +18,10 @@ claude plugin marketplace add radomirbrkovic/invar#dist --scope project
 claude plugin install invar@invar --scope project
 ```
 
-Then start Claude Code in the project and ask it to run `invar init`. It scaffolds
-the project (listed below) and changes nothing that is already there. Commit what
+Then start Claude Code in the project and ask it to run `invar init`. It asks you
+for the command that runs your acceptance tests, or whether to leave them off
+([Acceptance tests](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#acceptance-tests)).
+It scaffolds the project (listed below) and changes nothing that is already there. Commit what
 it created, fill in `AI_CONTEXT.md` and `BUSINESS_CONTEXT.md` with your team's
 conventions and business rules, and bring a ticket, such as `SHOP-214`. Until
 `invar init` has run, the `SessionStart` hook reports "not inside an invar
