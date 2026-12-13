@@ -18,7 +18,7 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   views:
   - **Plans**: every Plan under `.invar/plans/`, with its state (`draft`,
     `approved`, `changed after approval`); expand one for the files of its
-    directory, and **Archive** for the closed cycles under `.invar/archive/`;
+    directory. `/invar:done` deletes a Plan, so a closed cycle is not listed;
   - **Logs**: the decision log, `.invar/decisions/`, newest first;
   - **Outputs**: what Invar wrote under `.invar/out/`, such as Plan audits and
     PR descriptions;

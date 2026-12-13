@@ -8,7 +8,6 @@ import * as path from "node:path";
 
 export const DECISIONS = ".invar/decisions";
 export const OUTPUTS = ".invar/out";
-export const ARCHIVE = ".invar/archive";
 /** What the planner and the gate read about the project, relative to the folder. */
 export const CONTEXT = ["AI_CONTEXT.md", "BUSINESS_CONTEXT.md", "invar.yaml", ".invar/approvers"] as const;
 
