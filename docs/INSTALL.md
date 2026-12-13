@@ -321,7 +321,7 @@ steps:
   - name: Install invar
     env:
       GH_TOKEN: ${{ github.token }}
-      INVAR_VERSION: v0.4.0   # pin the release you checked
+      INVAR_VERSION: v1.0.0   # pin the release you checked
     run: |
       gh release download "$INVAR_VERSION" --repo radomirbrkovic/invar --pattern invar-linux-x86_64
       # Releases up to v0.3.0 are attested under webzards-org: verify them with --owner webzards-org
@@ -801,8 +801,8 @@ Enterprise Cloud): on a private repository the workflow stops at
 3. Tag and push:
 
    ```bash
-   git tag v0.4.0
-   git push origin v0.4.0
+   git tag v1.0.0
+   git push origin v1.0.0
    ```
 
 4. Check that the workflow ran, that `dist` holds
@@ -810,7 +810,7 @@ Enterprise Cloud): on a private repository the workflow stops at
    `invar-darwin-x86_64`, and that the release has the same three files and
    `SHA256SUMS`.
 5. Put that version's section of `CHANGELOG.md` into the release notes:
-   `gh release edit v0.4.0 --notes-file <file>`.
+   `gh release edit v1.0.0 --notes-file <file>`.
 
 Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
 

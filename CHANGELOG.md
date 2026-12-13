@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-13
+
+Invar 1.0. The on-disk formats are frozen: from now on a contract only adds,
+under "an absent key means the previous behavior", and anything that would
+change the meaning of a valid file needs a new major version. The cycle is the
+one the documentation describes, from `invar init` to `/invar:done`, and the
+commands and flags in `docs/COMMANDS.md` change only with an entry here.
+
 ### Added
 
 - **A documentation site**, [radomirbrkovic.github.io/invar](https://radomirbrkovic.github.io/invar/)
