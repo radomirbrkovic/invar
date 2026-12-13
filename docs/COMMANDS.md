@@ -198,11 +198,25 @@ them for you.
 Scaffold the current directory, the project root inside a git repository, as an Invar
 project.
 
-- **Usage**: `invar init`
-- **Who runs it**: you, once per project ([`INSTALL.md`](INSTALL.md)).
+- **Usage**: `invar init --acceptance-run [--acceptance-dir <DIR>] -- <program> <arg>...`
+  or `invar init --no-acceptance`, for example
+  `invar init --acceptance-run -- vendor/bin/pest --colors=never --log-junit '{report}' '{files}'`.
+  Quote `'{report}'` and `'{files}'`: unquoted, fish and PowerShell change them.
+- **Who runs it**: you, once per project, or Claude Code at your request after asking
+  you for the test command ([`INSTALL.md`](INSTALL.md)).
 - **When**: before the first ticket. Safe to run again: it says `unchanged` for every
   file that is already right.
-- **Flags**: none.
+- **Flags**: one of these is required when `invar.yaml` is created; without either, or
+  with both, it refuses and writes nothing. When `invar.yaml` exists, they are ignored
+  and it says so.
+  - `--acceptance-run`: turn locked acceptance tests on. The test command follows `--`,
+    program first, each argument as its own word, with `{report}` and `{files}` once
+    each. Written as the `acceptance` section, `required: true`, after the same checks
+    as [`invar-yaml.md`](../contracts/formats/invar-yaml.md) §3.6. Never run here.
+  - `--acceptance-dir <DIR>`: with `--acceptance-run`, the acceptance tests'
+    directory, relative to the project root. Default `tests/Acceptance`.
+  - `--no-acceptance`: leave them off; the section is written commented out. Turning
+    them on or off later: [Acceptance tests](INSTALL.md#acceptance-tests).
 - **Reads**: the files below, if they exist.
 - **Writes**: `invar.yaml`, `.invar/plans/`, `.invar/decisions/`, and `AI_CONTEXT.md` and
   `BUSINESS_CONTEXT.md` with the marker and the headings only; adds to

@@ -420,10 +420,13 @@ Approving also records whether this ticket gets **locked acceptance tests**:
 
 | You run | Acceptance tests |
 |---|---|
-| `/invar:approve SHOP-214` | as `invar.yaml` says (`acceptance.required`, `true` by default once the section is there) |
+| `/invar:approve SHOP-214` | as `invar.yaml` says (`acceptance.required`: `true` in a project `invar init` set up with a test command; no section, as after `invar init --no-acceptance`, means no) |
 | `/invar:approve SHOP-214 --acceptance` | yes |
 | `/invar:approve SHOP-214 --no-acceptance` | no: the coder writes its own tests, unlocked |
 | `/invar:approve SHOP-214 --no-start` | records the approval, and starts nothing yet |
+
+Turning them off for the whole project: [Turning acceptance tests
+off](INSTALL.md#turning-acceptance-tests-off).
 
 Two more choices, both off unless you ask for them:
 

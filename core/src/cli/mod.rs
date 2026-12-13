@@ -142,10 +142,16 @@ pub enum Command {
     /// exactly as it is, and a settings file that is not valid JSON is refused,
     /// not replaced.
     ///
+    /// The developer chooses acceptance tests when `invar.yaml` is created:
+    /// `--acceptance-run -- <program> <arg>...` writes the `acceptance` section
+    /// active, with the command checked as `invar.yaml` is (`{report}` and
+    /// `{files}` each once); `--no-acceptance` writes it commented out. Neither
+    /// is refused, with nothing written. The command is never run here.
+    ///
     /// Safe to run again: it says `unchanged` for every file that is already
     /// right, and never touches `invar.yaml` or the context files once they
-    /// exist.
-    Init,
+    /// exist; acceptance flags given then are ignored, and it says so.
+    Init(init::Args),
     // Later milestones: lint, doctor.
 }
 
@@ -165,7 +171,7 @@ impl Cli {
             Command::Cycle(command) => cycle::run(command).map(|()| ExitCode::SUCCESS),
             Command::Config(command) => config_check::run(command).map(|()| ExitCode::SUCCESS),
             Command::Approval(command) => approval::run(command).map(|()| ExitCode::SUCCESS),
-            Command::Init => init::run().map(|()| ExitCode::SUCCESS),
+            Command::Init(args) => init::run(args).map(|()| ExitCode::SUCCESS),
         }
     }
 }

@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::{
-    Change, DENY_RULE, INVAR_YAML, InitError, Report, ai_context, apply, business_context,
+    ACCEPTANCE_OFF, Acceptance, AcceptanceFlags, Change, DEFAULT_ACCEPTANCE_DIR, DENY_RULE,
+    INVAR_YAML_HEAD, InitError, Report, ai_context, apply, business_context, invar_yaml,
 };
 use crate::context::{self, MARKER, State};
 use crate::format::config;
@@ -55,6 +56,31 @@ fn write(dir: &TempDir, relative: &str, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
+
+/// `--no-acceptance`.
+fn off() -> AcceptanceFlags {
+    AcceptanceFlags {
+        off: true,
+        ..AcceptanceFlags::default()
+    }
+}
+
+/// `--acceptance-run -- <command>`.
+fn on(command: &[&str]) -> AcceptanceFlags {
+    AcceptanceFlags {
+        run: true,
+        command: command.iter().map(|&element| element.to_owned()).collect(),
+        ..AcceptanceFlags::default()
+    }
+}
+
+const PEST: [&str; 5] = [
+    "vendor/bin/pest",
+    "--colors=never",
+    "--log-junit",
+    "{report}",
+    "{files}",
+];
 
 fn changes(report: &Report) -> Vec<(&str, Change)> {
     report
@@ -114,7 +140,7 @@ const TEAM_SETTINGS: &str = r#"{
 fn it_creates_everything_in_an_empty_directory() {
     let dir = tempfile::tempdir().unwrap();
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     assert_eq!(
         changes(&report),
@@ -133,10 +159,10 @@ fn it_creates_everything_in_an_empty_directory() {
 #[test]
 fn invar_yaml_is_read_cleanly_and_sets_no_key() {
     let dir = tempfile::tempdir().unwrap();
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     let text = read(&dir, "invar.yaml");
-    assert_eq!(text, INVAR_YAML);
+    assert_eq!(text, format!("{INVAR_YAML_HEAD}{ACCEPTANCE_OFF}"));
     // Every key is commented out: the file is the defaults, spelled out.
     assert!(
         text.lines()
@@ -149,13 +175,13 @@ fn invar_yaml_is_read_cleanly_and_sets_no_key() {
     let loaded = config::load(&root).unwrap();
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     assert_eq!(loaded.config, config::Config::default());
-    // The section depends on the project, so it stays commented out (D-12).
+    // With --no-acceptance the section stays commented out (D-27).
     assert_eq!(loaded.config.acceptance, None);
 }
 
 #[test]
 fn the_commented_acceptance_section_is_valid_once_uncommented() {
-    let (_, section) = INVAR_YAML.split_once("# acceptance:").unwrap();
+    let (_, section) = ACCEPTANCE_OFF.split_once("# acceptance:").unwrap();
     let uncommented = format!("# acceptance:{section}")
         .lines()
         .map(|line| line.strip_prefix("# ").unwrap())
@@ -174,7 +200,7 @@ fn the_commented_acceptance_section_is_valid_once_uncommented() {
 #[test]
 fn the_context_files_hold_the_marker_and_headings_and_never_any_content() {
     let dir = tempfile::tempdir().unwrap();
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     for (name, headings) in [
         (
@@ -225,7 +251,7 @@ fn the_scaffolded_context_files_behave_exactly_like_absent_ones() {
     // §5: an empty marked file switches nothing on. So `init` writes them
     // recognized, and empty.
     let dir = tempfile::tempdir().unwrap();
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
     let root = ProjectRoot::for_test(dir.path());
 
     let binding = context::load_binding(&root).unwrap();
@@ -253,7 +279,7 @@ fn the_ai_context_headings_say_nothing_about_a_language_or_a_split() {
 #[test]
 fn the_other_files_get_exactly_the_documented_entries() {
     let dir = tempfile::tempdir().unwrap();
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     assert!(read(&dir, ".gitattributes").contains("\n.invar/plans/**/*.md text eol=lf\n"));
     assert!(read(&dir, ".gitignore").contains("\n.invar/out/\n"));
@@ -267,10 +293,10 @@ fn the_other_files_get_exactly_the_documented_entries() {
 #[test]
 fn a_second_run_changes_nothing_and_says_so_for_every_file() {
     let dir = tempfile::tempdir().unwrap();
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
     let before = snapshot(dir.path());
 
-    let second = apply(dir.path()).unwrap();
+    let second = apply(dir.path(), &off()).unwrap();
 
     assert_eq!(
         changes(&second),
@@ -287,10 +313,10 @@ fn running_it_on_a_populated_project_twice_changes_nothing_the_second_time() {
     write(&dir, ".gitignore", LARAVEL_GITIGNORE);
     write(&dir, ".gitattributes", LARAVEL_GITATTRIBUTES);
     write(&dir, ".claude/settings.json", TEAM_SETTINGS);
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
     let before = snapshot(dir.path());
 
-    let second = apply(dir.path()).unwrap();
+    let second = apply(dir.path(), &off()).unwrap();
 
     assert!(!second.changed(), "{second:#?}");
     assert_eq!(snapshot(dir.path()), before);
@@ -304,7 +330,7 @@ fn existing_gitignore_and_gitattributes_keep_every_line_and_get_ours_after_them(
     write(&dir, ".gitignore", LARAVEL_GITIGNORE);
     write(&dir, ".gitattributes", LARAVEL_GITATTRIBUTES);
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     let ignore = read(&dir, ".gitignore");
     assert!(ignore.starts_with(LARAVEL_GITIGNORE), "{ignore}");
@@ -340,7 +366,7 @@ fn an_existing_settings_file_keeps_its_permissions_and_everything_else() {
     let dir = tempfile::tempdir().unwrap();
     write(&dir, ".claude/settings.json", TEAM_SETTINGS);
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     let new = read(&dir, ".claude/settings.json");
     let mut expected: Value = serde_json::from_str(TEAM_SETTINGS).unwrap();
@@ -391,7 +417,7 @@ fn a_settings_file_without_a_permissions_section_gets_one_and_keeps_its_key_orde
         "{\n  \"zebra\": 1,\n  \"apple\": 2,\n  \"mango\": 3\n}\n",
     );
 
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     let new = read(&dir, ".claude/settings.json");
     // Not sorted: `zebra` is still first.
@@ -419,7 +445,7 @@ fn files_that_are_the_teams_are_never_touched_once_they_exist() {
         read(&dir, "BUSINESS_CONTEXT.md"),
     ];
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     assert_eq!(read(&dir, "invar.yaml"), before[0]);
     assert_eq!(read(&dir, "AI_CONTEXT.md"), before[1]);
@@ -442,7 +468,7 @@ fn a_context_file_without_the_marker_is_left_alone_and_reported() {
         "# Conventions\n\nControllers stay thin.\n",
     );
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     assert_eq!(
         read(&dir, "AI_CONTEXT.md"),
@@ -458,7 +484,7 @@ fn a_gitignore_that_hides_the_whole_invar_directory_is_reported_and_not_changed_
     let dir = tempfile::tempdir().unwrap();
     write(&dir, ".gitignore", "/vendor\n.invar/\n");
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     assert!(
         report
@@ -485,7 +511,7 @@ fn a_settings_file_that_cannot_be_merged_into_stops_everything_with_nothing_crea
     );
     let before = snapshot(dir.path());
 
-    let err = apply(dir.path()).unwrap_err();
+    let err = apply(dir.path(), &off()).unwrap_err();
 
     assert!(matches!(err, InitError::Settings { .. }), "{err}");
     let message = err.to_string();
@@ -519,7 +545,7 @@ fn other_files_that_cannot_be_used_also_stop_everything_before_a_byte_is_written
         }
         let before = snapshot(dir.path());
 
-        let err = apply(dir.path());
+        let err = apply(dir.path(), &off());
 
         assert!(err.is_err(), "{path}");
         assert_eq!(
@@ -553,7 +579,7 @@ fn a_symlinked_settings_file_is_updated_through_the_link_and_the_link_stays() {
     )
     .unwrap();
 
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     let link = dir.path().join(".claude/settings.json");
     assert!(
@@ -577,7 +603,7 @@ fn a_replaced_file_keeps_its_permissions_and_leaves_nothing_beside_it() {
     let path = dir.path().join(".claude/settings.json");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
 
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
@@ -600,7 +626,7 @@ fn a_leftover_temporary_file_from_an_interrupted_run_does_not_get_in_the_way() {
     write(&dir, ".claude/settings.json", TEAM_SETTINGS);
     write(&dir, ".claude/.settings.json.invar-tmp", "half a file");
 
-    apply(dir.path()).unwrap();
+    apply(dir.path(), &off()).unwrap();
 
     assert!(read(&dir, ".claude/settings.json").contains(DENY_RULE));
     assert!(!dir.path().join(".claude/.settings.json.invar-tmp").exists());
@@ -612,7 +638,7 @@ fn a_leftover_temporary_file_from_an_interrupted_run_does_not_get_in_the_way() {
 fn the_report_lists_every_file_in_a_fixed_order() {
     let dir = tempfile::tempdir().unwrap();
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     let paths: Vec<&str> = report.items.iter().map(|item| item.path.as_str()).collect();
     assert_eq!(paths, EVERYTHING);
@@ -623,7 +649,7 @@ fn only_updates_carry_a_note() {
     let dir = tempfile::tempdir().unwrap();
     write(&dir, ".gitignore", LARAVEL_GITIGNORE);
 
-    let report = apply(dir.path()).unwrap();
+    let report = apply(dir.path(), &off()).unwrap();
 
     for item in &report.items {
         assert_eq!(
@@ -632,5 +658,211 @@ fn only_updates_carry_a_note() {
             "{}: {item:?}",
             item.path
         );
+    }
+}
+
+// --- the acceptance section (invar-yaml.md D-27) ---------------------------------------------
+
+#[test]
+fn with_a_command_the_section_is_written_active_and_reads_back_as_given() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let report = apply(dir.path(), &on(&PEST)).unwrap();
+
+    assert!(report.ignored.is_empty());
+    let loaded = config::load(&ProjectRoot::for_test(dir.path())).unwrap();
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    let acceptance = loaded.config.acceptance.unwrap();
+    assert!(acceptance.required);
+    assert_eq!(acceptance.dir, DEFAULT_ACCEPTANCE_DIR);
+    assert_eq!(acceptance.run, PEST);
+    // An example, never a value init sets.
+    assert!(acceptance.fakes_allowed.is_empty());
+    let text = read(&dir, "invar.yaml");
+    assert!(text.contains("\n  # fakes_allowed: ["), "{text}");
+    assert!(text.contains("default []"), "{text}");
+    // Everything but the section is as with --no-acceptance.
+    assert!(text.starts_with(INVAR_YAML_HEAD));
+}
+
+#[test]
+fn the_directory_given_is_written_and_any_value_survives_the_yaml() {
+    // Quotes, a colon, a hash and a brace that is no placeholder: all YAML-sensitive.
+    let run = [
+        "./run tests.sh",
+        "--filter=a: b # c",
+        "{\"k\": 1}",
+        "it's",
+        "{report}",
+        "{files}",
+    ];
+    let flags = AcceptanceFlags {
+        dir: Some("spec/acceptance".to_owned()),
+        ..on(&run)
+    };
+    let text = invar_yaml(&flags.answer().unwrap()).unwrap();
+
+    let acceptance = config::parse(&text, Path::new("invar.yaml"))
+        .unwrap()
+        .config
+        .acceptance
+        .unwrap();
+    assert_eq!(acceptance.dir, "spec/acceptance");
+    assert_eq!(acceptance.run, run);
+}
+
+#[test]
+fn with_no_acceptance_the_section_is_commented_out_and_says_how_to_turn_it_on() {
+    let text = invar_yaml(&Acceptance::Off).unwrap();
+    let loaded = config::parse(&text, Path::new("invar.yaml")).unwrap();
+    assert_eq!(loaded.config.acceptance, None);
+    assert!(
+        text.contains("docs/INSTALL.md, \"Acceptance\n# tests\""),
+        "{text}"
+    );
+}
+
+#[test]
+fn without_a_choice_a_new_project_is_refused_with_nothing_written() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let err = apply(dir.path(), &AcceptanceFlags::default()).unwrap_err();
+
+    assert!(matches!(err, InitError::NoAcceptanceChoice), "{err:?}");
+    let message = err.to_string();
+    assert!(
+        message.contains(
+            "invar init --acceptance-run -- vendor/bin/pest --colors=never --log-junit \
+             '{report}' '{files}'"
+        ),
+        "{message}"
+    );
+    assert!(message.contains("invar init --no-acceptance"), "{message}");
+    assert!(message.contains("Nothing was changed."), "{message}");
+    assert!(snapshot(dir.path()).is_empty());
+}
+
+#[test]
+fn flags_that_do_not_go_together_are_refused_with_nothing_written() {
+    let both = AcceptanceFlags {
+        off: true,
+        ..on(&PEST)
+    };
+    let off_with_dir = AcceptanceFlags {
+        dir: Some("tests/Acceptance".to_owned()),
+        ..off()
+    };
+    let dir_alone = AcceptanceFlags {
+        dir: Some("tests/Acceptance".to_owned()),
+        ..AcceptanceFlags::default()
+    };
+    let command_alone = AcceptanceFlags {
+        run: false,
+        ..on(&PEST)
+    };
+    let run_without_command = on(&[]);
+
+    for (flags, says) in [
+        (both, "contradict each other"),
+        (off_with_dir, "--no-acceptance takes no directory"),
+        (dir_alone, "without --acceptance-run"),
+        (command_alone, "without --acceptance-run"),
+        (run_without_command, "needs the test command after `--`"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let err = apply(dir.path(), &flags).unwrap_err();
+        assert!(
+            matches!(err, InitError::AcceptanceFlags { .. }),
+            "{flags:?}: {err:?}"
+        );
+        assert!(err.to_string().contains(says), "{flags:?}: {err}");
+        assert!(snapshot(dir.path()).is_empty(), "{flags:?}");
+    }
+}
+
+#[test]
+fn values_that_break_the_contract_are_refused_by_its_rule_with_nothing_written() {
+    let absolute = AcceptanceFlags {
+        dir: Some("/srv/tests".to_owned()),
+        ..on(&PEST)
+    };
+    let cases = [
+        (
+            on(&["vendor/bin/pest", "--log-junit", "report", "{files}"]),
+            "must have `{report}` exactly once",
+        ),
+        (
+            on(&["vendor/bin/pest", "--log-junit", "{report}"]),
+            "must have `{files}` exactly once",
+        ),
+        (absolute, "must be a path relative to the project root"),
+        (on(&["{report}", "{files}"]), "starts with the program"),
+    ];
+    for (flags, rule) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let err = apply(dir.path(), &flags).unwrap_err();
+        assert!(
+            matches!(err, InitError::AcceptanceValues { .. }),
+            "{flags:?}: {err:?}"
+        );
+        let message = err.to_string();
+        assert!(message.contains(rule), "{message}");
+        assert!(message.contains("§3.6"), "{message}");
+        assert!(snapshot(dir.path()).is_empty(), "{flags:?}");
+    }
+}
+
+#[test]
+fn a_missing_placeholder_says_to_quote_it_and_another_problem_does_not() {
+    // fish turns an unquoted {report} into `report`.
+    let fish = on(&["vendor/bin/pest", "--log-junit", "report", "files"]);
+    let message = apply(tempfile::tempdir().unwrap().path(), &fish)
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("Quote the placeholders"), "{message}");
+    assert!(message.contains("'{report}' '{files}'"), "{message}");
+
+    let absolute = AcceptanceFlags {
+        dir: Some("/srv/tests".to_owned()),
+        ..on(&PEST)
+    };
+    let message = apply(tempfile::tempdir().unwrap().path(), &absolute)
+        .unwrap_err()
+        .to_string();
+    assert!(!message.contains("Quote"), "{message}");
+}
+
+#[test]
+fn an_existing_invar_yaml_is_kept_whatever_the_flags_and_they_are_reported_ignored() {
+    let both = AcceptanceFlags {
+        off: true,
+        dir: Some("/absolute".to_owned()),
+        ..on(&["no placeholders"])
+    };
+    for (flags, ignored) in [
+        (
+            on(&PEST),
+            vec!["--acceptance-run", "the command after `--`"],
+        ),
+        (off(), vec!["--no-acceptance"]),
+        (
+            both,
+            vec![
+                "--acceptance-run",
+                "--acceptance-dir",
+                "--no-acceptance",
+                "the command after `--`",
+            ],
+        ),
+        (AcceptanceFlags::default(), vec![]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir, "invar.yaml", "review:\n  offer: false\n");
+
+        let report = apply(dir.path(), &flags).unwrap();
+
+        assert_eq!(read(&dir, "invar.yaml"), "review:\n  offer: false\n");
+        assert!(changes(&report).contains(&("invar.yaml", Change::Unchanged)));
+        assert_eq!(report.ignored, ignored, "{flags:?}");
     }
 }

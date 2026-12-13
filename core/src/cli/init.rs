@@ -10,9 +10,29 @@ use std::path::Path;
 use anyhow::{Context as _, Result, bail};
 
 use crate::git::{self, WorkTree};
-use crate::init::{self, Change, Report};
+use crate::init::{self, AcceptanceFlags, Change, Report};
 
-pub fn run() -> Result<()> {
+#[derive(Debug, clap::Args)]
+pub struct Args {
+    /// Turn locked acceptance tests on: the test command follows `--`, program
+    /// first, with '{report}' and '{files}' quoted, e.g. `invar init
+    /// --acceptance-run -- vendor/bin/pest --colors=never --log-junit '{report}'
+    /// '{files}'`.
+    #[arg(long = "acceptance-run")]
+    acceptance_run: bool,
+    /// The acceptance tests' directory, relative to the project root. Default
+    /// tests/Acceptance. Only with --acceptance-run.
+    #[arg(long = "acceptance-dir", value_name = "DIR")]
+    acceptance_dir: Option<String>,
+    /// Leave acceptance tests off: the section is written commented out.
+    #[arg(long = "no-acceptance")]
+    no_acceptance: bool,
+    /// The acceptance test command, after `--`: the program, then each argument.
+    #[arg(last = true, value_name = "COMMAND")]
+    command: Vec<String>,
+}
+
+pub fn run(args: Args) -> Result<()> {
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
 
     let top = match git::work_tree(&cwd)? {
@@ -31,7 +51,13 @@ pub fn run() -> Result<()> {
         }
     };
 
-    let report = init::apply(&cwd)?;
+    let flags = AcceptanceFlags {
+        run: args.acceptance_run,
+        dir: args.acceptance_dir,
+        off: args.no_acceptance,
+        command: args.command,
+    };
+    let report = init::apply(&cwd, &flags)?;
     print_report(&report);
 
     // A project in a subdirectory of a repository is legitimate (a monorepo),
@@ -57,6 +83,19 @@ fn print_report(report: &Report) {
             Some(note) => println!("{label:<10} {} — {note}", item.path),
             None => println!("{label:<10} {}", item.path),
         }
+    }
+    if !report.ignored.is_empty() {
+        eprintln!(
+            "note: invar.yaml exists, so {} {} ignored: `invar init` never rewrites it. To \
+             change acceptance tests, edit its `acceptance` section (docs/INSTALL.md, \
+             \"Acceptance tests\")",
+            report.ignored.join(", "),
+            if report.ignored.len() == 1 {
+                "was"
+            } else {
+                "were"
+            }
+        );
     }
     for warning in &report.warnings {
         eprintln!("warning: {warning}");
