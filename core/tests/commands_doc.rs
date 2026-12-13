@@ -224,15 +224,16 @@ fn code_spans(text: &str) -> Vec<String> {
 }
 
 /// A flag as a span writes it, without the brackets and punctuation around it:
-/// `[--acceptance` → `--acceptance`, `--commit=x` → `--commit`.
+/// `[--acceptance` → `--acceptance`, `--commit=x` → `--commit`. A bare `--` ends the
+/// options and is not a flag.
 fn flag(token: &str) -> Option<String> {
     let token = token.trim_matches(|c: char| "[]()|,.;\"".contains(c));
-    token
-        .starts_with("--")
-        .then(|| token.split('=').next().unwrap().to_owned())
+    (token.starts_with("--") && token != "--").then(|| token.split('=').next().unwrap().to_owned())
 }
 
 /// `invar plan approve [<TICKET>] [--reapprove]` → (`plan approve`, [`--reapprove`]).
+/// What follows a bare `--` is another program's command line (`invar init
+/// --acceptance-run -- vendor/bin/pest --log-junit …`), so its flags are not invar's.
 fn command_and_flags(span: &str) -> (Vec<String>, Vec<String>) {
     let tokens: Vec<&str> = span.split_whitespace().skip(1).collect();
     let path = tokens
@@ -244,7 +245,11 @@ fn command_and_flags(span: &str) -> (Vec<String>, Vec<String>) {
         })
         .map(|token| (*token).to_owned())
         .collect();
-    let flags = tokens.iter().filter_map(|token| flag(token)).collect();
+    let flags = tokens
+        .iter()
+        .take_while(|token| **token != "--")
+        .filter_map(|token| flag(token))
+        .collect();
     (path, flags)
 }
 

@@ -9,7 +9,10 @@
 //!
 //! What it makes:
 //!
-//! - `invar.yaml`, with the optional keys shown commented out;
+//! - `invar.yaml`, with the optional keys shown commented out, and the
+//!   `acceptance` section as the developer chose: active with the test command
+//!   given, or commented out with `--no-acceptance`. Neither, and `init` refuses
+//!   before writing anything (invar-yaml.md D-27). Never runs the command;
 //! - `.invar/plans/` and `.invar/decisions/`;
 //! - `AI_CONTEXT.md` and `BUSINESS_CONTEXT.md`: the marker and the section
 //!   headings, **never content** (§5, §5a). The headings are language-neutral:
@@ -50,6 +53,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use crate::context::{self, MARKER};
+use crate::format::config;
 use crate::fs::ProjectRoot;
 use settings::SettingsError;
 
@@ -73,9 +77,10 @@ const GITATTRIBUTES: &str = ".gitattributes";
 const GITIGNORE: &str = ".gitignore";
 const SETTINGS: &str = ".claude/settings.json";
 
-/// `invar.yaml` as `init` writes it: the optional keys shown commented out. The core reads this file and never
-/// writes it back, so it is the team's from the first run.
-pub const INVAR_YAML: &str = "\
+/// The start of `invar.yaml` as `init` writes it: the optional keys shown commented
+/// out. The `acceptance` section follows, as the developer chose ([`invar_yaml`]). The
+/// core reads this file and never writes it back, so it is the team's from the first run.
+pub const INVAR_YAML_HEAD: &str = "\
 # invar.yaml — written by `invar init`, and yours from here on: invar reads it and never
 # writes it back. Every key is described in contracts/formats/invar-yaml.md in the invar
 # repository.
@@ -90,17 +95,164 @@ pub const INVAR_YAML: &str = "\
 #
 # context:
 #   binding_limit: 9000     # characters, at most 10000: what a SessionStart hook may deliver
+";
 
+/// The `acceptance` section with `--no-acceptance`: commented out, one edit away.
+pub const ACCEPTANCE_OFF: &str = "
+\
 # Acceptance tests written by the test-writer before the coder starts, and locked so the
-# coder cannot change them. Uncomment to turn on; every ticket then needs them unless
-# approved with --no-acceptance.
+# coder cannot change them. Off: `invar init` was given --no-acceptance. To turn them on,
+# uncomment the section and set `run` to your test command (docs/INSTALL.md, \"Acceptance
+# tests\"); every ticket then needs them unless approved with --no-acceptance.
 #
 # acceptance:
 #   required: true          # default true: the default for `plan approve`
 #   dir: tests/Acceptance
 #   run: [\"vendor/bin/pest\", \"--colors=never\", \"--log-junit\", \"{report}\", \"{files}\"]
-#   fakes_allowed: [http, mail, queue, notification]
+#   fakes_allowed: [http, mail, queue, notification]   # default []: passed to the test-writer as it is
 ";
+
+/// The comment above an active `acceptance` section.
+const ACCEPTANCE_ON_COMMENT: &str = "
+\
+# Acceptance tests written by the test-writer before the coder starts, and locked so the
+# coder cannot change them. Every ticket needs them unless approved with --no-acceptance.
+# `required: false` makes skipping them the default; that, or removing the section, weakens
+# what invar checks (docs/INSTALL.md, \"Acceptance tests\").
+";
+
+/// The `fakes_allowed` line under an active section: an example, never a value
+/// `init` sets (§3.6).
+const FAKES_ALLOWED_EXAMPLE: &str = "  # fakes_allowed: [http, mail, queue, notification]   \
+                                     # default []: passed to the test-writer as it is\n";
+
+/// `acceptance.dir` when `--acceptance-dir` is not given.
+pub const DEFAULT_ACCEPTANCE_DIR: &str = "tests/Acceptance";
+
+/// The example command in messages. The placeholders are quoted: unquoted, fish
+/// expands `{report}` to `report`, and PowerShell reads it as a script block.
+pub const RUN_EXAMPLE: &str = "vendor/bin/pest --colors=never --log-junit '{report}' '{files}'";
+
+// --- the developer's answer ---------------------------------------------------------
+
+/// What the command line said about acceptance tests, as given. Read only when
+/// `init` creates `invar.yaml`: an existing one is never rewritten, so then the
+/// flags are reported as ignored and not checked.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AcceptanceFlags {
+    /// `--acceptance-run`.
+    pub run: bool,
+    /// `--acceptance-dir`.
+    pub dir: Option<String>,
+    /// `--no-acceptance`.
+    pub off: bool,
+    /// The command after `--`: the program, then each argument.
+    pub command: Vec<String>,
+}
+
+/// The developer's answer, once the flags agree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Acceptance {
+    /// Write the section active, `required: true`.
+    On { dir: String, run: Vec<String> },
+    /// Write it commented out.
+    Off,
+}
+
+impl AcceptanceFlags {
+    /// The flags given, by name, for a message.
+    pub fn given(&self) -> Vec<&'static str> {
+        let mut given = Vec::new();
+        if self.run {
+            given.push("--acceptance-run");
+        }
+        if self.dir.is_some() {
+            given.push("--acceptance-dir");
+        }
+        if self.off {
+            given.push("--no-acceptance");
+        }
+        if !self.command.is_empty() {
+            given.push("the command after `--`");
+        }
+        given
+    }
+
+    /// The answer the flags give, or why they give none.
+    pub fn answer(&self) -> Result<Acceptance, InitError> {
+        let conflict = |reason: &str| {
+            Err(InitError::AcceptanceFlags {
+                reason: reason.to_owned(),
+            })
+        };
+        match (self.run, self.off) {
+            (false, false) if self.dir.is_none() && self.command.is_empty() => {
+                Err(InitError::NoAcceptanceChoice)
+            }
+            (true, true) => {
+                conflict("--acceptance-run and --no-acceptance contradict each other: give one")
+            }
+            (false, true) if self.dir.is_some() || !self.command.is_empty() => conflict(
+                "--no-acceptance takes no directory and no command: give either \
+                 --no-acceptance alone, or --acceptance-run with them",
+            ),
+            (false, true) => Ok(Acceptance::Off),
+            (false, false) => conflict(
+                "a directory or a command is given without --acceptance-run: write \
+                 `invar init --acceptance-run [--acceptance-dir <dir>] -- <program> <arg>...`",
+            ),
+            (true, false) if self.command.is_empty() => conflict(&format!(
+                "--acceptance-run needs the test command after `--`, program first, such as \
+                 `invar init --acceptance-run -- {RUN_EXAMPLE}`"
+            )),
+            (true, false) => Ok(Acceptance::On {
+                dir: self
+                    .dir
+                    .clone()
+                    .unwrap_or_else(|| DEFAULT_ACCEPTANCE_DIR.to_owned()),
+                run: self.command.clone(),
+            }),
+        }
+    }
+}
+
+/// `invar.yaml` for `answer`, checked by the reader every command uses (§3.6)
+/// before a byte is written: what `init` writes always reads back as given.
+pub fn invar_yaml(answer: &Acceptance) -> Result<String, InitError> {
+    let (dir, run) = match answer {
+        Acceptance::Off => return Ok(format!("{INVAR_YAML_HEAD}{ACCEPTANCE_OFF}")),
+        Acceptance::On { dir, run } => (dir, run),
+    };
+    // A JSON string is a YAML double-quoted scalar: any value, written safely.
+    let quoted = |value: &str| serde_json::Value::from(value).to_string();
+    let list = run
+        .iter()
+        .map(|element| quoted(element))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let text = format!(
+        "{INVAR_YAML_HEAD}{ACCEPTANCE_ON_COMMENT}acceptance:\n  required: true\n  \
+         dir: {}\n  run: [{list}]\n{FAKES_ALLOWED_EXAMPLE}",
+        quoted(dir)
+    );
+
+    let refuse = |reason: String| {
+        let missing = [config::REPORT_PLACEHOLDER, config::FILES_PLACEHOLDER]
+            .iter()
+            .any(|placeholder| !run.iter().any(|element| element == placeholder));
+        InitError::AcceptanceValues { reason, missing }
+    };
+    let loaded = config::parse(&text, Path::new("invar.yaml")).map_err(|err| match err {
+        config::ConfigError::Invalid { reason, .. } => refuse(reason),
+        other => refuse(other.to_string()),
+    })?;
+    match loaded.config.acceptance {
+        Some(read) if read.dir == *dir && read.run == *run && read.required => Ok(text),
+        _ => Err(refuse(
+            "the section does not read back as given; this is a bug in invar".to_owned(),
+        )),
+    }
+}
 
 /// `AI_CONTEXT.md`: this project's own conventions (§5a). The marker and the
 /// headings, nothing under them.
@@ -160,6 +312,9 @@ pub struct Item {
 #[derive(Debug)]
 pub struct Report {
     pub items: Vec<Item>,
+    /// The flags given and not used, because `invar.yaml` exists and is never
+    /// rewritten. Empty when it was created.
+    pub ignored: Vec<&'static str>,
     /// Things worth a person's attention that `init` does not change on its
     /// own: a context file the marker is missing from, a `.gitignore` that
     /// hides `.invar/`.
@@ -177,8 +332,9 @@ impl Report {
 
 // --- doing it ---------------------------------------------------------------------------
 
-/// Scaffold the project in `dir`.
-pub fn apply(dir: &Path) -> Result<Report, InitError> {
+/// Scaffold the project in `dir`, with `flags` deciding the `acceptance` section
+/// of a new `invar.yaml`.
+pub fn apply(dir: &Path, flags: &AcceptanceFlags) -> Result<Report, InitError> {
     // 1. Read what is there, and work out every change — refusing, with
     //    nothing written, if any of them cannot be made.
     let gitattributes = Existing::read(dir, GITATTRIBUTES)?;
@@ -201,11 +357,19 @@ pub fn apply(dir: &Path) -> Result<Report, InitError> {
     let ai = Planned::file(dir, "AI_CONTEXT.md")?;
     let business = Planned::file(dir, "BUSINESS_CONTEXT.md")?;
 
+    // The developer's answer is needed only for a new `invar.yaml`; an existing one
+    // is the team's, so the flags are ignored, not checked.
+    let (yaml, ignored) = if invar_yaml.exists {
+        (String::new(), flags.given())
+    } else {
+        (self::invar_yaml(&flags.answer()?)?, Vec::new())
+    };
+
     // 2. Write.
     let mut items = vec![
         plans.make_dir()?,
         decisions.make_dir()?,
-        invar_yaml.make_file(INVAR_YAML)?,
+        invar_yaml.make_file(&yaml)?,
         ai.make_file(&ai_context())?,
         business.make_file(&business_context())?,
     ];
@@ -227,6 +391,7 @@ pub fn apply(dir: &Path) -> Result<Report, InitError> {
 
     Ok(Report {
         items,
+        ignored,
         warnings: warnings(dir, gitignore.text.as_deref()),
     })
 }
@@ -470,6 +635,18 @@ pub enum InitError {
         path: &'static str,
         error: SettingsError,
     },
+    /// A new `invar.yaml`, and neither `--acceptance-run` nor `--no-acceptance`.
+    NoAcceptanceChoice,
+    /// The acceptance flags do not go together.
+    AcceptanceFlags {
+        reason: String,
+    },
+    /// The command or directory breaks §3.6. `missing`: a placeholder is not an
+    /// element of the command, which a shell may have done.
+    AcceptanceValues {
+        reason: String,
+        missing: bool,
+    },
     Io {
         path: PathBuf,
         source: io::Error,
@@ -494,6 +671,36 @@ impl fmt::Display for InitError {
                 write!(f, "{path} exists and is not a directory. {NOTHING}")
             }
             Self::Settings { path, error } => write!(f, "{path} {error}. {NOTHING}"),
+            Self::NoAcceptanceChoice => write!(
+                f,
+                "`invar init` needs the developer's choice before it creates invar.yaml: does \
+                 this project use locked acceptance tests? Run it again with one of:\n\
+                 \n  invar init --acceptance-run -- {RUN_EXAMPLE}\n      \
+                 on: the command that runs the acceptance tests, program first, with \
+                 '{{report}}' where the runner writes a JUnit report and '{{files}}' where the \
+                 test files go. Tests go in {DEFAULT_ACCEPTANCE_DIR} unless \
+                 --acceptance-dir <dir> is given before `--`.\n\
+                 \n  invar init --no-acceptance\n      \
+                 off: the section is written commented out, to turn on later \
+                 (docs/INSTALL.md, \"Acceptance tests\").\n\
+                 \n{NOTHING}"
+            ),
+            Self::AcceptanceFlags { reason } => write!(f, "{reason}. {NOTHING}"),
+            Self::AcceptanceValues { reason, missing } => {
+                write!(
+                    f,
+                    "the acceptance test command cannot be used: {reason} (invar-yaml.md §3.6)."
+                )?;
+                if *missing {
+                    write!(
+                        f,
+                        " Quote the placeholders, as in `{RUN_EXAMPLE}`: unquoted, a shell \
+                         such as fish or PowerShell changes {{report}} and {{files}} before \
+                         invar sees them."
+                    )?;
+                }
+                write!(f, " {NOTHING}")
+            }
             Self::Io { path, source } => write!(
                 f,
                 "cannot read or write {}: {source}. `init` is safe to run again: it finishes \

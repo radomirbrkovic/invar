@@ -128,7 +128,14 @@ impl Project {
             .assert()
     }
 
+    /// `invar init --no-acceptance`: the choice every test here makes unless it is
+    /// about the choice.
     fn init(&self) -> assert_cmd::assert::Assert {
+        self.command(&self.root(), &["init", "--no-acceptance"])
+    }
+
+    /// `invar init` with no flag: a second run, in a project that has `invar.yaml`.
+    fn init_again(&self) -> assert_cmd::assert::Assert {
         self.command(&self.root(), &["init"])
     }
 
@@ -286,7 +293,7 @@ fn a_second_run_reports_unchanged_for_every_file_and_changes_nothing() {
     project.init().success();
     let before = snapshot(&project.root());
 
-    let assert = project.init().success().stderr("");
+    let assert = project.init_again().success().stderr("");
 
     let out = stdout_of(&assert);
     let reported: Vec<&str> = out
@@ -535,7 +542,7 @@ fn a_subdirectory_of_a_repository_becomes_the_project_root_and_the_command_says_
     fs::create_dir_all(&backend).unwrap();
 
     project
-        .command(&backend, &["init"])
+        .command(&backend, &["init", "--no-acceptance"])
         .success()
         .stdout(contains("created    invar.yaml"))
         .stderr(contains("note: this directory is not the repository root"));
@@ -555,6 +562,187 @@ fn at_the_repository_root_there_is_no_such_note() {
         .stderr(contains("not the repository root").not());
 }
 
+// --- the acceptance tests: the developer's choice (invar-yaml.md D-27) -----------------------
+
+/// What `init` leaves in a repository it refused in: only what the test put there.
+fn untouched(project: &Project) {
+    let names: Vec<String> = snapshot(&project.root()).into_keys().collect();
+    assert_eq!(names, [".gitconfig-test"], "something was written");
+}
+
+#[test]
+fn with_a_test_command_the_acceptance_section_is_on_and_read_by_the_other_commands() {
+    let project = Project::repository();
+
+    project
+        .invar(&[
+            "init",
+            "--acceptance-run",
+            "--acceptance-dir",
+            "tests/Feature/Acceptance",
+            "--",
+            "vendor/bin/pest",
+            "--colors=never",
+            "--log-junit",
+            "{report}",
+            "{files}",
+        ])
+        .success()
+        .stdout(contains("created    invar.yaml"))
+        .stderr("");
+
+    let yaml = project.read("invar.yaml");
+    assert!(yaml.contains("\nacceptance:\n  required: true\n"), "{yaml}");
+    assert!(
+        yaml.contains("  dir: \"tests/Feature/Acceptance\"\n"),
+        "{yaml}"
+    );
+    assert!(
+        yaml.contains(
+            "  run: [\"vendor/bin/pest\", \"--colors=never\", \"--log-junit\", \"{report}\", \"{files}\"]\n"
+        ),
+        "{yaml}"
+    );
+    // Another command reads it without a warning.
+    project
+        .invar(&["context", "show"])
+        .success()
+        .stderr(contains("warning").not());
+}
+
+#[test]
+fn with_no_acceptance_the_section_is_commented_out() {
+    let project = Project::repository();
+
+    project.init().success();
+
+    let yaml = project.read("invar.yaml");
+    assert!(yaml.contains("\n# acceptance:\n"), "{yaml}");
+    assert!(!yaml.contains("\nacceptance:"), "{yaml}");
+    assert!(yaml.contains("docs/INSTALL.md"), "{yaml}");
+}
+
+#[test]
+fn without_a_choice_a_new_project_is_refused_with_exit_1_and_both_choices_named() {
+    let project = Project::repository();
+
+    project
+        .init_again()
+        .code(1)
+        .stdout("")
+        .stderr(contains("needs the developer's choice"))
+        .stderr(contains(
+            "invar init --acceptance-run -- vendor/bin/pest --colors=never --log-junit \
+             '{report}' '{files}'",
+        ))
+        .stderr(contains("invar init --no-acceptance"))
+        .stderr(contains("Nothing was changed."));
+
+    untouched(&project);
+}
+
+#[test]
+fn both_choices_at_once_are_refused_with_exit_1() {
+    let project = Project::repository();
+
+    project
+        .invar(&[
+            "init",
+            "--acceptance-run",
+            "--no-acceptance",
+            "--",
+            "pest",
+            "{report}",
+            "{files}",
+        ])
+        .code(1)
+        .stderr(contains("contradict each other"));
+
+    untouched(&project);
+}
+
+#[test]
+fn a_command_without_its_placeholders_is_refused_and_told_to_quote_them() {
+    // What fish passes for an unquoted `{report} {files}`.
+    let project = Project::repository();
+
+    project
+        .invar(&[
+            "init",
+            "--acceptance-run",
+            "--",
+            "vendor/bin/pest",
+            "report",
+            "files",
+        ])
+        .code(1)
+        .stderr(contains("must have `{report}` exactly once"))
+        .stderr(contains("must have `{files}` exactly once"))
+        .stderr(contains("Quote the placeholders"));
+
+    untouched(&project);
+}
+
+#[test]
+fn an_absolute_directory_is_refused_by_the_contracts_rule() {
+    let project = Project::repository();
+
+    project
+        .invar(&[
+            "init",
+            "--acceptance-run",
+            "--acceptance-dir",
+            "/srv/tests",
+            "--",
+            "pest",
+            "{report}",
+            "{files}",
+        ])
+        .code(1)
+        .stderr(contains("must be a path relative to the project root"))
+        .stderr(contains("it is absolute"));
+
+    untouched(&project);
+}
+
+#[test]
+fn an_existing_invar_yaml_is_kept_whatever_the_flags_and_the_ignored_ones_are_named() {
+    for (args, named) in [
+        (
+            vec![
+                "init",
+                "--acceptance-run",
+                "--",
+                "pest",
+                "{report}",
+                "{files}",
+            ],
+            "--acceptance-run, the command after `--` were ignored",
+        ),
+        (
+            vec!["init", "--no-acceptance"],
+            "--no-acceptance was ignored",
+        ),
+        (
+            // Contradictory and invalid: not checked, since nothing is written.
+            vec!["init", "--acceptance-run", "--no-acceptance", "--", "x"],
+            "--acceptance-run, --no-acceptance, the command after `--` were ignored",
+        ),
+    ] {
+        let project = Project::repository();
+        project.write("invar.yaml", "review:\n  offer: false\n");
+
+        project
+            .invar(&args)
+            .success()
+            .stdout(contains("unchanged  invar.yaml"))
+            .stderr(contains(format!("note: invar.yaml exists, so {named}")))
+            .stderr(contains("never rewrites it"));
+
+        assert_eq!(project.read("invar.yaml"), "review:\n  offer: false\n");
+    }
+}
+
 // --- the command's own surface -----------------------------------------------------------------------
 
 #[test]
@@ -567,7 +755,10 @@ fn the_help_says_what_it_creates_and_that_it_merges() {
         .stdout(contains("invar.yaml"))
         .stdout(contains(".claude/settings.json"))
         .stdout(contains("never"))
-        .stdout(contains("unchanged"));
+        .stdout(contains("unchanged"))
+        .stdout(contains("--acceptance-run"))
+        .stdout(contains("--acceptance-dir"))
+        .stdout(contains("--no-acceptance"));
 
     Command::cargo_bin("invar")
         .unwrap()
