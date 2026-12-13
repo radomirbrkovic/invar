@@ -1,7 +1,8 @@
 # Contract: the signed approval
 
-**Version:** 1.1.0 — a `revised` entry cancels an approval as a `failed` one does; see §9
+**Version:** 1.1.1 — Stability rule for Invar 1.0; no rule changes; see §9
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #154 (an approval the agent cannot produce); builds on
 `plan-header.md` §5.3 (what `plan approve` writes) and `invar-yaml.md` §3.7
 (`approval.signed`)
@@ -440,6 +441,8 @@ agent's. A squash merge drops the trailers, which does not matter: the checks ru
 on the pull request, before it.
 
 ## 9. Version history
+
+**1.1.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.1.0 — a `revised` entry cancels an approval (#186).**
 

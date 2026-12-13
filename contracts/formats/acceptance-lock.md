@@ -1,7 +1,8 @@
 # Contract: the `invar-lock:` line
 
-**Version:** 1.7.0 — coverage per case and transition, and the finest ids on the line; see §12
+**Version:** 1.7.1 — Stability rule for Invar 1.0; no rule changes; see §12
 **Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §4d (Checksums); A-2, A-3, A-4, A-5 (`docs/TASKS-AT.md`)
 **Read by:** the core (`format/lock`; `invar hash --lock`; `invar acceptance lock` and
 `verify` and `unlock` and `run`; `plan check`; `done`; `plan guard`), any later reimplementation
@@ -886,6 +887,8 @@ unlocked by the developer: <path> (round <R>)
 or not it exists yet. A shell can still write it (D-30).
 
 ## 12. Version history
+
+**1.7.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
 **1.7.0** — §2 rule 6, §9.3, §9.4, §9.5, §10.5, examples 8.9a and 8.10, and D-42 to D-45
 (#183): the list records the finest ids, `ac=AC1,AC2.R1,AC2.R2,AC3.T1`, a case or a transition
