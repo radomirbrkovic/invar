@@ -6,6 +6,10 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ## Unreleased
 
+## 1.1.0
+
+For Invar 1.0.
+
 ### Added
 
 - **Initialize Invar** (#224). In a folder with neither `.invar/` nor
