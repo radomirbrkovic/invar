@@ -1,10 +1,14 @@
 // Invar for VS Code: shows a Plan, and decides nothing. Every value it shows
-// comes from `invar plan render --json`; it never writes a file in the workspace.
+// comes from `invar plan render --json`. It writes no file itself: Initialize
+// Invar runs `invar init` in a folder when the developer clicks it.
 
 import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { ClaudeTerminals, typeForClaude } from "./approval";
+import { splitCommand } from "./argv";
+import { atLeast, MINIMUM_INIT, readVersion, runInit, tooOld } from "./init";
 import { Previews } from "./preview";
 import {
   claudeWith,
@@ -15,9 +19,10 @@ import {
   wrongRepository,
   type Repository,
 } from "./pulls";
+import { EXAMPLE, suggestCommand } from "./suggest";
 import { InvarTree, ticketOf, type Node, type Section } from "./tree";
 import { Watcher } from "./watch";
-import { Workspace, type Plan } from "./workspace";
+import { INSTALL, Workspace, type Plan } from "./workspace";
 
 const SECTIONS: readonly Section[] = ["plans", "logs", "outputs", "settings"];
 
@@ -25,10 +30,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const workspace = new Workspace();
   const claude = new ClaudeTerminals();
   const previews = new Previews(context.extensionUri, workspace, claude);
+  const output = vscode.window.createOutputChannel("Invar");
   context.subscriptions.push(
     workspace,
     claude,
     previews,
+    output,
     new Watcher(workspace, previews),
     ...SECTIONS.map((section) =>
       vscode.window.registerTreeDataProvider(`invar.${section}`, new InvarTree(workspace, section)),
@@ -37,6 +44,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("invar.openPreview", (target?: Node | vscode.Uri) => openPreview(previews, target)),
     vscode.commands.registerCommand("invar.comments", (node?: Node) => comments(workspace, claude, node)),
     vscode.commands.registerCommand("invar.review", (node?: Node) => review(workspace, claude, node)),
+    vscode.commands.registerCommand("invar.init", () => initialize(workspace, previews, output, false)),
+    vscode.commands.registerCommand("invar.initWithTests", () => initialize(workspace, previews, output, true)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => refresh(workspace, previews)),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("invar")) void refresh(workspace, previews);
@@ -126,6 +135,133 @@ async function review(workspace: Workspace, claude: ClaudeTerminals, node?: Node
     title: "Where should /invar:review be typed?",
     terminalName: `Review ${ticketOf(plan)}`,
   });
+}
+
+/**
+ * Initialize Invar: the folder (asked only when several do not use Invar), an
+ * invar recent enough, then `invar init` in that folder. Without tests it asks
+ * nothing more and runs `invar init --no-acceptance`; with them it asks for the
+ * test command and runs `invar init --acceptance-run -- <command>`.
+ */
+async function initialize(
+  workspace: Workspace,
+  previews: Previews,
+  output: vscode.OutputChannel,
+  withTests: boolean,
+): Promise<void> {
+  const folder = await pickUninitialized(workspace);
+  if (folder === undefined) return;
+  const found = workspace.find(folder);
+  if (found.kind !== "found") {
+    await notFound(found.kind === "bad setting" ? found.binary : undefined);
+    return;
+  }
+  const version = await readVersion(found.binary);
+  if (version === undefined || !atLeast(version, MINIMUM_INIT)) {
+    const install = "Install Invar";
+    const choice = await vscode.window.showErrorMessage(tooOld(version, found.binary, found.via), install);
+    if (choice === install) await vscode.env.openExternal(vscode.Uri.parse(INSTALL));
+    return;
+  }
+  const root = folder.uri.fsPath;
+  let command: string[] | undefined;
+  let shown = "invar init --no-acceptance";
+  if (withTests) {
+    const text = await askTestCommand(folder);
+    if (text === undefined) return;
+    const split = splitCommand(text);
+    if (split.kind === "error") return;
+    command = split.args;
+    shown = `invar init --acceptance-run -- ${text.trim()}`;
+  }
+
+  output.appendLine(`$ cd ${root}`);
+  output.appendLine(`$ ${shown}`);
+  const outcome = await runInit(found.binary, root, command);
+  if (outcome.kind === "failed") {
+    output.appendLine(outcome.message);
+    await failed(outcome.message, output);
+  } else {
+    if (outcome.stdout !== "") output.append(outcome.stdout);
+    if (outcome.stderr !== "") output.append(outcome.stderr);
+    if (outcome.ok) {
+      void vscode.window.showInformationMessage(`Invar is set up in ${folder.name}.`);
+    } else {
+      await failed(outcome.stderr.trim() || `invar init failed in ${folder.name}.`, output);
+    }
+  }
+  output.appendLine("");
+  await refresh(workspace, previews);
+}
+
+/** The test command, prefilled with a suggestion from the folder's files; undefined on Escape. */
+async function askTestCommand(folder: vscode.WorkspaceFolder): Promise<string | undefined> {
+  const root = folder.uri.fsPath;
+  const suggestion = suggestCommand({
+    exists: (file) => existsSync(path.join(root, file)),
+    read: (file) => {
+      try {
+        return readFileSync(path.join(root, file), "utf8");
+      } catch {
+        return undefined;
+      }
+    },
+  });
+  return vscode.window.showInputBox({
+    title: `Initialize Invar in ${folder.name}, with locked acceptance tests`,
+    prompt:
+      "The command that runs this project's tests, with '{report}' where the JUnit report goes and '{files}' " +
+      "where the test files go. It is run without a shell.",
+    value: suggestion ?? "",
+    placeHolder: EXAMPLE,
+    ignoreFocusOut: true,
+    validateInput: (value) => {
+      const split = splitCommand(value);
+      return split.kind === "error" ? split.message : undefined;
+    },
+  });
+}
+
+interface FolderChoice extends vscode.QuickPickItem {
+  folder: vscode.WorkspaceFolder;
+}
+
+/** The folder to initialize: the only one without Invar, or the one the developer picks. */
+async function pickUninitialized(workspace: Workspace): Promise<vscode.WorkspaceFolder | undefined> {
+  const folders = workspace.uninitialized();
+  if (folders.length === 0) {
+    void vscode.window.showInformationMessage("Every folder of this workspace uses Invar already.");
+    return undefined;
+  }
+  if (folders.length === 1) return folders[0];
+  const choices: FolderChoice[] = folders.map((folder) => ({
+    label: folder.name,
+    description: folder.uri.fsPath,
+    folder,
+  }));
+  const picked = await vscode.window.showQuickPick(choices, {
+    title: "Initialize Invar",
+    placeHolder: "Which folder?",
+  });
+  return picked?.folder;
+}
+
+/** The sidebar's "invar was not found" message, with its two ways out. */
+async function notFound(badSetting: string | undefined): Promise<void> {
+  const install = "Install Invar";
+  const setting = "Set invar.path";
+  const message =
+    badSetting === undefined
+      ? "invar was not found: not in the setting invar.path, not on PATH, and not in an installed Claude Code plugin."
+      : `invar.path is set to ${badSetting}, which is not an executable file.`;
+  const choice = await vscode.window.showErrorMessage(message, install, setting);
+  if (choice === install) await vscode.env.openExternal(vscode.Uri.parse(INSTALL));
+  if (choice === setting) await vscode.commands.executeCommand("workbench.action.openSettings", "invar.path");
+}
+
+async function failed(message: string, output: vscode.OutputChannel): Promise<void> {
+  const show = "Show Output";
+  if ((await vscode.window.showErrorMessage(message, show)) === show) output.show();
 }
 
 /** The repositories the folder's git remotes name; none when git cannot say. */

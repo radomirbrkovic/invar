@@ -7,13 +7,51 @@ and the acceptance tests locked for each criterion, case and transition.
 
 It **decides nothing**. Every value it shows comes from
 `invar plan render <TICKET> --json`, so it shows what `invar plan check`, the
-gate and `invar acceptance run` would say, and nothing else. It never writes a
-file in your workspace.
+gate and `invar acceptance run` would say, and nothing else. It writes no file
+itself: the one thing that changes your workspace is **Initialize Invar**, which
+runs `invar init` when you click it.
 
 Works in VS Code, Cursor and other VS Code forks (from Open VSX).
 
 ## What you get
 
+- **Initialize Invar**, in a folder that has neither `.invar/` nor
+  `invar.yaml`: the Plans view says "This folder doesn't use Invar yet" and
+  offers two buttons, the way Source Control offers *Initialize Repository*.
+  Each asks which folder when several have no Invar yet, and needs `invar`
+  1.0.0 or later: with an older one it says which it found, where, and runs
+  nothing.
+  - **Initialize Invar** runs `invar init --no-acceptance` in the folder at
+    once, with no questions: locked acceptance tests are off, and `invar.yaml`
+    holds their section commented out.
+  - **Initialize with locked acceptance tests…** asks for the command that runs
+    your tests, with `'{report}'` where the JUnit report goes and `'{files}'`
+    where the test files go, and runs `invar init --acceptance-run -- <command>`.
+    The box is filled with a suggestion from your project's files when there
+    is one:
+
+    | Found | Suggested |
+    |---|---|
+    | `vendor/bin/pest` | `vendor/bin/pest --colors=never --log-junit '{report}' '{files}'` |
+    | `vendor/bin/phpunit` | `vendor/bin/phpunit --colors=never --log-junit '{report}' '{files}'` |
+    | `pyproject.toml` or `pytest.ini` naming pytest | `pytest --junit-xml '{report}' '{files}'` |
+    | `vitest` in `package.json`'s `devDependencies` | `npx vitest run --reporter=junit --outputFile '{report}' '{files}'` |
+
+    The suggestion only fills the box: edit it or confirm it; Escape cancels
+    and nothing is written. Jest gets no suggestion, because `jest-junit` takes
+    the report's path from an environment variable or a config file, not from
+    an argument. The command is split into arguments as a shell would split
+    it, quotes respected and nothing expanded, and runs with no shell.
+
+  The output of `invar init` is in the **Invar** output channel; if `invar`
+  refuses (not a git repository, a command `invar.yaml` cannot hold), its own
+  message is shown. The views appear as soon as the folder has `.invar/`. With
+  some folders already using Invar, both are in the Plans view's title and in
+  the command palette.
+
+  To turn acceptance tests on later, uncomment the `acceptance` section in
+  `invar.yaml` and set `run` to your test command (docs/INSTALL.md,
+  [Acceptance tests](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#acceptance-tests)).
 - **The Invar sidebar**, behind the Invar icon in the activity bar, with four
   views:
   - **Plans**: every Plan under `.invar/plans/`, with its state (`draft`,

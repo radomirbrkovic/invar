@@ -2,7 +2,7 @@
   "name": "invar",
   "displayName": "Invar",
   "description": "An Invar sidebar: Plans with their state, the decision log, outputs and context, with buttons for review and pull request comments. Shows a Plan, its criteria with case tables and diagrams, and its locked tests. Decides nothing.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "invar",
   "icon": "media/icon.png",
   "galleryBanner": {
@@ -64,6 +64,17 @@
         "title": "Review…",
         "category": "Invar",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "invar.init",
+        "title": "Initialize Invar",
+        "category": "Invar",
+        "icon": "$(add)"
+      },
+      {
+        "command": "invar.initWithTests",
+        "title": "Initialize Invar with Locked Acceptance Tests…",
+        "category": "Invar"
       }
     ],
     "views": {
@@ -89,29 +100,47 @@
     "viewsWelcome": [
       {
         "view": "invar.plans",
+        "contents": "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)\n[Initialize with locked acceptance tests…](command:invar.initWithTests)",
+        "when": "invar.uninitialized"
+      },
+      {
+        "view": "invar.plans",
         "contents": "`invar` was not found: not in the setting `invar.path`, not on PATH, and not in an installed Claude Code plugin.\n[Install Invar](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code)\n[Set invar.path](command:workbench.action.openSettings?%5B%22invar.path%22%5D)",
-        "when": "invar.notFound"
+        "when": "invar.notFound && !invar.uninitialized"
       },
       {
         "view": "invar.plans",
         "contents": "No Plans under `.invar/plans/` in this workspace. Give Claude Code a ticket id and its text to plan one.",
-        "when": "!invar.notFound"
+        "when": "!invar.notFound && !invar.uninitialized"
       },
       {
         "view": "invar.logs",
-        "contents": "No decisions recorded under `.invar/decisions/`."
+        "contents": "No decisions recorded under `.invar/decisions/`.",
+        "when": "!invar.uninitialized"
       },
       {
         "view": "invar.outputs",
-        "contents": "Nothing under `.invar/out/` yet: audits and PR descriptions are written there."
+        "contents": "Nothing under `.invar/out/` yet: audits and PR descriptions are written there.",
+        "when": "!invar.uninitialized"
       },
       {
         "view": "invar.settings",
-        "contents": "No `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md` or `invar.yaml` here. `invar init` scaffolds them; the team fills them in once."
+        "contents": "No `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md` or `invar.yaml` here. `invar init` scaffolds them; the team fills them in once.",
+        "when": "!invar.uninitialized"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "invar.init",
+          "when": "view == invar.plans && invar.canInitialize && !invar.uninitialized",
+          "group": "navigation@0"
+        },
+        {
+          "command": "invar.initWithTests",
+          "when": "view == invar.plans && invar.canInitialize && !invar.uninitialized",
+          "group": "init@1"
+        },
         {
           "command": "invar.review",
           "when": "view == invar.plans",
@@ -139,6 +168,14 @@
         {
           "command": "invar.openPreview",
           "when": "resourcePath =~ /[\\\\/]\\.invar[\\\\/]plans[\\\\/][^\\\\/]+[\\\\/]spec\\.md$/"
+        },
+        {
+          "command": "invar.init",
+          "when": "invar.canInitialize"
+        },
+        {
+          "command": "invar.initWithTests",
+          "when": "invar.canInitialize"
         }
       ],
       "view/item/context": [

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- **Invar for VS Code: Initialize Invar** (#224). In a folder that does not use
+  Invar yet, the Plans view offers **Initialize Invar**, which runs
+  `invar init --no-acceptance`, and **Initialize with locked acceptance
+  tests…**, which asks for the test command, prefilled with a suggestion for
+  Pest, PHPUnit, pytest or Vitest, and runs
+  `invar init --acceptance-run -- <command>`. Both need `invar` 1.0.0 or later
+  (`editors/vscode/CHANGELOG.md`).
+
 ## 1.0.0 — 2026-12-13
 
 Invar 1.0. The on-disk formats are frozen: from now on a contract only adds,

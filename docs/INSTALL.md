@@ -203,8 +203,13 @@ the settings (the context files and `invar.yaml`), and has buttons that type `/i
 `/invar:comments` into Claude Code for you to send. It shows a Plan as the gate
 needs it read: its state, its criteria with case tables and state diagrams drawn,
 the invariants, the Plan audit, and the acceptance tests locked for each
-criterion, case and transition. It decides nothing and writes nothing: every
-value comes from `invar plan render --json`.
+criterion, case and transition. It decides nothing: every value comes from
+`invar plan render --json`. In a folder that does not use Invar yet, it offers
+**Initialize Invar**, which runs `invar init --no-acceptance` there, and
+**Initialize with locked acceptance tests…**, which asks for your test command
+and runs `invar init --acceptance-run -- <command>`. Both need `invar` 1.0.0 or
+later. That click is the only time it changes your workspace, and `invar init`
+is what writes the files.
 
 Install it from either marketplace, publisher `invar`:
 
@@ -817,9 +822,10 @@ Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
 ### The VS Code extension
 
 The extension in `editors/vscode/` has its own tag, `vscode-vX.Y.Z`. Its major
-and minor version are those of the Invar release it is made for; its patch
-version is its own, for a release of the extension alone. Release Invar first: the
-extension reads `invar plan render --json` from the released CLI.
+version is that of the Invar release it is made for; its minor and patch
+versions are its own, a minor for a release that adds something, a patch for
+one that only fixes. Release Invar first: the extension reads
+`invar plan render --json` from the released CLI.
 
 1. **Bump the version** in `editors/vscode/package.json` (`npm version X.Y.Z
    --no-git-tag-version` in `editors/vscode/`, which updates the lock file too)

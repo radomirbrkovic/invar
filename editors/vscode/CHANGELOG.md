@@ -1,10 +1,27 @@
 # Changelog
 
-The extension's major and minor version follow the release of Invar it is
-made for; its patch version is its own. Invar's
-own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/main/CHANGELOG.md).
+The extension's major version follows the release of Invar it is made for;
+its minor and patch versions are its own. Up to 1.0.0 the minor version
+followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/main/CHANGELOG.md).
 
 ## Unreleased
+
+## 1.1.0
+
+For Invar 1.0.
+
+### Added
+
+- **Initialize Invar** (#224). In a folder with neither `.invar/` nor
+  `invar.yaml`, the Plans view says "This folder doesn't use Invar yet" and
+  offers **Initialize Invar**, which runs `invar init --no-acceptance` at once,
+  and **Initialize with locked acceptance tests…**, which asks for the test
+  command, prefilled with a suggestion for Pest, PHPUnit, pytest or Vitest from
+  the project's files, and runs `invar init --acceptance-run -- <command>`, with
+  no shell. Both need `invar` 1.0.0 or later and say so, without running
+  anything, when the one found is older. The output is in the **Invar** output
+  channel. The extension still writes no file itself; it runs `invar init` only
+  when you click.
 
 ## 1.0.0
 
