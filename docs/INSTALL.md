@@ -820,9 +820,10 @@ Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
 ### The VS Code extension
 
 The extension in `editors/vscode/` has its own tag, `vscode-vX.Y.Z`. Its major
-and minor version are those of the Invar release it is made for; its patch
-version is its own, for a release of the extension alone. Release Invar first: the
-extension reads `invar plan render --json` from the released CLI.
+version is that of the Invar release it is made for; its minor and patch
+versions are its own, a minor for a release that adds something, a patch for
+one that only fixes. Release Invar first: the extension reads
+`invar plan render --json` from the released CLI.
 
 1. **Bump the version** in `editors/vscode/package.json` (`npm version X.Y.Z
    --no-git-tag-version` in `editors/vscode/`, which updates the lock file too)

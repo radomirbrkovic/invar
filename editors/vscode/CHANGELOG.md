@@ -1,8 +1,8 @@
 # Changelog
 
-The extension's major and minor version follow the release of Invar it is
-made for; its patch version is its own. Invar's
-own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/main/CHANGELOG.md).
+The extension's major version follows the release of Invar it is made for;
+its minor and patch versions are its own. Up to 1.0.0 the minor version
+followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/main/CHANGELOG.md).
 
 ## Unreleased
 
