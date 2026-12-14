@@ -64,15 +64,25 @@ export class Workspace implements vscode.Disposable {
   private generation = 0;
   private lastBadSetting: string | undefined;
 
+  /** The workspace folders that do not use Invar: neither `.invar/` nor `invar.yaml`. */
+  uninitialized(): vscode.WorkspaceFolder[] {
+    return (vscode.workspace.workspaceFolders ?? []).filter((f) => !usesInvar(f.uri.fsPath));
+  }
+
   find(folder: vscode.WorkspaceFolder): Found {
     return findInvar(environment(folder));
   }
 
   async refresh(): Promise<void> {
     const generation = ++this.generation;
-    const loaded = await Promise.all((vscode.workspace.workspaceFolders ?? []).map((f) => this.load(f)));
+    const all = vscode.workspace.workspaceFolders ?? [];
+    const loaded = await Promise.all(all.map((f) => this.load(f)));
     if (generation !== this.generation) return;
     this.folders = loaded.filter((f): f is Folder => f !== undefined);
+    // Every folder without Invar: the views show one welcome with Initialize Invar.
+    // Only some: the views show the others, and Initialize Invar is in the title.
+    await vscode.commands.executeCommand("setContext", "invar.uninitialized", all.length > 0 && this.folders.length === 0);
+    await vscode.commands.executeCommand("setContext", "invar.canInitialize", this.folders.length < all.length);
     // Only a folder with Plans needs the binary: the other views list files.
     const missing = this.folders.find((f) => f.found.kind !== "found" && listPlans(f.folder.uri.fsPath).length > 0);
     await vscode.commands.executeCommand("setContext", "invar.notFound", missing !== undefined);

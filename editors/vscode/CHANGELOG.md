@@ -6,6 +6,16 @@ own changes are in its [CHANGELOG](https://github.com/radomirbrkovic/invar/blob/
 
 ## Unreleased
 
+### Added
+
+- **Initialize Invar** (#224). In a folder with neither `.invar/` nor
+  `invar.yaml`, the sidebar says "This folder doesn't use Invar yet" and offers
+  the button. It asks for the test command, prefilled with a suggestion for
+  Pest, PHPUnit, pytest or Vitest from the project's files, and runs
+  `invar init --acceptance-run -- <command>` in the folder, with no shell. The
+  output is in the **Invar** output channel. The extension still writes no file
+  itself; it runs `invar init` only when you click.
+
 ## 1.0.0
 
 For Invar 1.0.0.

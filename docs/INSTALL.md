@@ -203,8 +203,11 @@ the settings (the context files and `invar.yaml`), and has buttons that type `/i
 `/invar:comments` into Claude Code for you to send. It shows a Plan as the gate
 needs it read: its state, its criteria with case tables and state diagrams drawn,
 the invariants, the Plan audit, and the acceptance tests locked for each
-criterion, case and transition. It decides nothing and writes nothing: every
-value comes from `invar plan render --json`.
+criterion, case and transition. It decides nothing: every value comes from
+`invar plan render --json`. In a folder that does not use Invar yet, it offers
+**Initialize Invar**, which asks for your test command and runs
+`invar init --acceptance-run -- <command>` there; that click is the only time it
+changes your workspace, and `invar init` is what writes the files.
 
 Install it from either marketplace, publisher `invar`:
 

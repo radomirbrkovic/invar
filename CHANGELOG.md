@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **Invar for VS Code: Initialize Invar** (#224). In a folder that does not use
+  Invar yet, the sidebar offers **Initialize Invar**: it asks for the test
+  command, prefilled with a suggestion for Pest, PHPUnit, pytest or Vitest, and
+  runs `invar init --acceptance-run -- <command>` in the folder
+  (`editors/vscode/CHANGELOG.md`).
+
 ## 1.0.0 — 2026-12-13
 
 Invar 1.0. The on-disk formats are frozen: from now on a contract only adds,

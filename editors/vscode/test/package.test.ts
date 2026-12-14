@@ -35,3 +35,27 @@ test("the sidebar has the four views, and its buttons are commands that exist", 
     for (const item of items) assert.ok(commands.has(item.command), item.command);
   }
 });
+
+test("in a workspace without Invar, every view shows Initialize Invar, and it is a command that exists", () => {
+  const m = JSON.parse(readFileSync("package.json", "utf8")) as {
+    contributes: {
+      commands: { command: string }[];
+      viewsWelcome: { view: string; contents: string; when?: string }[];
+    };
+  };
+  const welcomes = m.contributes.viewsWelcome.filter((w) => w.when === "invar.uninitialized");
+  assert.deepEqual(
+    welcomes.map((w) => w.view),
+    ["invar.plans", "invar.logs", "invar.outputs", "invar.settings"],
+  );
+  for (const w of welcomes) assert.equal(w.contents, "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)");
+  for (const w of m.contributes.viewsWelcome.filter((w) => w.when !== "invar.uninitialized")) {
+    assert.match(w.when ?? "", /!invar\.uninitialized/, w.contents);
+  }
+  const commands = new Set(m.contributes.commands.map((c) => c.command));
+  for (const w of m.contributes.viewsWelcome) {
+    for (const [, command] of w.contents.matchAll(/\(command:([\w.]+)/g)) {
+      if (!command.startsWith("workbench.")) assert.ok(commands.has(command), command);
+    }
+  }
+});
