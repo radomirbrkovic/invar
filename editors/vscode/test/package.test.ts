@@ -36,7 +36,7 @@ test("the sidebar has the four views, and its buttons are commands that exist", 
   }
 });
 
-test("in a workspace without Invar, every view shows Initialize Invar, and it is a command that exists", () => {
+test("in a workspace without Invar, only Plans shows the two Initialize buttons, and they are commands that exist", () => {
   const m = JSON.parse(readFileSync("package.json", "utf8")) as {
     contributes: {
       commands: { command: string }[];
@@ -45,10 +45,16 @@ test("in a workspace without Invar, every view shows Initialize Invar, and it is
   };
   const welcomes = m.contributes.viewsWelcome.filter((w) => w.when === "invar.uninitialized");
   assert.deepEqual(
-    welcomes.map((w) => w.view),
-    ["invar.plans", "invar.logs", "invar.outputs", "invar.settings"],
+    welcomes.map((w) => [w.view, w.contents]),
+    [
+      [
+        "invar.plans",
+        "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)\n" +
+          "[Initialize with locked acceptance tests…](command:invar.initWithTests)",
+      ],
+    ],
   );
-  for (const w of welcomes) assert.equal(w.contents, "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)");
+  // Every other welcome, Logs, Outputs and Settings included, stays hidden until the folder uses Invar.
   for (const w of m.contributes.viewsWelcome.filter((w) => w.when !== "invar.uninitialized")) {
     assert.match(w.when ?? "", /!invar\.uninitialized/, w.contents);
   }

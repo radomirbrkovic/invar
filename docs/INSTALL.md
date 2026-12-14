@@ -205,9 +205,11 @@ needs it read: its state, its criteria with case tables and state diagrams drawn
 the invariants, the Plan audit, and the acceptance tests locked for each
 criterion, case and transition. It decides nothing: every value comes from
 `invar plan render --json`. In a folder that does not use Invar yet, it offers
-**Initialize Invar**, which asks for your test command and runs
-`invar init --acceptance-run -- <command>` there; that click is the only time it
-changes your workspace, and `invar init` is what writes the files.
+**Initialize Invar**, which runs `invar init --no-acceptance` there, and
+**Initialize with locked acceptance tests…**, which asks for your test command
+and runs `invar init --acceptance-run -- <command>`. Both need `invar` 1.0.0 or
+later. That click is the only time it changes your workspace, and `invar init`
+is what writes the files.
 
 Install it from either marketplace, publisher `invar`:
 

@@ -67,9 +67,14 @@
       },
       {
         "command": "invar.init",
-        "title": "Initialize Invar…",
+        "title": "Initialize Invar",
         "category": "Invar",
         "icon": "$(add)"
+      },
+      {
+        "command": "invar.initWithTests",
+        "title": "Initialize Invar with Locked Acceptance Tests…",
+        "category": "Invar"
       }
     ],
     "views": {
@@ -95,22 +100,7 @@
     "viewsWelcome": [
       {
         "view": "invar.plans",
-        "contents": "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)",
-        "when": "invar.uninitialized"
-      },
-      {
-        "view": "invar.logs",
-        "contents": "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)",
-        "when": "invar.uninitialized"
-      },
-      {
-        "view": "invar.outputs",
-        "contents": "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)",
-        "when": "invar.uninitialized"
-      },
-      {
-        "view": "invar.settings",
-        "contents": "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)",
+        "contents": "This folder doesn't use Invar yet.\n[Initialize Invar](command:invar.init)\n[Initialize with locked acceptance tests…](command:invar.initWithTests)",
         "when": "invar.uninitialized"
       },
       {
@@ -147,6 +137,11 @@
           "group": "navigation@0"
         },
         {
+          "command": "invar.initWithTests",
+          "when": "view == invar.plans && invar.canInitialize && !invar.uninitialized",
+          "group": "init@1"
+        },
+        {
           "command": "invar.review",
           "when": "view == invar.plans",
           "group": "navigation@1"
@@ -176,6 +171,10 @@
         },
         {
           "command": "invar.init",
+          "when": "invar.canInitialize"
+        },
+        {
+          "command": "invar.initWithTests",
           "when": "invar.canInitialize"
         }
       ],

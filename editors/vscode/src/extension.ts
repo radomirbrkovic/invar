@@ -8,7 +8,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { ClaudeTerminals, typeForClaude } from "./approval";
 import { splitCommand } from "./argv";
-import { runInit } from "./init";
+import { atLeast, MINIMUM_INIT, readVersion, runInit, tooOld } from "./init";
 import { Previews } from "./preview";
 import {
   claudeWith,
@@ -44,7 +44,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("invar.openPreview", (target?: Node | vscode.Uri) => openPreview(previews, target)),
     vscode.commands.registerCommand("invar.comments", (node?: Node) => comments(workspace, claude, node)),
     vscode.commands.registerCommand("invar.review", (node?: Node) => review(workspace, claude, node)),
-    vscode.commands.registerCommand("invar.init", () => initialize(workspace, previews, output)),
+    vscode.commands.registerCommand("invar.init", () => initialize(workspace, previews, output, false)),
+    vscode.commands.registerCommand("invar.initWithTests", () => initialize(workspace, previews, output, true)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => refresh(workspace, previews)),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("invar")) void refresh(workspace, previews);
@@ -137,11 +138,17 @@ async function review(workspace: Workspace, claude: ClaudeTerminals, node?: Node
 }
 
 /**
- * Initialize Invar: the folder (asked only when several do not use Invar), the
- * test command, then `invar init --acceptance-run -- <command>` in that folder.
- * Acceptance tests are always on; `invar.yaml` turns them off afterwards.
+ * Initialize Invar: the folder (asked only when several do not use Invar), an
+ * invar recent enough, then `invar init` in that folder. Without tests it asks
+ * nothing more and runs `invar init --no-acceptance`; with them it asks for the
+ * test command and runs `invar init --acceptance-run -- <command>`.
  */
-async function initialize(workspace: Workspace, previews: Previews, output: vscode.OutputChannel): Promise<void> {
+async function initialize(
+  workspace: Workspace,
+  previews: Previews,
+  output: vscode.OutputChannel,
+  withTests: boolean,
+): Promise<void> {
   const folder = await pickUninitialized(workspace);
   if (folder === undefined) return;
   const found = workspace.find(folder);
@@ -149,37 +156,28 @@ async function initialize(workspace: Workspace, previews: Previews, output: vsco
     await notFound(found.kind === "bad setting" ? found.binary : undefined);
     return;
   }
+  const version = await readVersion(found.binary);
+  if (version === undefined || !atLeast(version, MINIMUM_INIT)) {
+    const install = "Install Invar";
+    const choice = await vscode.window.showErrorMessage(tooOld(version, found.binary, found.via), install);
+    if (choice === install) await vscode.env.openExternal(vscode.Uri.parse(INSTALL));
+    return;
+  }
   const root = folder.uri.fsPath;
-  const suggestion = suggestCommand({
-    exists: (file) => existsSync(path.join(root, file)),
-    read: (file) => {
-      try {
-        return readFileSync(path.join(root, file), "utf8");
-      } catch {
-        return undefined;
-      }
-    },
-  });
-  const text = await vscode.window.showInputBox({
-    title: `Initialize Invar in ${folder.name}`,
-    prompt:
-      "The command that runs this project's tests, with '{report}' where the JUnit report goes and '{files}' " +
-      "where the test files go. It is run without a shell.",
-    value: suggestion ?? "",
-    placeHolder: EXAMPLE,
-    ignoreFocusOut: true,
-    validateInput: (value) => {
-      const split = splitCommand(value);
-      return split.kind === "error" ? split.message : undefined;
-    },
-  });
-  if (text === undefined) return;
-  const split = splitCommand(text);
-  if (split.kind === "error") return;
+  let command: string[] | undefined;
+  let shown = "invar init --no-acceptance";
+  if (withTests) {
+    const text = await askTestCommand(folder);
+    if (text === undefined) return;
+    const split = splitCommand(text);
+    if (split.kind === "error") return;
+    command = split.args;
+    shown = `invar init --acceptance-run -- ${text.trim()}`;
+  }
 
   output.appendLine(`$ cd ${root}`);
-  output.appendLine(`$ invar init --acceptance-run -- ${text.trim()}`);
-  const outcome = await runInit(found.binary, root, split.args);
+  output.appendLine(`$ ${shown}`);
+  const outcome = await runInit(found.binary, root, command);
   if (outcome.kind === "failed") {
     output.appendLine(outcome.message);
     await failed(outcome.message, output);
@@ -194,6 +192,34 @@ async function initialize(workspace: Workspace, previews: Previews, output: vsco
   }
   output.appendLine("");
   await refresh(workspace, previews);
+}
+
+/** The test command, prefilled with a suggestion from the folder's files; undefined on Escape. */
+async function askTestCommand(folder: vscode.WorkspaceFolder): Promise<string | undefined> {
+  const root = folder.uri.fsPath;
+  const suggestion = suggestCommand({
+    exists: (file) => existsSync(path.join(root, file)),
+    read: (file) => {
+      try {
+        return readFileSync(path.join(root, file), "utf8");
+      } catch {
+        return undefined;
+      }
+    },
+  });
+  return vscode.window.showInputBox({
+    title: `Initialize Invar in ${folder.name}, with locked acceptance tests`,
+    prompt:
+      "The command that runs this project's tests, with '{report}' where the JUnit report goes and '{files}' " +
+      "where the test files go. It is run without a shell.",
+    value: suggestion ?? "",
+    placeHolder: EXAMPLE,
+    ignoreFocusOut: true,
+    validateInput: (value) => {
+      const split = splitCommand(value);
+      return split.kind === "error" ? split.message : undefined;
+    },
+  });
 }
 
 interface FolderChoice extends vscode.QuickPickItem {
