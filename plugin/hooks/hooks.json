@@ -47,6 +47,28 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": ".*test-designer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/bin/invar", "context", "show", "--conventions", "--hook"],
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": ".*e2e-writer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/bin/invar", "context", "show", "--conventions", "--hook"],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PreToolUse": [

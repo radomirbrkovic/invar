@@ -1532,7 +1532,7 @@ fn an_edit_and_a_write_of_an_approved_test_plan_are_denied() {
             .stderr(contains(format!(
                 "{TEST_PLAN} is the approved test plan for SHOP-214"
             )))
-            .stderr(contains("invar test-plan approve SHOP-214 --reapprove"));
+            .stderr(contains("/invar:test-approve SHOP-214 --reapprove"));
     }
 }
 
@@ -1662,7 +1662,7 @@ fn running_test_plan_approve_is_denied() {
             .stderr(contains(
                 "`invar test-plan approve` is the tester's decision",
             ))
-            .stderr(contains("invar test-plan approve SHOP-214"));
+            .stderr(contains("/invar:test-approve SHOP-214"));
     }
     for command in [
         "invar test-plan validate SHOP-214",
@@ -1670,5 +1670,51 @@ fn running_test_plan_approve_is_denied() {
         "invar test-plan approve --help",
     ] {
         passes_silently(bash(&project.root(), command));
+    }
+}
+
+/// A `PreToolUse` payload from a sub-agent: Claude Code names it in `agent_type`
+/// (plugin/NOTES.md §17).
+fn from_agent(stdin: String, agent: &str) -> String {
+    let mut payload: Value = serde_json::from_str(&stdin).unwrap();
+    payload["agent_id"] = json!("a7");
+    payload["agent_type"] = json!(agent);
+    payload.to_string()
+}
+
+#[test]
+fn the_e2e_writer_is_denied_the_approved_test_plan_and_the_stored_plan() {
+    // #231: it writes the tests of an approved test plan, and the guard holds the files it
+    // is written from whoever asks, this agent included.
+    let project = with_test_plan(&test_plan_example("12.2"));
+    for agent in ["invar:e2e-writer", "e2e-writer"] {
+        for path in [
+            TEST_PLAN,
+            ".invar/tests/SHOP-214/source.md",
+            ".invar/tests/SHOP-214/source.ref",
+        ] {
+            for stdin in [
+                edit(&project.root(), &project.path(path)),
+                write(&project.root(), &project.path(path)),
+            ] {
+                guard(from_agent(stdin, agent))
+                    .code(2)
+                    .stderr(contains(path));
+            }
+        }
+        // The tests themselves are its to write.
+        passes_silently(from_agent(
+            write(
+                &project.root(),
+                &project.path("tests/orders/cancel.spec.ts"),
+            ),
+            agent,
+        ));
+        // And it cannot approve, should it find a shell.
+        guard(from_agent(
+            bash(&project.root(), "invar test-plan approve SHOP-214"),
+            agent,
+        ))
+        .code(2);
     }
 }

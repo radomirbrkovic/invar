@@ -420,7 +420,7 @@ fn unreadable_status_reason(relative: &Path, ticket: &str, why: &str) -> String 
          `invar test-plan source` treats it: it is not edited through any tool \
          (test-plan.md §14). An agent cannot tell a damaged approved test plan from a draft \
          with a typo. Stop and tell the tester what is wrong with the header: they fix it \
-         themselves, and if it was approved, approve it again with `invar test-plan approve \
+         themselves, and if it was approved, approve it again with `/invar:test-approve \
          {ticket} --reapprove`",
         relative.display()
     )
@@ -459,8 +459,8 @@ fn judge_test_plan(
                 "{} is the approved test plan for {ticket}. Its text is what the tester \
                  approved, and `Approved-checksum` holds it fixed, so it is not edited \
                  through any tool. If it is wrong or incomplete, stop and tell the tester \
-                 what should change: they edit it and approve it again with `invar test-plan \
-                 approve {ticket} --reapprove`",
+                 what should change: they edit it and approve it again with \
+                 `/invar:test-approve {ticket} --reapprove`",
                 relative.display()
             ),
         };
@@ -508,7 +508,7 @@ fn judge_test_plan(
             "this would write {} into the header of {}. Only `invar test-plan approve` writes \
              {noun}, when the tester approves the test plan, so a draft keeps `Status: draft` \
              and leaves every approval key as it is. If the test plan is ready, stop: say it \
-             is ready and wait. Only the tester approves it, with `invar test-plan approve \
+             is ready and wait. Only the tester approves it, with `/invar:test-approve \
              {ticket}`",
             written.join(" and "),
             relative.display()
@@ -863,8 +863,8 @@ fn test_plan_approve_reason(target: &str) -> String {
         "`invar test-plan approve` is the tester's decision, not yours: it records that a \
          person read the test plan and accepted what it covers, and the tests are written \
          from it. Do not run it, and do not look for another way to record the same thing. \
-         Say the test plan is ready and wait: the tester approves it themselves, from their \
-         own terminal, with `invar test-plan approve {target}` (test-plan.md §14). {}",
+         Say the test plan is ready and wait: the tester approves it themselves, with \
+         `/invar:test-approve {target}` (test-plan.md §14). {}",
         mention("test-plan approve")
     )
 }

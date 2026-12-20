@@ -789,6 +789,44 @@ fn approve_refuses_an_invalid_test_plan_with_its_problems() {
     );
 }
 
+/// `/invar:test-approve`: a refusal comes back on stdout with exit 0, so the skill's block
+/// keeps it (plugin/NOTES.md §15).
+#[test]
+fn approve_with_skill_reports_a_refusal_on_stdout_and_exits_0() {
+    let project = with_test_plan(&with_table(&table_of("12.11")));
+    let out = project
+        .invar(&["test-plan", "approve", "--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("error: the test plan is not valid"));
+    assert!(stdout(&out).contains("`AC1.R5` is not an id of the source Plan"));
+
+    // And an argument clap refuses.
+    project
+        .invar(&["test-plan", "approve", "SHOP-214", "--reaprove", "--skill"])
+        .success()
+        .stdout(contains("error:"))
+        .stdout(contains("--reaprove"));
+    // Without `--skill`, nothing changes.
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .failure()
+        .stderr(contains("error: the test plan is not valid"));
+    assert_eq!(
+        header_value(&project.read(TEST_PLAN).unwrap(), "Status"),
+        "draft"
+    );
+}
+
+#[test]
+fn approve_with_skill_records_as_without_it() {
+    let project = with_test_plan(&example("12.1"));
+    project
+        .invar(&["test-plan", "approve", "--skill", "SHOP-214"])
+        .success()
+        .stdout(contains(format!("approved: {TEST_PLAN}")));
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
 #[test]
 fn approve_refuses_a_test_plan_with_no_source() {
     let project = project();

@@ -93,12 +93,13 @@ fn hook_for(event: &str) -> Hook {
 }
 
 #[test]
-fn there_are_exactly_five_hooks_on_exactly_these_events() {
+fn there_are_exactly_seven_hooks_on_exactly_these_events() {
     let events: Vec<String> = hooks().into_iter().map(|hook| hook.event).collect();
 
     // No lint hook and no test hook (L-3): nothing on `PostToolUse` or `Stop`.
-    // `SubagentStart` is the conventions of the coder (M1-24) and of the test-writer
-    // (AT-11): `SessionStart` output does not reach a sub-agent (plugin/NOTES.md §17).
+    // `SubagentStart` is the conventions of the coder (M1-24), the test-writer (AT-11), the
+    // test-designer and the e2e-writer (#231): `SessionStart` output does not reach a
+    // sub-agent (plugin/NOTES.md §17).
     assert_eq!(
         events.iter().cloned().collect::<BTreeSet<_>>(),
         BTreeSet::from(
@@ -114,8 +115,8 @@ fn there_are_exactly_five_hooks_on_exactly_these_events() {
     );
     assert_eq!(
         events.len(),
-        5,
-        "one hook for each, and two sub-agents get the conventions: {events:?}"
+        7,
+        "one hook for each, and four sub-agents get the conventions: {events:?}"
     );
 }
 
@@ -193,10 +194,75 @@ fn the_matchers_select_what_each_hook_is_for() {
         .filter(|hook| hook.event == "SubagentStart")
         .collect();
     let matchers: Vec<Option<&str>> = started.iter().map(|hook| hook.matcher.as_deref()).collect();
-    assert_eq!(matchers, [Some(".*coder"), Some(".*test-writer")]);
-    // The same command for both.
+    assert_eq!(
+        matchers,
+        [
+            Some(".*coder"),
+            Some(".*test-writer"),
+            Some(".*test-designer"),
+            Some(".*e2e-writer")
+        ]
+    );
+    // The same command for all four.
     for hook in &started {
         assert_eq!(hook.args, ["context", "show", "--conventions", "--hook"]);
+    }
+}
+
+/// Every agent of the plugin, by name, as `plugin/agents/` holds them.
+fn agent_names() -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(plugin_dir().join("agents"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter_map(|name| name.strip_suffix(".md").map(str::to_owned))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn each_agent_matcher_selects_its_own_agent_and_no_other() {
+    // The agent matchers are `.*<name>`, the form M1-22 ran against Claude Code (NOTES §17).
+    // Whether Claude Code searches the pattern or matches the whole agent type, and whether
+    // the type is `planner` or `invar:planner`, `.*<name>` selects an agent when its type
+    // contains `<name>` (searched) or ends with it (whole). So each matcher is checked both
+    // ways against every agent: the test-planner of #231 was renamed `test-designer`
+    // because `.*planner` would have selected it either way (plugin/NOTES.md §31).
+    let expected: [(&str, &str, &str); 5] = [
+        ("SubagentStop", ".*planner", "planner"),
+        ("SubagentStart", ".*coder", "coder"),
+        ("SubagentStart", ".*test-writer", "test-writer"),
+        ("SubagentStart", ".*test-designer", "test-designer"),
+        ("SubagentStart", ".*e2e-writer", "e2e-writer"),
+    ];
+    let mut seen: Vec<(String, String)> = hooks()
+        .into_iter()
+        .filter(|hook| hook.event.starts_with("Subagent"))
+        .map(|hook| (hook.event, hook.matcher.expect("an agent matcher")))
+        .collect();
+    seen.sort();
+    let mut listed: Vec<(String, String)> = expected
+        .iter()
+        .map(|(event, matcher, _)| ((*event).to_owned(), (*matcher).to_owned()))
+        .collect();
+    listed.sort();
+    assert_eq!(seen, listed, "every agent hook is listed here");
+
+    let agents = agent_names();
+    for (event, matcher, own) in expected {
+        assert!(agents.iter().any(|agent| agent == own), "no agent `{own}`");
+        let literal = matcher
+            .strip_prefix(".*")
+            .unwrap_or_else(|| panic!("`{matcher}` is not of the verified form `.*<name>`"));
+        for agent in &agents {
+            for name in [agent.clone(), format!("invar:{agent}")] {
+                let searched = name.contains(literal);
+                let whole = name.ends_with(literal);
+                let mine = agent == own;
+                assert_eq!(searched, mine, "{event} `{matcher}`, searched, on `{name}`");
+                assert_eq!(whole, mine, "{event} `{matcher}`, whole, on `{name}`");
+            }
+        }
     }
 }
 

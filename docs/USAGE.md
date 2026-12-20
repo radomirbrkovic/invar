@@ -845,33 +845,93 @@ draft that is not valid yet is rendered with its problems. You do not need it in
 cycle; viewers run it for you. The format is
 [`contracts/formats/plan-render.md`](../contracts/formats/plan-render.md).
 
-## Test plans in a test repository
+## End-to-end tests
 
 A QA team that keeps its end-to-end tests in a repository of their own, such as
-`shop-e2e`, plans them per ticket from the application's approved Plan. The test
-repository's `invar.yaml` has a `tests` section listing `dir` and the values a test case
-may take (`types`, `areas`, `levels`, `run`). Four commands, run in the test repository:
+`shop-e2e`, plans and writes them per ticket from the application's approved Plan. The
+tester decides what is tested; agents do the writing; `invar` checks every step. The
+cycle in the application repository does not wait for any of it.
 
-1. `invar test-plan source SHOP-214 --plan <PATH> --repository example/shop --pr 88
-   --commit <SHA>` stores the approved Plan of the pull request in
-   `.invar/tests/SHOP-214/source.md`, byte for byte, and where it was read in
-   `source.ref`. A draft Plan, or one changed after approval, is refused. Once the test
-   plan is approved, a different Plan is refused too: refreshing an approved test plan
-   comes later. Running it again with the same Plan and values restores the two files
-   if they were deleted or damaged.
-2. A test plan is written at `.invar/tests/SHOP-214/test-plan.md`: one row per test
-   case, naming the criteria, cases and transitions it covers, and a `-` row with the
-   reason for each one left out. `invar test-plan validate SHOP-214` checks that every
-   id of the Plan is covered or excluded, and that every value is on its list.
-3. The tester reads it and runs `invar test-plan approve SHOP-214`, which prints the
-   table and, for each id of the Plan, what covers it, then records the approval. Like
-   approving a Plan, it is a person's decision: an agent is denied it, and an approved
-   test plan is denied any edit.
-4. `invar test-plan check SHOP-214` passes only an approved test plan that has not
-   changed since, and prints it for whoever writes the tests.
+### Setting up the test repository
 
+Install the plugin there as in any project ([`INSTALL.md`](INSTALL.md)). Then:
+
+**`invar.yaml` has a `tests` section.** It says where new tests go and lists the values a
+test case may take. Every key is required:
+
+```yaml
+tests:
+  dir: tests
+  types: [ui, api]
+  areas: [orders, checkout, account]
+  levels: [smoke, regression]
+  run: [ci, nightly]
+```
+
+`run` lists the places a test runs: a CI job, a nightly job, a staging check. Without the
+section, every test-plan command refuses and shows this block to add. The rules are in
+[`invar-yaml.md`](../contracts/formats/invar-yaml.md) §3.11.
+
+**`AI_CONTEXT.md` says how this repository tests.** The agents read it and nothing else
+about your conventions, so write there, in your own words:
+
+- the framework, and where tests go: by area, by page, by API;
+- **how a test is tagged** with its `type`, `area`, `level` and `run` values: Playwright's
+  `tag` option, a tag in the title, a directory;
+- the helpers, fixtures and page objects to use, and how test data is created;
+- **how each `run` place is run**, as a command: the e2e-writer copies these into its
+  answer, and writes "not stated in AI_CONTEXT.md" for a place you did not describe;
+- any other file with test rules, such as a `TAGGING.md`, by name.
+
+### The flow
+
+1. **`/invar:test-plan SHOP-214 https://github.com/example/shop/pull/88`**, once the Plan
+   is approved in the application's pull request. It reads the pull request's head commit
+   and the ticket's Plan at it with `gh api` (log in with `gh auth login` first), and
+   stores it with `invar test-plan source` in `.invar/tests/SHOP-214/source.md`, byte for
+   byte, with where it was read in `source.ref`. A draft Plan, or one changed after its
+   approval, is refused. Then the **test-designer** agent writes the draft
+   `.invar/tests/SHOP-214/test-plan.md`: one or a few test cases per criterion, the main
+   behavior and not every edge case, reusing existing tests where they fit, and a `-` row
+   with a reason for each id it leaves out. It runs `invar test-plan validate` until every
+   id of the Plan is covered or excluded and every value is on its list. Questions it
+   could not settle are in the test plan's `## Open questions`. If the test plan is
+   already approved, it says so and stops.
+
+   **Do this before `/invar:done`.** `done` removes the Plan in the same pull request, so
+   after it the head commit has no Plan, and the command says so and stops.
+2. **Read the test plan.** Change what you want: edit it, or ask the session to.
+3. **`/invar:test-approve SHOP-214`**. It shows the table and, for each criterion, case and
+   transition of the Plan, the test cases that cover it or why it is excluded, then records
+   your approval. It is yours alone: an agent is denied the command, and any edit of an
+   approved test plan. After you edit an approved one, approve it again with
+   `--reapprove`.
+4. **`/invar:test-write SHOP-214`**. It runs `invar test-plan check`, which passes only an
+   approved test plan that has not changed since, and starts the **e2e-writer** agent. It
+   writes exactly the test cases of the table, as `AI_CONTEXT.md` says: a `new` row as a
+   new file under `tests.dir`, a row with a path by extending that file. It has no shell:
+   it cannot run the tests, or change the test plan or the stored Plan. Its answer names
+   the file of each test case, and how to run them in each `run` place.
+5. **Run the tests** with those commands.
+
+**How a test is titled.** Every test is titled with its test case id, what it shows, and
+exactly the row's `covers`, in the same order:
+
+```
+T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]
+```
+
+The results are read from the title, so the ids in brackets have to agree with the test
+plan: a title that disagrees with its row is reported.
+
+**After the Plan changed.** Under a draft test plan, `/invar:test-plan` again stores the
+new Plan, and the test-designer revises the draft, keeping the rows that still fit. Under an approved one, a different Plan is refused, naming both
+checksums; refreshing an approved test plan comes later. Running it again with the same
+link restores a stored Plan that was deleted or damaged.
+
+Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`
+and `check` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
 The format is [`contracts/formats/test-plan.md`](../contracts/formats/test-plan.md).
-Agents that write the test plan and the tests come in a later release.
 
 ## Commands you may run in a terminal
 
