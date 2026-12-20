@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::{
     AcceptanceConfig, AcceptanceStyle, Approval, Config, ConfigError, Context, Cycle,
     DEFAULT_APPROVAL_COMMIT_MESSAGE, DEFAULT_BINDING_LIMIT, DEFAULT_DONE_COMMIT_MESSAGE, Done,
-    FILE_NAME, Git, Loaded, Review, Warning, load, parse, parse_bytes,
+    FILE_NAME, Git, Loaded, Review, TestsConfig, Warning, load, parse, parse_bytes,
 };
 use crate::fs::ProjectRoot;
 
@@ -79,6 +79,7 @@ fn contract_10_1_a_project() {
             acceptance: None,
             approval: Approval::default(),
             cycle: Cycle::default(),
+            tests: None,
         }
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
@@ -992,4 +993,137 @@ fn an_unknown_key_under_review_still_warns_beside_test_paths() {
     let loaded = read("review:\n  test_path: [\"tests/\"]\n  test_paths: [\"tests/\"]\n");
     assert_eq!(warned_keys(&loaded), vec!["review.test_path"]);
     assert_eq!(loaded.config.review.test_paths, vec!["tests/"]);
+}
+
+// --- the `tests` section (§3.11) ---------------------------------------------
+
+#[test]
+fn contract_10_18_a_tests_section() {
+    let loaded = read(&contract_example("valid-tests"));
+    assert_eq!(
+        loaded.config.tests,
+        Some(TestsConfig {
+            dir: "tests".to_owned(),
+            types: strings(&["ui", "api"]),
+            areas: strings(&["orders", "checkout", "account"]),
+            levels: strings(&["smoke", "regression"]),
+            run: strings(&["ci", "nightly"]),
+        })
+    );
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+}
+
+#[test]
+fn contract_10_19_tests_without_levels() {
+    let message = reject(&contract_example("invalid-tests-no-levels"));
+    assert!(message.contains("`tests.levels` is required"), "{message}");
+}
+
+#[test]
+fn contract_10_20_a_list_written_as_one_string() {
+    let message = reject(&contract_example("invalid-tests-string"));
+    assert!(
+        message.contains("`tests.types` must be a list"),
+        "{message}"
+    );
+}
+
+#[test]
+fn contract_10_21_a_space_a_value_twice_an_empty_list_reported_together() {
+    let message = reject(&contract_example("invalid-tests-values"));
+    assert!(
+        message.contains("`tests.types` has \"ui\" twice"),
+        "{message}"
+    );
+    assert!(
+        message.contains("`tests.areas` has \"order history\", which is not a value"),
+        "{message}"
+    );
+    assert!(
+        message.contains("`tests.levels` must have at least one value"),
+        "{message}"
+    );
+}
+
+#[test]
+fn no_tests_section_or_an_empty_one_is_absent() {
+    for text in ["", "tests:\n", "tests:\n  dir:\n  types:\n"] {
+        let loaded = read(text);
+        assert_eq!(loaded.config.tests, None, "{text:?}");
+        assert!(
+            loaded.warnings.is_empty(),
+            "{text:?}: {:?}",
+            loaded.warnings
+        );
+    }
+}
+
+#[test]
+fn every_tests_key_is_required() {
+    let message = reject("tests:\n  types: [ui]\n");
+    for key in ["tests.dir", "tests.areas", "tests.levels", "tests.run"] {
+        assert!(
+            message.contains(&format!("`{key}` is required")),
+            "{message}"
+        );
+    }
+    assert!(!message.contains("`tests.types`"), "{message}");
+}
+
+#[test]
+fn tests_dir_has_the_rules_of_acceptance_dir() {
+    const LISTS: &str = "  types: [ui]\n  areas: [orders]\n  levels: [smoke]\n  run: [ci]\n";
+    for (dir, reason) in [
+        ("/srv/tests", "it is absolute"),
+        ("C:\\\\tests", "it is absolute"),
+        ("tests/", "remove the trailing separator"),
+        ("../tests", "it has a `..` segment"),
+    ] {
+        let message = reject(&format!("tests:\n  dir: \"{dir}\"\n{LISTS}"));
+        assert!(message.contains("`tests.dir`"), "{dir}: {message}");
+        assert!(message.contains(reason), "{dir}: {message}");
+    }
+}
+
+#[test]
+fn a_closed_list_value_is_letters_digits_dot_underscore_dash() {
+    let section = |value: &str| {
+        format!(
+            "tests:\n  dir: tests\n  types: [\"{value}\"]\n  areas: [orders]\n  \
+             levels: [smoke]\n  run: [ci]\n"
+        )
+    };
+    for value in ["ui", "UI", "e2e", "web.v2", "slow_ui", "a-b", "9"] {
+        let loaded = read(&section(value));
+        assert_eq!(loaded.config.tests.unwrap().types, [value]);
+    }
+    for value in [
+        "", "-ui", ".ui", "_ui", "u i", "ui,api", "ui|api", "ui/api", "čvor",
+    ] {
+        let message = reject(&section(value));
+        assert!(
+            message.contains("which is not a value"),
+            "{value:?}: {message}"
+        );
+    }
+}
+
+#[test]
+fn closed_lists_compare_exactly() {
+    let loaded = read(
+        "tests:\n  dir: tests\n  types: [ui, UI]\n  areas: [smoke]\n  levels: [smoke]\n  \
+         run: [smoke]\n",
+    );
+    let tests = loaded.config.tests.unwrap();
+    assert_eq!(tests.types, ["ui", "UI"]);
+    assert_eq!(tests.levels, tests.run);
+}
+
+#[test]
+fn an_unknown_key_under_tests_warns() {
+    let loaded = read(
+        "tests:\n  dir: tests\n  types: [ui]\n  areas: [orders]\n  levels: [smoke]\n  \
+         run: [ci]\n  tags: [x]\n",
+    );
+    assert_eq!(warned_keys(&loaded), ["tests.tags"]);
 }
