@@ -60,7 +60,8 @@
 //! - the path is `.invar/tests/<TICKET>/source.md` or `source.ref`, whether or not it
 //!   exists yet. Only `invar test-plan source` writes them (`test-plan.md` §14, D-13);
 //! - the path is an existing `.invar/tests/<TICKET>/test-plan.md` that says `Status:
-//!   approved`; or one that is a draft or not there yet, and the header the call would
+//!   approved`, or whose `Status` cannot be read, as `invar test-plan source` treats it
+//!   as approved; or one that is a draft or not there yet, and the header the call would
 //!   leave says `Status: approved` or holds an approval value (`Approved-by`,
 //!   `Approved-at`, `Approved-checksum`) it did not have. Only `invar test-plan approve`
 //!   writes them (`test-plan.md` §14).
@@ -413,6 +414,18 @@ fn source_file_reason(relative: &Path, ticket: &str) -> String {
     )
 }
 
+fn unreadable_status_reason(relative: &Path, ticket: &str, why: &str) -> String {
+    format!(
+        "{} is the test plan for {ticket}, and {why}, so it is treated as approved, as \
+         `invar test-plan source` treats it: it is not edited through any tool \
+         (test-plan.md §14). An agent cannot tell a damaged approved test plan from a draft \
+         with a typo. Stop and tell the tester what is wrong with the header: they fix it \
+         themselves, and if it was approved, approve it again with `invar test-plan approve \
+         {ticket} --reapprove`",
+        relative.display()
+    )
+}
+
 /// A test plan, as `judge_plan` judges a Plan (`test-plan.md` §14).
 fn judge_test_plan(
     path: &Path,
@@ -425,11 +438,8 @@ fn judge_test_plan(
         Ok(bytes) => match String::from_utf8(bytes) {
             Ok(text) => Some(text),
             Err(_) => {
-                return Verdict::Unsure {
-                    problem: format!(
-                        "{} is not valid UTF-8, so whether it is approved cannot be read",
-                        relative.display()
-                    ),
+                return Verdict::Deny {
+                    reason: unreadable_status_reason(relative, ticket, "it is not valid UTF-8"),
                 };
             }
         },
@@ -453,6 +463,15 @@ fn judge_test_plan(
                  approve {ticket} --reapprove`",
                 relative.display()
             ),
+        };
+    }
+    // `invar test-plan source` treats it as approved (test-plan.md §13.3), so the guard
+    // does too: an edit cannot turn a damaged approved test plan into a draft.
+    if let Some(checked) = &before
+        && checked.status.is_none()
+    {
+        return Verdict::Deny {
+            reason: unreadable_status_reason(relative, ticket, "its `Status` cannot be read"),
         };
     }
     if !matches!(tool, "Write" | "Edit") {

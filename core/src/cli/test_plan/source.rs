@@ -56,6 +56,9 @@ pub fn run(args: Args) -> Result<()> {
             println!("unchanged: {shown} ({checksum}); nothing to do")
         }
         Outcome::Replaced { old, new } => println!("replaced: {shown} ({old} → {new})"),
+        Outcome::Restored { checksum } => {
+            println!("restored: {shown} ({checksum}), the Plan the approved test plan names")
+        }
     }
     println!(
         "  source.ref: {}#{} at {}",

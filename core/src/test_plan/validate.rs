@@ -2,7 +2,7 @@
 //! every rule of §4 to §8 and §13 at once.
 
 use crate::diagnostics::Diagnostics;
-use crate::format::config::Config;
+use crate::format::config::{Config, TESTS_SECTION_EXAMPLE};
 use crate::format::test_plan::{SOURCE_KEYS as KEYS, TestPlan};
 use crate::fs::ProjectRoot;
 
@@ -41,21 +41,16 @@ pub fn validate(root: &ProjectRoot, config: &Config, paths: &Paths) -> Report {
         Some(Ok(tests)) => Some(tests),
         Some(Err(found)) => {
             let mut listed = Diagnostics::new();
+            listed.general(section_needed("the `tests` section cannot be used"));
             for problem in found {
-                listed.general(format!(
-                    "{problem}; the test-plan commands need a usable `tests` section \
-                     (invar-yaml.md §3.11)"
-                ));
+                listed.general(problem.clone());
             }
             problems.add(&root.config_file(), listed);
             None
         }
         None => {
             let mut listed = Diagnostics::new();
-            listed.general(
-                "there is no `tests` section: a test repository's invar.yaml lists its \
-                 `dir`, `types`, `areas`, `levels` and `run` (invar-yaml.md §3.11)",
-            );
+            listed.general(section_needed("there is no `tests` section"));
             problems.add(&root.config_file(), listed);
             None
         }
@@ -84,6 +79,16 @@ pub fn validate(root: &ProjectRoot, config: &Config, paths: &Paths) -> Report {
         stored,
         text,
     }
+}
+
+/// `what`, why the test-plan commands refuse, and the minimal section to copy
+/// (invar-yaml.md §3.11).
+fn section_needed(what: &str) -> String {
+    format!(
+        "{what}, and the test-plan commands need one: its directory and the closed lists a \
+         test plan's values come from (invar-yaml.md §3.11). The minimal section, to adapt \
+         to this repository:\n\n{TESTS_SECTION_EXAMPLE}\n"
+    )
 }
 
 /// The test plan's `Source-` values against `source.ref`'s (§8, §5.4).

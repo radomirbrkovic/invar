@@ -476,7 +476,11 @@ plan was approved for one Plan. Replacing `source.md` under it would leave `chec
 for a reason nobody chose, and lose the Plan the approval was given for. So `source`
 refuses, naming both checksums; refreshing an approved test plan is #241's. Under a draft,
 or with no test plan, the Plan is replaced, and the command says so: a draft has approved
-nothing yet.
+nothing yet. What D-10 guards is the Plan the approval was given for, so the pair the
+approved test plan's own `Source-` lines name is written under it: a `source.md` deleted or
+damaged, which `check` refuses, is restored by running `source` again with the same Plan
+and values. Any other pair, even the same Plan read at another commit or from another pull
+request, is refused, as the test plan does not name it.
 
 **D-11 — The Plan verbatim, and where it was read in a file of its own** (1.1.0). The
 Plan's `Approved-checksum` covers its body and its `Acceptance` value, so its bytes must not
@@ -521,13 +525,16 @@ changed after the test plan was approved is still #241's. The header has what it
 
 - New §13: `source.md`, the approved Plan byte for byte, and `source.ref`, four `Key: value`
   lines saying where it was read; what `invar test-plan source` checks and writes, and when
-  it refuses to replace the Plan (D-10, D-11). §1, §2 name them.
+  it refuses to replace the Plan (D-10, D-11). Under an approved test plan it writes only
+  the pair the test plan's `Source-` lines name, which restores a deleted or damaged one,
+  and prints `restored`. §1, §2 name them.
 - §5.3: what `invar test-plan approve` does, in order, with `--reapprove` as in
   `plan-header.md` D-12 (OQ-3 partly closed). New §5.4: what `invar test-plan check` passes
   and prints, without §8 (D-12).
 - §6.4: a `test` path that names no file is a warning (OQ-2 closed). §8: the source files
   hold, and the `Source-` values equal `source.ref`'s.
-- New §14: what `invar plan guard` denies (D-13). D-9: `source` does not verify
+- New §14: what `invar plan guard` denies (D-13), a test plan whose `Status` cannot be
+  read included. D-9: `source` does not verify
   `approval.sig`. OQ-1 stays open. §5.1 cited example 10.9 for 12.9.
 - Examples 12.12 to 12.14.
 
@@ -618,16 +625,24 @@ reaches no network; the command checks it and stores it. In order:
    is another ticket. A signature beside it, `approval.sig`, is not verified (D-9).
 3. **The Plan under an approved test plan is not replaced** (D-10). When
    `.invar/tests/<TICKET>/test-plan.md` says `Status: approved`, and `source.md` or
-   `source.ref` would change, the command refuses, naming the stored Plan's checksum and
-   the new one: refreshing an approved test plan is #241's. A test plan whose `Status`
-   cannot be read is treated the same way.
+   `source.ref` would change:
+   - if the new pair's four values, `Source-repository`, `Source-pr`, `Source-commit` and
+     `Source-checksum`, equal the test plan's own `Source-` values, the pair is the one the
+     approval was given for, and it is written: this **restores** a `source.md` or a
+     `source.ref` that was deleted or damaged;
+   - otherwise the command refuses, naming the pair the test plan names, the stored Plan's
+     checksum when there is one, and the new pair: refreshing an approved test plan is
+     #241's.
+
+   A test plan whose `Status` cannot be read is treated as approved; when its `Source-`
+   values cannot be read either, nothing matches them, and every pair is refused.
 4. **Write** `source.md` and `source.ref` as a pair: both are written to temporary files
    first, then put in place, `source.md` first; if the second cannot be, the first is put
    back as it was. Whatever is left, a pair that disagrees is refused by its readers
    (§13.2 rule 4).
 
-It prints what it did: `stored`, `unchanged`, or `replaced`, with the earlier checksum and
-the new one.
+It prints what it did: `stored`, `unchanged`, `restored` with the checksum, or `replaced`
+with the earlier checksum and the new one.
 
 ## 14. What `invar plan guard` denies
 
@@ -639,6 +654,10 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
   edit of a draft, or the file written for the first time, that would leave
   `Status: approved` or an approval value (`Approved-by`, `Approved-at`,
   `Approved-checksum`) it did not have. Only `invar test-plan approve` writes them.
+- **`.invar/tests/<TICKET>/test-plan.md` whose `Status` cannot be read**, or that is not
+  valid UTF-8: every edit. `invar test-plan source` treats such a file as approved (§13.3),
+  and the guard does the same, so an edit cannot turn a damaged approved test plan into a
+  draft. An agent that wrote a draft with a broken `Status` line asks the tester to fix it.
 - **`source.md` and `source.ref`** beside it: every `Write` and `Edit`, always (D-13).
 - **A shell command that runs `invar test-plan approve`**: approving a test plan is the
   tester's decision, made from their own terminal. The command is developer-only, as
@@ -897,3 +916,7 @@ The test plan of 12.2 is approved for the Plan with checksum `sha256:a1214471…
 of the pull request was revised and approved again, and the skill passes it to
 `invar test-plan source`. The command refuses, naming the stored checksum and the new one:
 the approved test plan was approved for the stored Plan, and refreshing it is #241's (D-10).
+
+Run with the Plan of 12.12 and the values of its `source.ref`, the same command writes the
+pair even after `source.md` was deleted or damaged, and prints `restored`: those are the
+values the approved test plan names.

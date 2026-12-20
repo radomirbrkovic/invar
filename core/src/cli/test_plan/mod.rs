@@ -23,10 +23,11 @@ pub enum Command {
     ///
     /// The skill fetches the Plan from the application's pull request; this checks it
     /// and stores it, byte for byte, with where it was read. The Plan must be approved
-    /// and unchanged since, and be the ticket's. Under an approved test plan a different
-    /// Plan is refused, naming both checksums: refreshing an approved test plan is
-    /// #241's. Prints `stored`, `unchanged`, or `replaced` with the earlier checksum and
-    /// the new one.
+    /// and unchanged since, and be the ticket's. Under an approved test plan only the
+    /// pair its `Source-` lines name is stored, to restore a missing or damaged one; any
+    /// other is refused, naming both checksums: refreshing an approved test plan is
+    /// #241's. Prints `stored`, `unchanged`, `restored`, or `replaced` with the earlier
+    /// checksum and the new one.
     Source(source::Args),
 
     /// Check a test plan: its form, its source files, its values against the `tests`

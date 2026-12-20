@@ -74,6 +74,19 @@ fn config() -> String {
     doc[from..to].to_owned()
 }
 
+/// The minimal `tests` section, as invar-yaml.md §3.11 writes it, without its comments.
+fn minimal_section() -> String {
+    let doc = contract("invar-yaml.md");
+    let start = doc.find("### 3.11 ").unwrap();
+    let from = doc[start..].find("```yaml\n").unwrap() + start + "```yaml\n".len();
+    let to = doc[from..].find("```").unwrap() + from;
+    doc[from..to]
+        .lines()
+        .map(|line| line.split(" #").next().unwrap().trim_end())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// `plan-header.md` example 9.15, approved with `Acceptance: skipped`: the source Plan of
 /// every example.
 fn source_plan() -> String {
@@ -390,6 +403,70 @@ fn source_refuses_another_pull_request_under_an_approved_test_plan() {
     assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
 }
 
+/// What `check` refuses after the source files of an approved test plan were lost, and
+/// `source` with the same Plan and values restores (D-10).
+fn restored(project: &Project) {
+    project.invar(&["test-plan", "check", "SHOP-214"]).failure();
+    source(project).success().stdout(contains(format!(
+        "restored: {SOURCE} ({SOURCE_CHECKSUM}), the Plan the approved test plan names"
+    )));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
+#[test]
+fn source_restores_a_deleted_source_md_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    fs::remove_file(project.root().join(SOURCE)).unwrap();
+    restored(&project);
+}
+
+#[test]
+fn source_restores_a_damaged_source_md_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(SOURCE, &format!("{}\nEdited.\n", source_plan()));
+    restored(&project);
+}
+
+#[test]
+fn source_restores_a_damaged_source_ref_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(SOURCE_REF, &example("12.13"));
+    restored(&project);
+}
+
+#[test]
+fn source_refuses_the_same_plan_at_another_commit_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    fs::remove_file(project.root().join(SOURCE)).unwrap();
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    project
+        .invar(&[
+            "test-plan",
+            "source",
+            "SHOP-214",
+            "--plan",
+            PLAN_FILE,
+            "--repository",
+            REPOSITORY,
+            "--pr",
+            PR,
+            "--commit",
+            other,
+        ])
+        .failure()
+        .stderr(contains("the test plan is approved"))
+        .stderr(contains(format!(
+            "It names {SOURCE_CHECKSUM} ({REPOSITORY}#{PR} at {COMMIT})"
+        )))
+        .stderr(contains(format!(
+            "this one is {SOURCE_CHECKSUM} ({REPOSITORY}#{PR} at {other})"
+        )));
+    assert!(project.read(SOURCE).is_none());
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+}
+
 #[test]
 fn source_under_an_approved_test_plan_passes_when_nothing_changes() {
     let project = with_test_plan(&example("12.2"));
@@ -582,23 +659,31 @@ fn validate_refuses_without_a_tests_section() {
     let out = project
         .invar(&["test-plan", "validate", "SHOP-214"])
         .failure();
+    let out = stdout(&out);
     assert!(
-        stdout(&out).contains("invar.yaml: there is no `tests` section"),
-        "{}",
-        stdout(&out)
+        out.contains("invar.yaml: there is no `tests` section, and the test-plan commands"),
+        "{out}"
     );
+    assert!(out.contains(&format!("\n\n{}", minimal_section())), "{out}");
 }
 
 #[test]
 fn validate_refuses_an_unusable_tests_section() {
     let project = with_test_plan(&example("12.1"));
     project.write("invar.yaml", "tests:\n  dir: tests\n");
-    project
+    let out = project
         .invar(&["test-plan", "validate", "SHOP-214"])
-        .failure()
-        .stdout(contains(
-            "the test-plan commands need a usable `tests` section",
-        ));
+        .failure();
+    let out = stdout(&out);
+    assert!(
+        out.contains("invar.yaml: the `tests` section cannot be used, and the test-plan"),
+        "{out}"
+    );
+    assert!(out.contains(&format!("\n\n{}", minimal_section())), "{out}");
+    assert!(
+        out.contains("invar.yaml: `tests.types` is required"),
+        "{out}"
+    );
 }
 
 // --- approve --------------------------------------------------------------------

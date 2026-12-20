@@ -857,7 +857,8 @@ may take (`types`, `areas`, `levels`, `run`). Four commands, run in the test rep
    `.invar/tests/SHOP-214/source.md`, byte for byte, and where it was read in
    `source.ref`. A draft Plan, or one changed after approval, is refused. Once the test
    plan is approved, a different Plan is refused too: refreshing an approved test plan
-   comes later.
+   comes later. Running it again with the same Plan and values restores the two files
+   if they were deleted or damaged.
 2. A test plan is written at `.invar/tests/SHOP-214/test-plan.md`: one row per test
    case, naming the criteria, cases and transitions it covers, and a `-` row with the
    reason for each one left out. `invar test-plan validate SHOP-214` checks that every

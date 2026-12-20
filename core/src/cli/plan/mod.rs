@@ -114,8 +114,8 @@ pub enum Command {
     /// and `invar cycle check` in CI are the boundaries there.
     ///
     /// In a test repository, a test plan's `source.md` and `source.ref` are denied always:
-    /// only `invar test-plan source` writes them. An approved `test-plan.md` is denied, and
-    /// so is an edit that would approve a draft one or fill its approval values. A `Bash`
+    /// only `invar test-plan source` writes them. An approved `test-plan.md` is denied, as
+    /// is one whose `Status` cannot be read, and so is an edit that would approve a draft one or fill its approval values. A `Bash`
     /// call that runs `invar test-plan approve` is denied as `plan approve` is
     /// (test-plan.md §14). `invar test-plan check` is the boundary there.
     ///

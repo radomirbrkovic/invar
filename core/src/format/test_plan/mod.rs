@@ -104,6 +104,9 @@ pub struct Checked {
     /// The approval keys that have a value, with it, well formed or not: what the guard
     /// compares before and after an edit (§14).
     pub approval_values: Vec<(&'static str, String)>,
+    /// The four `Source-` values, when each is present and well formed, whatever else the
+    /// file holds: what `invar test-plan source` compares a pair with (§13.3).
+    pub source: Option<Source>,
     /// The test plan, when there is no problem.
     pub plan: Option<TestPlan>,
 }
@@ -218,6 +221,7 @@ fn analyze(text: &str) -> Checked {
             ticket: None,
             status: None,
             approval_values: Vec::new(),
+            source: None,
             plan: None,
         };
     };
@@ -246,6 +250,7 @@ fn analyze(text: &str) -> Checked {
         ticket: header.ticket,
         status: header.status,
         approval_values: header.approval_values,
+        source: header.source,
         plan,
     }
 }
@@ -257,6 +262,7 @@ struct ReadHeader {
     ticket: Option<(String, usize)>,
     status: Option<Status>,
     approval_values: Vec<(&'static str, String)>,
+    source: Option<Source>,
     source_lines: [usize; 4],
 }
 
@@ -370,6 +376,15 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
             .map(str::to_owned)
     };
     let source_lines = SOURCE_KEYS.map(|key| value_of(key).map_or(1, |(_, line)| line));
+    let source = SOURCE_KEYS
+        .iter()
+        .all(|key| filled(key).is_some_and(|value| value_problem(key, &value).is_none()))
+        .then(|| Source {
+            repository: filled(SOURCE_KEYS[0]).unwrap_or_default(),
+            pr: filled(SOURCE_KEYS[1]).unwrap_or_default(),
+            commit: filled(SOURCE_KEYS[2]).unwrap_or_default(),
+            checksum: filled(SOURCE_KEYS[3]).unwrap_or_default(),
+        });
     let header = (found.len() == before).then(|| Header {
         ticket: filled(TICKET).unwrap_or_default(),
         source: Source {
@@ -393,6 +408,7 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
             .into_iter()
             .filter_map(|key| filled(key).map(|value| (key, value)))
             .collect(),
+        source,
         source_lines,
     }
 }

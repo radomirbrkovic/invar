@@ -1591,6 +1591,37 @@ fn a_new_test_plan_written_approved_is_denied() {
 }
 
 #[test]
+fn a_test_plan_whose_status_cannot_be_read_is_denied() {
+    let unreadable = test_plan_example("12.1").replacen("Status: draft", "Status: ready", 1);
+    let project = with_test_plan(&unreadable);
+    for stdin in [
+        edit_with(
+            &project.root(),
+            &project.path(TEST_PLAN),
+            "Status: ready",
+            "Status: draft",
+        ),
+        write(&project.root(), &project.path(TEST_PLAN)),
+    ] {
+        guard(stdin)
+            .code(2)
+            .stderr(contains(format!(
+                "{TEST_PLAN} is the test plan for SHOP-214, and its `Status` cannot be read, so \
+                 it is treated as approved"
+            )))
+            .stderr(contains("Stop and tell the tester"));
+    }
+
+    let project = with_test_plan("");
+    fs::write(project.root().join(TEST_PLAN), [0xff, 0xfe, 0x00]).unwrap();
+    guard(edit(&project.root(), &project.path(TEST_PLAN)))
+        .code(2)
+        .stderr(contains(
+            "it is not valid UTF-8, so it is treated as approved",
+        ));
+}
+
+#[test]
 fn the_source_files_of_a_test_plan_are_denied_always() {
     let project = with_test_plan(&test_plan_example("12.1"));
     for file in ["source.md", "source.ref"] {

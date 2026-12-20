@@ -545,14 +545,15 @@ values come from are the `tests` section of `invar.yaml`
 
 Store the approved Plan a test plan is written from, byte for byte, and where it was
 read. The Plan must be approved and unchanged since, and be the ticket's. Under an
-approved test plan a different Plan is refused, naming both checksums. Prints `stored`,
-`unchanged`, or `replaced` with the earlier checksum and the new one.
+approved test plan only the pair its `Source-` lines name is written, which restores a
+deleted or damaged one; any other is refused, naming both checksums. Prints `stored`,
+`unchanged`, `restored`, or `replaced` with the earlier checksum and the new one.
 
 - **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA>`
 - **Who runs it**: the skill that fetches the Plan from the application's pull request;
   you.
-- **When**: before the test plan is written, and when the Plan of a draft test plan
-  changes.
+- **When**: before the test plan is written, when the Plan of a draft test plan
+  changes, and to restore the source files of an approved one.
 - **Flags**:
   - `--plan <PATH>`: the Plan as fetched from the pull request.
   - `--repository <OWNER/REPO>`: the application repository.

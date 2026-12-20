@@ -32,6 +32,9 @@ pub enum Outcome {
     Unchanged { checksum: String },
     /// Another pair was stored, under no test plan or a draft one.
     Replaced { old: String, new: String },
+    /// Under an approved test plan, the pair it names was missing, damaged or partly
+    /// there, and is stored again.
+    Restored { checksum: String },
 }
 
 /// Check the Plan at `plan_path` and `origin`, then store them as the pair of `paths`.
@@ -86,15 +89,22 @@ pub fn store(paths: &Paths, plan_path: &Path, origin: &Origin) -> Result<Outcome
         return Ok(Outcome::Unchanged { checksum });
     }
     let old = stored_checksum(old_md.as_deref(), old_ref.as_deref());
-    if let Some(status) = test_plan_status(paths)?
-        && status != Some(Status::Draft)
+    // Under an approved test plan, only the pair it names: restoring it is not replacing
+    // it (§13.3 step 3, D-10).
+    let mut restoring = false;
+    if let Some(found) = test_plan_state(paths)?
+        && found.status != Some(Status::Draft)
     {
-        return Err(SourceError::UnderApproved {
-            path: paths.test_plan.clone(),
-            old,
-            new: checksum,
-            unreadable: status.is_none(),
-        });
+        if found.source.as_ref() != Some(&source) {
+            return Err(SourceError::UnderApproved {
+                path: paths.test_plan.clone(),
+                old,
+                named: found.source.map(Box::new),
+                new: Box::new(source),
+                unreadable: found.status.is_none(),
+            });
+        }
+        restoring = true;
     }
 
     write_pair(
@@ -108,6 +118,7 @@ pub fn store(paths: &Paths, plan_path: &Path, origin: &Origin) -> Result<Outcome
         source,
     })?;
     Ok(match (old_md, old_ref) {
+        _ if restoring => Outcome::Restored { checksum },
         (None, None) => Outcome::Stored { checksum },
         _ => Outcome::Replaced {
             old: old.unwrap_or_else(|| "none".to_owned()),
@@ -142,12 +153,29 @@ fn stored_checksum(md: Option<&[u8]>, reference: Option<&[u8]>) -> Option<String
         })
 }
 
-/// `None` when there is no test plan; `Some(None)` when its `Status` cannot be read.
-fn test_plan_status(paths: &Paths) -> Result<Option<Option<Status>>, SourceError> {
+/// What the test plan beside the pair says about it.
+struct State {
+    /// `None` when it cannot be read.
+    status: Option<Status>,
+    /// Its four `Source-` values, when each can be read.
+    source: Option<Source>,
+}
+
+/// `None` when there is no test plan.
+fn test_plan_state(paths: &Paths) -> Result<Option<State>, SourceError> {
     match read_text(&paths.test_plan) {
-        Ok(text) => Ok(Some(TestPlan::check(&text).status)),
+        Ok(text) => {
+            let checked = TestPlan::check(&text);
+            Ok(Some(State {
+                status: checked.status,
+                source: checked.source,
+            }))
+        }
         Err(ReadError::Missing { .. }) => Ok(None),
-        Err(ReadError::NotUtf8 { .. }) => Ok(Some(None)),
+        Err(ReadError::NotUtf8 { .. }) => Ok(Some(State {
+            status: None,
+            source: None,
+        })),
         Err(ReadError::Unreadable { path, source }) => Err(SourceError::Read { path, source }),
     }
 }
@@ -207,8 +235,11 @@ pub enum SourceError {
     },
     UnderApproved {
         path: PathBuf,
+        /// The checksum of the Plan stored now, if one is.
         old: Option<String>,
-        new: String,
+        /// The pair the test plan names, when its `Source-` values can be read.
+        named: Option<Box<Source>>,
+        new: Box<Source>,
         unreadable: bool,
     },
     Read {
@@ -277,24 +308,41 @@ impl fmt::Display for SourceError {
             Self::UnderApproved {
                 path,
                 old,
+                named,
                 new,
                 unreadable,
-            } => write!(
-                f,
-                "{}: {}, and it was written from {}; this one is {new}. The Plan under an \
-                 approved test plan is not replaced: refreshing an approved test plan after \
-                 its Plan changed is #241's (test-plan.md §13.3, D-10)",
-                path.display(),
-                if *unreadable {
-                    "the test plan's `Status` cannot be read, so it is treated as approved"
-                } else {
-                    "the test plan is approved"
-                },
-                match old {
-                    Some(old) => format!("the Plan stored now ({old})"),
-                    None => "a Plan that is not stored any more".to_owned(),
+            } => {
+                let pair = |source: &Source| {
+                    format!(
+                        "{} ({}#{} at {})",
+                        source.checksum, source.repository, source.pr, source.commit
+                    )
+                };
+                write!(
+                    f,
+                    "{}: {}, so only the pair it names is stored under it, to restore it. ",
+                    path.display(),
+                    if *unreadable {
+                        "the test plan's `Status` cannot be read, so it is treated as approved"
+                    } else {
+                        "the test plan is approved"
+                    }
+                )?;
+                match named {
+                    Some(named) => write!(f, "It names {}", pair(named))?,
+                    None => write!(f, "Its `Source-` values cannot be read")?,
                 }
-            ),
+                if let Some(old) = old {
+                    write!(f, ", the Plan stored now is {old},")?;
+                }
+                write!(
+                    f,
+                    " and this one is {}. The Plan under an approved test plan is not \
+                     replaced: refreshing an approved test plan after its Plan changed is \
+                     #241's (test-plan.md §13.3, D-10)",
+                    pair(new)
+                )
+            }
             Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
             Self::Write { dir, source } => write!(
                 f,
