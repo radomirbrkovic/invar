@@ -56,7 +56,14 @@
 //! - the path is the baseline or the report of a Plan audit,
 //!   `.invar/out/<TICKET>-audit/baseline.md` or `report.txt`, whether or not it exists
 //!   yet. Only `invar plan audit begin` and `report` write them; `findings.md` beside them
-//!   is the auditor's, and passes (`plan-audit.md` §7.2).
+//!   is the auditor's, and passes (`plan-audit.md` §7.2);
+//! - the path is `.invar/tests/<TICKET>/source.md` or `source.ref`, whether or not it
+//!   exists yet. Only `invar test-plan source` writes them (`test-plan.md` §14, D-13);
+//! - the path is an existing `.invar/tests/<TICKET>/test-plan.md` that says `Status:
+//!   approved`; or one that is a draft or not there yet, and the header the call would
+//!   leave says `Status: approved` or holds an approval value (`Approved-by`,
+//!   `Approved-at`, `Approved-checksum`) it did not have. Only `invar test-plan approve`
+//!   writes them (`test-plan.md` §14).
 //!
 //! Only files under `acceptance.dir` are judged for a lock line, because anywhere else
 //! `invar-lock:` is just text, such as in invar's own contract. Likewise only a Plan's
@@ -76,6 +83,7 @@ use serde_json::Value;
 use crate::format::config;
 use crate::format::lock::{self, MARKER};
 use crate::format::plan::{APPROVAL_KEYS, Checked, Plan, Status};
+use crate::format::test_plan::{self, TestPlan};
 use crate::fs::plans::{SPEC_FILE, UNLOCK_FILE};
 use crate::fs::{ProjectRoot, RootError};
 
@@ -193,6 +201,14 @@ fn judge(path: &Path, tool: &str, payload: &Value) -> Verdict {
                  stop and answer `BLOCKED-TEST <file> <AC> <reason>`; the developer decides",
                 relative.display()
             ),
+        };
+    }
+    if let Some((ticket, file)) = test_plan_file(&relative) {
+        return match file {
+            test_plan::FILE => judge_test_plan(path, &relative, &ticket, tool, payload),
+            _ => Verdict::Deny {
+                reason: source_file_reason(&relative, &ticket),
+            },
         };
     }
     match plan_dir_name(&relative, SPEC_FILE) {
@@ -360,6 +376,124 @@ fn plan_dir_name(relative: &Path, file: &str) -> Option<String> {
     match parts.as_slice() {
         [".invar", "plans", name, last] if *last == file => Some((*name).to_owned()),
         _ => None,
+    }
+}
+
+/// `(<TICKET>, <file>)` when `relative` is `.invar/tests/<TICKET>/<file>` and `<file>` is
+/// the test plan or one of its source files (`test-plan.md` §2, §13).
+fn test_plan_file(relative: &Path) -> Option<(String, &'static str)> {
+    let parts: Vec<&str> = relative
+        .components()
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    let [".invar", "tests", ticket, file] = parts.as_slice() else {
+        return None;
+    };
+    let file = [
+        test_plan::FILE,
+        test_plan::SOURCE_FILE,
+        test_plan::SOURCE_REF_FILE,
+    ]
+    .into_iter()
+    .find(|known| known == file)?;
+    Some(((*ticket).to_owned(), file))
+}
+
+fn source_file_reason(relative: &Path, ticket: &str) -> String {
+    format!(
+        "{} is the source Plan of a test plan: the approved Plan as the pull request holds \
+         it, and where it was read. Only `invar test-plan source` writes it, after checking \
+         the Plan's approval, so it is not written through any tool (test-plan.md §14, \
+         D-13). To store the Plan again, run `invar test-plan source {ticket} --plan <PATH> \
+         --repository <owner/repo> --pr <N> --commit <SHA>`",
+        relative.display()
+    )
+}
+
+/// A test plan, as `judge_plan` judges a Plan (`test-plan.md` §14).
+fn judge_test_plan(
+    path: &Path,
+    relative: &Path,
+    ticket: &str,
+    tool: &str,
+    payload: &Value,
+) -> Verdict {
+    let text = match std::fs::read(path) {
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(text) => Some(text),
+            Err(_) => {
+                return Verdict::Unsure {
+                    problem: format!(
+                        "{} is not valid UTF-8, so whether it is approved cannot be read",
+                        relative.display()
+                    ),
+                };
+            }
+        },
+        Err(err) if err.kind() == io::ErrorKind::NotFound => None,
+        Err(err) => {
+            return Verdict::Unsure {
+                problem: format!("cannot read {}: {err}", relative.display()),
+            };
+        }
+    };
+    let before = text.as_deref().map(TestPlan::check);
+    if let Some(checked) = &before
+        && checked.status == Some(test_plan::Status::Approved)
+    {
+        return Verdict::Deny {
+            reason: format!(
+                "{} is the approved test plan for {ticket}. Its text is what the tester \
+                 approved, and `Approved-checksum` holds it fixed, so it is not edited \
+                 through any tool. If it is wrong or incomplete, stop and tell the tester \
+                 what should change: they edit it and approve it again with `invar test-plan \
+                 approve {ticket} --reapprove`",
+                relative.display()
+            ),
+        };
+    }
+    if !matches!(tool, "Write" | "Edit") {
+        return Verdict::Pass;
+    }
+    let written = match text_after(payload, text.as_deref()) {
+        Some(after) => {
+            let after = TestPlan::check(&after);
+            let mut written = Vec::new();
+            if after.status == Some(test_plan::Status::Approved) {
+                written.push("`Status: approved`".to_owned());
+            }
+            for (key, value) in &after.approval_values {
+                let had = before.as_ref().is_some_and(|before| {
+                    before
+                        .approval_values
+                        .iter()
+                        .any(|(k, v)| k == key && v == value)
+                });
+                if !had {
+                    written.push(format!("a value for `{key}`"));
+                }
+            }
+            written
+        }
+        None => approval_in_fragment(payload),
+    };
+    if written.is_empty() {
+        return Verdict::Pass;
+    }
+    let noun = if written.len() == 1 { "it" } else { "them" };
+    Verdict::Deny {
+        reason: format!(
+            "this would write {} into the header of {}. Only `invar test-plan approve` writes \
+             {noun}, when the tester approves the test plan, so a draft keeps `Status: draft` \
+             and leaves every approval key as it is. If the test plan is ready, stop: say it \
+             is ready and wait. Only the tester approves it, with `invar test-plan approve \
+             {ticket}`",
+            written.join(" and "),
+            relative.display()
+        ),
     }
 }
 
@@ -699,7 +833,22 @@ const HUMAN_ONLY: &[HumanOnly] = &[
         words: &["plan", "audit", "begin"],
         reason: plan_audit_begin_reason,
     },
+    HumanOnly {
+        words: &["test-plan", "approve"],
+        reason: test_plan_approve_reason,
+    },
 ];
+
+fn test_plan_approve_reason(target: &str) -> String {
+    format!(
+        "`invar test-plan approve` is the tester's decision, not yours: it records that a \
+         person read the test plan and accepted what it covers, and the tests are written \
+         from it. Do not run it, and do not look for another way to record the same thing. \
+         Say the test plan is ready and wait: the tester approves it themselves, from their \
+         own terminal, with `invar test-plan approve {target}` (test-plan.md §14). {}",
+        mention("test-plan approve")
+    )
+}
 
 fn plan_audit_begin_reason(target: &str) -> String {
     format!(

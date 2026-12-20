@@ -31,5 +31,6 @@ pub mod header;
 pub mod junit;
 pub mod lock;
 pub mod plan;
+pub mod test_plan;
 pub mod unlock;
 pub mod values;

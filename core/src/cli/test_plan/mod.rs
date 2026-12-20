@@ -1,0 +1,85 @@
+//! `invar test-plan …`: the test plan of one ticket, in a test repository
+//! (`contracts/formats/test-plan.md`).
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use clap::Subcommand;
+
+use crate::fs::{self, ProjectRoot};
+use crate::test_plan::{Paths, Problems};
+
+use super::plan::target;
+
+mod approve;
+mod check;
+mod source;
+mod validate;
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Store the approved Plan a test plan is written from: `source.md` and `source.ref`
+    /// in `.invar/tests/<TICKET>/`.
+    ///
+    /// The skill fetches the Plan from the application's pull request; this checks it
+    /// and stores it, byte for byte, with where it was read. The Plan must be approved
+    /// and unchanged since, and be the ticket's. Under an approved test plan a different
+    /// Plan is refused, naming both checksums: refreshing an approved test plan is
+    /// #241's. Prints `stored`, `unchanged`, or `replaced` with the earlier checksum and
+    /// the new one.
+    Source(source::Args),
+
+    /// Check a test plan: its form, its source files, its values against the `tests`
+    /// lists of invar.yaml, and that every criterion, case and transition of the source
+    /// Plan is covered or excluded (test-plan.md §7, §8, §13).
+    ///
+    /// Every problem is reported in one run, each as `path:line: what to change`. A
+    /// `test` path that names no file is a warning, which refuses nothing. Exits
+    /// non-zero when the test plan is invalid.
+    Validate(validate::Args),
+
+    /// Approve a test plan: the tester's gate.
+    ///
+    /// Validates it, prints its table of test cases and, for each criterion, case and
+    /// transition of the source Plan, the test cases that cover it or why it is
+    /// excluded, then sets `Status: approved` and records `Approved-by` (`git config
+    /// user.name`), `Approved-at` (today) and `Approved-checksum` (the digest of the
+    /// `Source-` lines and the body). Only those four values change.
+    ///
+    /// An approved test plan that changed since is refused unless `--reapprove` is
+    /// given; one that is unchanged is left as it is. Writes no signature and commits
+    /// nothing. The tester's command, from a terminal. No agent runs it.
+    Approve(approve::Args),
+
+    /// Check that a test plan is approved and unchanged since, and that its source Plan
+    /// still holds: the gate before any test is written.
+    ///
+    /// Prints `ok: <path> — approved by <name> on <date>, unchanged since (<checksum>);
+    /// source <repository>#<pr> at <commit>`, then the test plan's body as written.
+    /// Refuses a draft, a test plan changed after approval, an approval no `invar
+    /// test-plan approve` recorded, and a source pair that does not hold. Exits non-zero
+    /// on refusal.
+    Check(check::Args),
+}
+
+pub fn run(command: Command) -> Result<()> {
+    match command {
+        Command::Source(args) => source::run(args),
+        Command::Validate(args) => validate::run(args),
+        Command::Approve(args) => approve::run(args),
+        Command::Check(args) => check::run(args),
+    }
+}
+
+/// The project root, the current directory, and the files of `ticket`.
+fn locate(ticket: &str) -> Result<(ProjectRoot, PathBuf, Paths)> {
+    let cwd = std::env::current_dir().context("cannot read the current directory")?;
+    let root = fs::project_root()?;
+    let paths = Paths::of(&root, ticket)?;
+    Ok((root, cwd, paths))
+}
+
+/// One `<path>:<line>: …` line per problem, each path as the developer would type it.
+fn print_problems(problems: &Problems, cwd: &Path) {
+    print!("{}", problems.render(|path| target::shown(path, cwd)));
+}

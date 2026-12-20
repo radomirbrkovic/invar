@@ -31,6 +31,7 @@ mod pr_body;
 mod render;
 mod review_input;
 mod signature;
+mod test_plan;
 
 use std::process::ExitCode;
 

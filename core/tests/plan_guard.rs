@@ -1484,3 +1484,160 @@ fn a_write_or_edit_of_the_audit_baseline_or_report_is_denied_and_findings_pass()
     guard(write(&root, ".invar/out/baseline.md")).code(0);
     guard(write(&root, ".invar/out/SHOP-214-pr.md")).code(0);
 }
+
+// --- test plans (test-plan.md §14) ----------------------------------------------------
+
+const TEST_PLAN: &str = ".invar/tests/SHOP-214/test-plan.md";
+
+/// Example `number` of `test-plan.md`, read from the contract; 12.2 shows only its
+/// header, and its body is 12.1's.
+fn test_plan_example(number: &str) -> String {
+    let doc = fs::read_to_string(format!(
+        "{}/../contracts/formats/test-plan.md",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let block = |number: &str| {
+        let start = doc.find(&format!("### {number} ")).unwrap();
+        let from = doc[start..].find("```markdown\n").unwrap() + start + "```markdown\n".len();
+        let to = doc[from..].find("\n```\n").unwrap() + from + 1;
+        doc[from..to].to_owned()
+    };
+    let text = block(number);
+    if number == "12.2" {
+        let draft = block("12.1");
+        let body = draft.match_indices("---\n").nth(1).unwrap().0 + 4;
+        return format!("{text}{}", &draft[body..]);
+    }
+    text
+}
+
+fn with_test_plan(text: &str) -> Project {
+    let project = Project::new(APPROVED);
+    let path = project.root().join(TEST_PLAN);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+    project
+}
+
+#[test]
+fn an_edit_and_a_write_of_an_approved_test_plan_are_denied() {
+    let project = with_test_plan(&test_plan_example("12.2"));
+    for stdin in [
+        edit(&project.root(), &project.path(TEST_PLAN)),
+        write(&project.root(), &project.path(TEST_PLAN)),
+    ] {
+        guard(stdin)
+            .code(2)
+            .stderr(contains(format!(
+                "{TEST_PLAN} is the approved test plan for SHOP-214"
+            )))
+            .stderr(contains("invar test-plan approve SHOP-214 --reapprove"));
+    }
+}
+
+#[test]
+fn an_edit_of_a_draft_test_plan_passes() {
+    let project = with_test_plan(&test_plan_example("12.1"));
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "| nightly |",
+        "| ci |",
+    ));
+    passes_silently(write_with(
+        &project.root(),
+        &project.path(".invar/tests/SHOP-215/test-plan.md"),
+        &test_plan_example("12.1").replace("SHOP-214", "SHOP-215"),
+    ));
+}
+
+#[test]
+fn an_edit_that_approves_a_draft_test_plan_is_denied() {
+    let project = with_test_plan(&test_plan_example("12.1"));
+    guard(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "Status: draft",
+        "Status: approved",
+    ))
+    .code(2)
+    .stderr(contains(
+        "this would write `Status: approved` into the header",
+    ))
+    .stderr(contains("Only `invar test-plan approve` writes it"));
+
+    guard(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "Approved-by:\n",
+        "Approved-by: rade\n",
+    ))
+    .code(2)
+    .stderr(contains("a value for `Approved-by`"));
+}
+
+#[test]
+fn a_new_test_plan_written_approved_is_denied() {
+    let project = Project::new(APPROVED);
+    guard(write_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        &test_plan_example("12.2"),
+    ))
+    .code(2)
+    .stderr(contains("`Status: approved`"))
+    .stderr(contains("a value for `Approved-checksum`"));
+}
+
+#[test]
+fn the_source_files_of_a_test_plan_are_denied_always() {
+    let project = with_test_plan(&test_plan_example("12.1"));
+    for file in ["source.md", "source.ref"] {
+        let path = format!(".invar/tests/SHOP-214/{file}");
+        for stdin in [
+            edit(&project.root(), &project.path(&path)),
+            write(&project.root(), &project.path(&path)),
+        ] {
+            guard(stdin)
+                .code(2)
+                .stderr(contains(format!(
+                    "{path} is the source Plan of a test plan"
+                )))
+                .stderr(contains("invar test-plan source SHOP-214"));
+        }
+    }
+}
+
+#[test]
+fn other_files_beside_a_test_plan_pass() {
+    let project = with_test_plan(&test_plan_example("12.2"));
+    passes_silently(write(
+        &project.root(),
+        &project.path(".invar/tests/SHOP-214/notes.md"),
+    ));
+}
+
+#[test]
+fn running_test_plan_approve_is_denied() {
+    let project = Project::new(APPROVED);
+    for command in [
+        "invar test-plan approve SHOP-214",
+        "invar test-plan approve SHOP-214 --reapprove",
+        "cd e2e && invar test-plan approve SHOP-214",
+    ] {
+        guard(bash(&project.root(), command))
+            .code(2)
+            .stderr(contains(
+                "`invar test-plan approve` is the tester's decision",
+            ))
+            .stderr(contains("invar test-plan approve SHOP-214"));
+    }
+    for command in [
+        "invar test-plan validate SHOP-214",
+        "invar test-plan check SHOP-214",
+        "invar test-plan approve --help",
+    ] {
+        passes_silently(bash(&project.root(), command));
+    }
+}

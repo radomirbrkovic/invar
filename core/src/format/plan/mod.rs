@@ -466,6 +466,17 @@ impl Plan {
     }
 }
 
+/// A text that says something: content as the Plan's sections count it, a letter or
+/// a digit once HTML comments, a list marker and a checkbox are removed (D-14), and
+/// not a placeholder (`_none_`, `none`, `n/a`, `tbd`, `todo`, §6.4). What the reason of
+/// a test plan's `-` row must be (`test-plan.md` §6.5).
+pub fn says_something(text: &str) -> bool {
+    let mut in_comment = false;
+    let visible = crate::format::values::without_comments(text, &mut in_comment);
+    let text = sections::strip_checkbox(sections::strip_list_marker(visible.trim()));
+    text.chars().any(char::is_alphanumeric) && !sections::is_placeholder(text)
+}
+
 /// What [`Plan::check`] found.
 #[derive(Debug)]
 pub struct Checked {

@@ -1,0 +1,251 @@
+//! `invar test-plan approve`: the tester's gate (§5.3).
+
+use std::fmt;
+use std::path::PathBuf;
+
+use crate::format::config::Config;
+use crate::format::test_plan::{PlanRef, TestPlan};
+use crate::fs::ProjectRoot;
+
+use super::coverage::{Standing, standings};
+use super::validate::{Report, validate};
+use super::{Paths, Prior, classify, read_text};
+
+/// What `prepare` decided.
+#[derive(Debug)]
+pub enum Decision {
+    /// Approved, and unchanged since: nothing to do.
+    AlreadyApproved {
+        path: PathBuf,
+        by: String,
+        at: String,
+    },
+    Approve(Box<Pending>),
+}
+
+/// An approval ready to be shown and written.
+#[derive(Debug)]
+pub struct Pending {
+    path: PathBuf,
+    /// The file as it was read, to refuse a write over a change made after it was shown.
+    text: String,
+    plan: TestPlan,
+    checksum: String,
+    standings: Vec<(PlanRef, Standing)>,
+    replaces: Option<Prior>,
+}
+
+/// Validate, then compare with an earlier approval (§5.3 steps 1 and 2).
+pub fn prepare(
+    root: &ProjectRoot,
+    config: &Config,
+    paths: &Paths,
+    reapprove: bool,
+) -> Result<Decision, ApproveError> {
+    let report = validate(root, config, paths);
+    if !report.is_valid() {
+        return Err(ApproveError::Invalid(Box::new(report)));
+    }
+    let (Some(plan), Some(stored), Some(text)) = (report.plan, report.stored, report.text) else {
+        unreachable!("a valid report holds the test plan, its source and its text");
+    };
+    let checksum = plan.approval_digest();
+    let prior = classify(plan.header(), &checksum);
+    let replaces = match prior {
+        Prior::Draft => None,
+        Prior::Current { by, at } if !reapprove => {
+            return Ok(Decision::AlreadyApproved {
+                path: paths.test_plan.clone(),
+                by,
+                at,
+            });
+        }
+        other @ (Prior::Changed { .. } | Prior::Unrecorded { .. }) if !reapprove => {
+            return Err(ApproveError::NeedsReapprove {
+                path: paths.test_plan.clone(),
+                prior: other,
+                current: checksum,
+            });
+        }
+        other => Some(other),
+    };
+    let standings = standings(&plan, &stored.plan.criteria());
+    Ok(Decision::Approve(Box::new(Pending {
+        path: paths.test_plan.clone(),
+        text,
+        plan,
+        checksum,
+        standings,
+        replaces,
+    })))
+}
+
+impl Pending {
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    pub fn plan(&self) -> &TestPlan {
+        &self.plan
+    }
+
+    pub fn checksum(&self) -> &str {
+        &self.checksum
+    }
+
+    /// The earlier approval this one replaces, with `--reapprove`.
+    pub fn replaces(&self) -> Option<&Prior> {
+        self.replaces.as_ref()
+    }
+
+    /// One line per criterion, case and transition of the source Plan, in Plan order,
+    /// with what covers it or the reason it is excluded (§5.3 step 4).
+    pub fn coverage_lines(&self) -> Vec<String> {
+        let width = self
+            .standings
+            .iter()
+            .map(|(id, _)| id.to_string().len())
+            .max()
+            .unwrap_or(0);
+        self.standings
+            .iter()
+            .map(|(id, standing)| {
+                let id = format!("{:width$}", id.to_string());
+                match standing {
+                    Standing::Covered(by) => format!("{id}  {}", by.join(", ")),
+                    Standing::Excluded(reason) => format!("{id}  excluded: {reason}"),
+                    // `prepare` refuses a test plan that leaves an id neither.
+                    Standing::Neither => format!("{id}  NOT COVERED"),
+                }
+            })
+            .collect()
+    }
+
+    /// Check the approver and the date before anything is shown.
+    pub fn check_values(&self, by: &str, at: &str) -> Result<(), ApproveError> {
+        self.plan
+            .clone()
+            .approve(by, at, &self.checksum)
+            .map_err(ApproveError::Unwritable)
+    }
+
+    /// Write the approval (§5.3 step 5), refused if the file changed after it was read.
+    pub fn commit(mut self, by: &str, at: &str) -> Result<TestPlan, ApproveError> {
+        let now = read_text(&self.path).map_err(|err| ApproveError::Write {
+            path: self.path.clone(),
+            reason: err.to_string(),
+        })?;
+        if now != self.text {
+            return Err(ApproveError::ChangedMeanwhile { path: self.path });
+        }
+        self.plan
+            .approve(by, at, &self.checksum)
+            .map_err(ApproveError::Unwritable)?;
+        self.plan
+            .write(&self.path)
+            .map_err(|err| ApproveError::Write {
+                path: self.path.clone(),
+                reason: err.to_string(),
+            })?;
+        let written = read_text(&self.path)
+            .ok()
+            .and_then(|text| TestPlan::parse(&text).ok());
+        match written {
+            Some(read)
+                if read.body() == self.plan.body()
+                    && read.approval_digest() == self.checksum
+                    && read.header() == self.plan.header() =>
+            {
+                Ok(read)
+            }
+            _ => Err(ApproveError::NotPreserved { path: self.path }),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum ApproveError {
+    /// `test-plan validate` does not pass. The report says why.
+    Invalid(Box<Report>),
+    /// Approved, and the approval no longer holds: `--reapprove` is required.
+    NeedsReapprove {
+        path: PathBuf,
+        prior: Prior,
+        current: String,
+    },
+    ChangedMeanwhile {
+        path: PathBuf,
+    },
+    Unwritable(String),
+    Write {
+        path: PathBuf,
+        reason: String,
+    },
+    NotPreserved {
+        path: PathBuf,
+    },
+}
+
+impl fmt::Display for ApproveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(report) => {
+                let count = report.problems.len();
+                let noun = if count == 1 { "problem" } else { "problems" };
+                write!(
+                    f,
+                    "the test plan is not valid ({count} {noun}), so it cannot be approved; fix \
+                     every problem listed above — `invar test-plan validate` checks them — then \
+                     approve again"
+                )
+            }
+            Self::NeedsReapprove {
+                path,
+                prior,
+                current,
+            } => {
+                write!(f, "{}: ", path.display())?;
+                match prior {
+                    Prior::Changed { by, at, recorded } => write!(
+                        f,
+                        "the test plan changed after {by} approved it on {at} (approved \
+                         {recorded}, now {current}). An approval covers what was read, so it is \
+                         not renewed silently: read the test plan again, then approve it with \
+                         `--reapprove`"
+                    ),
+                    Prior::Unrecorded { missing } => write!(
+                        f,
+                        "the header says `Status: approved`, but {} {} empty, so no `invar \
+                         test-plan approve` recorded this approval (test-plan.md §5.1). Read the \
+                         test plan, then approve it with `--reapprove` to record a real approval",
+                        missing
+                            .iter()
+                            .map(|key| format!("`{key}`"))
+                            .collect::<Vec<_>>()
+                            .join(" and "),
+                        if missing.len() == 1 { "is" } else { "are" }
+                    ),
+                    Prior::Draft | Prior::Current { .. } => {
+                        write!(f, "cannot be approved in its current state")
+                    }
+                }
+            }
+            Self::ChangedMeanwhile { path } => write!(
+                f,
+                "{} changed while it was being approved, so the table shown may not be the one \
+                 in the file; nothing was written — approve again",
+                path.display()
+            ),
+            Self::Unwritable(reason) => write!(f, "cannot record the approval: {reason}"),
+            Self::Write { path, reason } => write!(f, "cannot write {}: {reason}", path.display()),
+            Self::NotPreserved { path } => write!(
+                f,
+                "{} does not read back as written; check the file before using it — this is a \
+                 bug in invar, please report it",
+                path.display()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ApproveError {}

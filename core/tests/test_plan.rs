@@ -1,0 +1,796 @@
+//! End-to-end tests for `invar test-plan source`, `validate`, `approve` and `check`
+//! (`contracts/formats/test-plan.md` §5.3, §5.4, §8, §13): the real binary in a test
+//! repository, with the examples of §12 read from the contract.
+
+mod common;
+
+use std::fs;
+
+use common::{Project, stdout};
+use predicates::str::contains;
+
+const TEST_PLAN: &str = ".invar/tests/SHOP-214/test-plan.md";
+const SOURCE: &str = ".invar/tests/SHOP-214/source.md";
+const SOURCE_REF: &str = ".invar/tests/SHOP-214/source.ref";
+const PLAN_FILE: &str = "pr/spec.md";
+
+const REPOSITORY: &str = "example/shop";
+const PR: &str = "88";
+const COMMIT: &str = "b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3";
+/// The approval digest of `plan-header.md` example 9.15 with `Acceptance: skipped`.
+const SOURCE_CHECKSUM: &str =
+    "sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3";
+/// The approval digest of example 12.1, as 12.2 records it.
+const APPROVED_CHECKSUM: &str =
+    "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594";
+
+// --- the contract's examples ----------------------------------------------------
+
+fn contract(name: &str) -> String {
+    let path = format!("{}/../contracts/formats/{name}", env!("CARGO_MANIFEST_DIR"));
+    fs::read_to_string(&path).unwrap_or_else(|err| panic!("{path}: {err}"))
+}
+
+/// The first fenced block after the heading `### <number> …` of `doc`, opened by a
+/// line that starts with `fence`.
+fn block(doc: &str, number: &str, fence: &str) -> String {
+    let heading = format!("### {number} ");
+    let start = doc
+        .find(&heading)
+        .unwrap_or_else(|| panic!("no example {number}"));
+    let mut lines = doc[start..].lines().skip(1);
+    lines
+        .by_ref()
+        .find(|line| line.starts_with(fence))
+        .unwrap_or_else(|| panic!("no block in example {number}"));
+    let mut text = String::new();
+    for line in lines {
+        if line == fence {
+            return text;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    panic!("example {number}: the block is not closed");
+}
+
+fn example(number: &str) -> String {
+    let text = block(&contract("test-plan.md"), number, "```");
+    if number == "12.2" {
+        // Only the header is shown: the body is 12.1's.
+        let draft = block(&contract("test-plan.md"), "12.1", "```");
+        let body = draft.match_indices("---\n").nth(1).unwrap().0 + 4;
+        return format!("{text}{}", &draft[body..]);
+    }
+    text
+}
+
+/// The `invar.yaml` of the examples of §12.
+fn config() -> String {
+    let doc = contract("test-plan.md");
+    let start = doc.find("## 12. Examples").unwrap();
+    let from = doc[start..].find("```yaml\n").unwrap() + start + "```yaml\n".len();
+    let to = doc[from..].find("```").unwrap() + from;
+    doc[from..to].to_owned()
+}
+
+/// `plan-header.md` example 9.15, approved with `Acceptance: skipped`: the source Plan of
+/// every example.
+fn source_plan() -> String {
+    approve_plan(
+        &block(&contract("plan-header.md"), "9.15", "````"),
+        SOURCE_CHECKSUM,
+    )
+}
+
+fn approve_plan(draft: &str, checksum: &str) -> String {
+    let draft_header = "Status: draft\nApproved-by:\nApproved-at:\nApproved-checksum:\n---\n";
+    assert!(draft.contains(draft_header), "not a draft Plan");
+    draft.replacen(
+        draft_header,
+        &format!(
+            "Status: approved\nApproved-by: rade\nApproved-at: 2026-12-18\n\
+             Approved-checksum: {checksum}\nAcceptance: skipped\n---\n"
+        ),
+        1,
+    )
+}
+
+/// 9.15 with one more line in its body, approved: another Plan for the same ticket.
+fn revised_plan(project: &Project) -> (String, String) {
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let revised = format!("{draft}\nRevised after review.\n");
+    let body =
+        revised[revised.match_indices("---\n").nth(1).unwrap().0 + 4..].trim_start_matches('\n');
+    // The approval digest is the §4d digest of `Acceptance: skipped`, a newline and the
+    // canonical body (plan-header.md D-19); `invar hash` digests the canonical text.
+    project.write(
+        "scratch/digest.txt",
+        &format!("Acceptance: skipped\n{body}"),
+    );
+    let hashed = stdout(&project.invar(&["hash", "scratch/digest.txt"]).success());
+    let checksum = hashed.split_whitespace().next().unwrap().to_owned();
+    fs::remove_dir_all(project.root().join("scratch")).unwrap();
+    (approve_plan(&revised, &checksum), checksum)
+}
+
+/// A test repository holding the examples' `invar.yaml`.
+fn project() -> Project {
+    Project::new(&config())
+}
+
+fn source(project: &Project) -> assert_cmd::assert::Assert {
+    project.invar(&[
+        "test-plan",
+        "source",
+        "SHOP-214",
+        "--plan",
+        PLAN_FILE,
+        "--repository",
+        REPOSITORY,
+        "--pr",
+        PR,
+        "--commit",
+        COMMIT,
+    ])
+}
+
+/// A project with the source pair of 12.12 stored, and `test_plan` as the test plan.
+fn with_test_plan(test_plan: &str) -> Project {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    source(&project).success();
+    project.write(TEST_PLAN, test_plan);
+    project
+}
+
+/// Example 12.1 with its table replaced by `table`.
+fn with_table(table: &str) -> String {
+    let draft = example("12.1");
+    let start = draft.find("| id |").unwrap();
+    let end = draft.find("\n\n## Notes").unwrap();
+    format!("{}{}{}", &draft[..start], table.trim_end(), &draft[end..])
+}
+
+fn table_of(number: &str) -> String {
+    let text = example(number);
+    let start = text.find("| id |").unwrap();
+    text[start..].to_owned()
+}
+
+fn header_value(text: &str, key: &str) -> String {
+    text.lines()
+        .find_map(|line| line.strip_prefix(&format!("{key}: ")))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+// --- source ---------------------------------------------------------------------
+
+#[test]
+fn source_stores_the_plan_byte_for_byte_and_the_ref_of_12_12() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    source(&project)
+        .success()
+        .stdout(contains(format!("stored: {SOURCE} ({SOURCE_CHECKSUM})")))
+        .stdout(contains(format!(
+            "source.ref: {REPOSITORY}#{PR} at {COMMIT}"
+        )));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+}
+
+#[test]
+fn source_keeps_crlf_and_a_bom_as_given() {
+    let project = project();
+    let plan = format!("\u{FEFF}{}", source_plan().replace('\n', "\r\n"));
+    project.write(PLAN_FILE, &plan);
+    source(&project).success();
+    assert_eq!(
+        fs::read(project.root().join(SOURCE)).unwrap(),
+        plan.as_bytes()
+    );
+}
+
+#[test]
+fn source_twice_is_unchanged() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    source(&project).success();
+    source(&project).success().stdout(contains(format!(
+        "unchanged: {SOURCE} ({SOURCE_CHECKSUM}); nothing to do"
+    )));
+}
+
+#[test]
+fn source_refuses_each_bad_value_by_its_flag() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    project
+        .invar(&[
+            "test-plan",
+            "source",
+            "SHOP-214",
+            "--plan",
+            PLAN_FILE,
+            "--repository",
+            "shop",
+            "--pr",
+            "088",
+            "--commit",
+            "b479e65",
+        ])
+        .failure()
+        .stderr(contains("`--repository`"))
+        .stderr(contains("`--pr`"))
+        .stderr(contains("`--commit`"));
+    assert!(project.read(SOURCE).is_none());
+}
+
+#[test]
+fn source_refuses_a_ticket_that_is_not_one() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    project
+        .invar(&[
+            "test-plan",
+            "source",
+            "../SHOP-214",
+            "--plan",
+            PLAN_FILE,
+            "--repository",
+            REPOSITORY,
+            "--pr",
+            PR,
+            "--commit",
+            COMMIT,
+        ])
+        .failure()
+        .stderr(contains("is not a ticket id"));
+}
+
+#[test]
+fn source_refuses_a_missing_plan_file() {
+    let project = project();
+    source(&project)
+        .failure()
+        .stderr(contains("pr/spec.md does not exist"));
+}
+
+#[test]
+fn source_refuses_a_file_that_is_not_a_plan() {
+    let project = project();
+    project.write(PLAN_FILE, "# Cancel an order\n");
+    source(&project)
+        .failure()
+        .stderr(contains("is not a valid Plan"));
+    assert!(project.read(SOURCE).is_none());
+}
+
+#[test]
+fn source_refuses_a_draft_plan() {
+    let project = project();
+    project.write(
+        PLAN_FILE,
+        &block(&contract("plan-header.md"), "9.15", "````"),
+    );
+    source(&project)
+        .failure()
+        .stderr(contains("the Plan is a draft"));
+}
+
+#[test]
+fn source_refuses_a_plan_changed_after_approval() {
+    let project = project();
+    project.write(PLAN_FILE, &format!("{}\nEdited.\n", source_plan()));
+    source(&project)
+        .failure()
+        .stderr(contains("the Plan changed after it was approved"));
+}
+
+#[test]
+fn source_refuses_an_approval_no_command_recorded() {
+    let project = project();
+    let plan = source_plan().replacen(
+        &format!("Approved-checksum: {SOURCE_CHECKSUM}"),
+        "Approved-checksum:",
+        1,
+    );
+    project.write(PLAN_FILE, &plan);
+    source(&project)
+        .failure()
+        .stderr(contains("without `Approved-checksum`"));
+}
+
+#[test]
+fn source_refuses_the_plan_of_another_ticket() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    project
+        .invar(&[
+            "test-plan",
+            "source",
+            "SHOP-215",
+            "--plan",
+            PLAN_FILE,
+            "--repository",
+            REPOSITORY,
+            "--pr",
+            PR,
+            "--commit",
+            COMMIT,
+        ])
+        .failure()
+        .stderr(contains("is the Plan of SHOP-214, not of SHOP-215"));
+}
+
+#[test]
+fn source_replaces_the_plan_under_no_test_plan_and_says_both_checksums() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    source(&project).success();
+    let (revised, checksum) = revised_plan(&project);
+    project.write(PLAN_FILE, &revised);
+    source(&project).success().stdout(contains(format!(
+        "replaced: {SOURCE} ({SOURCE_CHECKSUM} → {checksum})"
+    )));
+    assert_eq!(project.read(SOURCE).unwrap(), revised);
+    assert_eq!(
+        header_value(&project.read(SOURCE_REF).unwrap(), "Source-checksum"),
+        checksum
+    );
+}
+
+#[test]
+fn source_replaces_the_plan_under_a_draft_test_plan() {
+    let project = with_test_plan(&example("12.1"));
+    let (revised, checksum) = revised_plan(&project);
+    project.write(PLAN_FILE, &revised);
+    source(&project).success().stdout(contains(format!(
+        "replaced: {SOURCE} ({SOURCE_CHECKSUM} → {checksum})"
+    )));
+}
+
+/// Example 12.14.
+#[test]
+fn source_refuses_a_new_plan_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    let (revised, checksum) = revised_plan(&project);
+    project.write(PLAN_FILE, &revised);
+    source(&project)
+        .failure()
+        .stderr(contains("the test plan is approved"))
+        .stderr(contains(SOURCE_CHECKSUM))
+        .stderr(contains(checksum.as_str()))
+        .stderr(contains("#241"));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+}
+
+#[test]
+fn source_refuses_another_pull_request_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    project
+        .invar(&[
+            "test-plan",
+            "source",
+            "SHOP-214",
+            "--plan",
+            PLAN_FILE,
+            "--repository",
+            REPOSITORY,
+            "--pr",
+            "89",
+            "--commit",
+            COMMIT,
+        ])
+        .failure()
+        .stderr(contains("the test plan is approved"));
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+}
+
+#[test]
+fn source_under_an_approved_test_plan_passes_when_nothing_changes() {
+    let project = with_test_plan(&example("12.2"));
+    source(&project).success().stdout(contains("unchanged:"));
+}
+
+#[test]
+fn source_treats_a_test_plan_whose_status_cannot_be_read_as_approved() {
+    let project = with_test_plan(&example("12.1").replacen("Status: draft", "Status: ready", 1));
+    let (revised, _) = revised_plan(&project);
+    project.write(PLAN_FILE, &revised);
+    source(&project)
+        .failure()
+        .stderr(contains("cannot be read, so it is treated as approved"));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+}
+
+// --- validate -------------------------------------------------------------------
+
+#[test]
+fn validate_passes_12_1_and_warns_of_the_tests_it_cannot_find() {
+    let project = with_test_plan(&example("12.1"));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success()
+        .stdout(contains(format!("ok: {TEST_PLAN}")));
+    let out = stdout(&out);
+    assert!(
+        out.contains("warning: `tests/orders/cancel.spec.ts` names no file in the test repository")
+    );
+    assert!(out.contains("`tests/orders/history.spec.ts`"));
+
+    project.write("tests/orders/cancel.spec.ts", "// cancel\n");
+    project.write("tests/orders/history.spec.ts", "// history\n");
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    assert!(!stdout(&out).contains("warning"), "{}", stdout(&out));
+}
+
+#[test]
+fn validate_passes_12_3() {
+    let project = with_test_plan(&with_table(&table_of("12.3")));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success()
+        .stdout(contains(format!("ok: {TEST_PLAN}")));
+}
+
+/// Example 12.11.
+#[test]
+fn validate_refuses_12_11_against_the_source_plan() {
+    let project = with_test_plan(&with_table(&table_of("12.11")));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stderr(contains("is not valid"));
+    let out = stdout(&out);
+    assert!(
+        out.contains("`AC1.R5` is not an id of the source Plan"),
+        "{out}"
+    );
+    for id in ["AC1.R1", "AC1.R2", "AC1.R3", "AC1.R4", "AC2.T3"] {
+        assert!(
+            out.contains(&format!(
+                "`{id}` of the source Plan is neither covered nor excluded"
+            )),
+            "{id}: {out}"
+        );
+    }
+    assert!(out.contains("`payments` is not in `tests.areas`"), "{out}");
+    assert!(!out.contains("`AC2.T1` of the source Plan"), "{out}");
+}
+
+#[test]
+fn validate_refuses_a_form_problem_at_its_line() {
+    let project = with_test_plan(&with_table(&table_of("12.4")));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(
+        stdout(&out).contains(&format!("{TEST_PLAN}:")),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn validate_refuses_a_missing_test_plan() {
+    let project = project();
+    project.write(PLAN_FILE, &source_plan());
+    source(&project).success();
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(stdout(&out).contains("there is no test plan for SHOP-214"));
+}
+
+#[test]
+fn validate_refuses_a_test_plan_with_no_source() {
+    let project = project();
+    project.write(TEST_PLAN, &example("12.1"));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    let out = stdout(&out);
+    assert!(
+        out.contains(&format!("{SOURCE}: the source Plan is not stored")),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!("{SOURCE_REF}: the source Plan is not stored")),
+        "{out}"
+    );
+}
+
+/// Example 12.13.
+#[test]
+fn validate_refuses_a_source_ref_out_of_order() {
+    let project = with_test_plan(&example("12.1"));
+    project.write(SOURCE_REF, &example("12.13"));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(
+        stdout(&out).contains(&format!("{SOURCE_REF}:1:")),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn validate_refuses_a_pair_that_disagrees() {
+    let project = with_test_plan(&example("12.1"));
+    let (revised, _) = revised_plan(&project);
+    project.write(SOURCE, &revised);
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(
+        stdout(&out).contains("the two files disagree"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn validate_refuses_a_source_md_changed_after_it_was_stored() {
+    let project = with_test_plan(&example("12.1"));
+    project.write(SOURCE, &format!("{}\nEdited.\n", source_plan()));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(stdout(&out).contains("source.md changed after it was stored"));
+}
+
+#[test]
+fn validate_refuses_source_values_that_differ_from_source_ref() {
+    let project = with_test_plan(&example("12.1").replacen("Source-pr: 88", "Source-pr: 89", 1));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(
+        stdout(&out).contains(&format!(
+            "{TEST_PLAN}:4: `Source-pr` is `89`, and source.ref says `88`"
+        )),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn validate_refuses_a_test_plan_of_another_ticket() {
+    let project =
+        with_test_plan(&example("12.1").replacen("Ticket: SHOP-214", "Ticket: SHOP-215", 1));
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(
+        stdout(&out).contains("`Ticket` is `SHOP-215`"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn validate_refuses_without_a_tests_section() {
+    let project = with_test_plan(&example("12.1"));
+    project.write("invar.yaml", "");
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    assert!(
+        stdout(&out).contains("invar.yaml: there is no `tests` section"),
+        "{}",
+        stdout(&out)
+    );
+}
+
+#[test]
+fn validate_refuses_an_unusable_tests_section() {
+    let project = with_test_plan(&example("12.1"));
+    project.write("invar.yaml", "tests:\n  dir: tests\n");
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains(
+            "the test-plan commands need a usable `tests` section",
+        ));
+}
+
+// --- approve --------------------------------------------------------------------
+
+#[test]
+fn approve_shows_the_table_and_the_coverage_then_records_12_2() {
+    let project = with_test_plan(&example("12.1"));
+    let out = project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    let out = stdout(&out);
+    assert!(
+        out.contains(&format!("Test cases of SHOP-214 ({TEST_PLAN})")),
+        "{out}"
+    );
+    assert!(out.contains("  | T1 | AC1.R1, AC2.T1 |"), "{out}");
+    assert!(out.contains("  AC1     T1, T2, T3"), "{out}");
+    assert!(
+        out.contains("  AC1.R3  excluded: covered by the developer's"),
+        "{out}"
+    );
+    assert!(out.contains("  AC3     T4"), "{out}");
+    assert!(out.contains(&format!("approved: {TEST_PLAN}")), "{out}");
+    assert!(
+        out.contains(&format!("  Approved-checksum: {APPROVED_CHECKSUM}")),
+        "{out}"
+    );
+
+    // 12.2, but for who approved it and when.
+    let written = project.read(TEST_PLAN).unwrap();
+    let at = header_value(&written, "Approved-at");
+    let expected = example("12.2")
+        .replacen("Approved-by: rade", "Approved-by: dev", 1)
+        .replacen("Approved-at: 2026-12-21", &format!("Approved-at: {at}"), 1);
+    assert_eq!(written, expected);
+}
+
+#[test]
+fn approve_keeps_crlf() {
+    let project = with_test_plan(&example("12.1").replace('\n', "\r\n"));
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    let written = project.read(TEST_PLAN).unwrap();
+    assert!(written.contains("Status: approved\r\n"));
+    assert_eq!(
+        written.matches('\n').count(),
+        written.matches("\r\n").count()
+    );
+}
+
+/// The line and exit code of `plan approve` on an unchanged approval
+/// (`core/src/cli/plan/approve.rs`).
+#[test]
+fn approve_on_an_unchanged_approval_does_nothing() {
+    let project = with_test_plan(&example("12.2"));
+    let before = project.read(TEST_PLAN).unwrap();
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success()
+        .stdout(format!(
+            "already approved: {TEST_PLAN} — by rade on 2026-12-21, and the body is \
+             unchanged; nothing to do\n"
+        ));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), before);
+}
+
+#[test]
+fn approve_refuses_a_changed_approval_without_reapprove() {
+    let changed = example("12.2").replacen("| ci      |\n", "| nightly |\n", 1);
+    assert_ne!(changed, example("12.2"));
+    let project = with_test_plan(&changed);
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .failure()
+        .stderr(contains(
+            "the test plan changed after rade approved it on 2026-12-21",
+        ))
+        .stderr(contains("`--reapprove`"));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), changed);
+
+    project
+        .invar(&["test-plan", "approve", "SHOP-214", "--reapprove"])
+        .success()
+        .stdout(contains(
+            "re-approving: the test plan changed after rade approved it on 2026-12-21",
+        ))
+        .stdout(contains(format!("approved: {TEST_PLAN}")));
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
+#[test]
+fn approve_refuses_an_invalid_test_plan_with_its_problems() {
+    let project = with_test_plan(&with_table(&table_of("12.11")));
+    let out = project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .failure()
+        .stderr(contains("the test plan is not valid"));
+    assert!(stdout(&out).contains("`AC1.R5` is not an id of the source Plan"));
+    assert_eq!(
+        header_value(&project.read(TEST_PLAN).unwrap(), "Status"),
+        "draft"
+    );
+}
+
+#[test]
+fn approve_refuses_a_test_plan_with_no_source() {
+    let project = project();
+    project.write(TEST_PLAN, &example("12.1"));
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .failure()
+        .stdout(contains("the source Plan is not stored"));
+}
+
+// --- check ----------------------------------------------------------------------
+
+#[test]
+fn check_passes_12_2_and_prints_the_body() {
+    let project = with_test_plan(&example("12.2"));
+    let out = project.invar(&["test-plan", "check", "SHOP-214"]).success();
+    let out = stdout(&out);
+    let first = out.lines().next().unwrap();
+    assert_eq!(
+        first,
+        format!(
+            "ok: {TEST_PLAN} — approved by rade on 2026-12-21, unchanged since \
+             ({APPROVED_CHECKSUM}); source {REPOSITORY}#{PR} at {COMMIT}"
+        )
+    );
+    let body = &example("12.2")[example("12.2").find("## Test cases").unwrap()..];
+    assert!(out.ends_with(body), "{out}");
+}
+
+#[test]
+fn check_refuses_a_draft() {
+    let project = with_test_plan(&example("12.1"));
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains("the test plan is a draft"));
+}
+
+#[test]
+fn check_refuses_a_test_plan_changed_after_approval() {
+    let project = with_test_plan(&format!("{}- One more note.\n", example("12.2")));
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains("the test plan changed after rade approved it"));
+}
+
+#[test]
+fn check_refuses_a_source_line_changed_after_approval_in_both_files() {
+    let project = with_test_plan(&example("12.2").replacen("Source-pr: 88", "Source-pr: 89", 1));
+    project.write(SOURCE_REF, &example("12.12").replacen("88", "89", 1));
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains("the test plan changed after rade approved it"));
+}
+
+#[test]
+fn check_refuses_a_source_pair_that_does_not_hold() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(SOURCE, &format!("{}\nEdited.\n", source_plan()));
+    let out = project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains("the test plan cannot be checked"));
+    assert!(stdout(&out).contains("source.md changed after it was stored"));
+}
+
+#[test]
+fn check_refuses_a_missing_test_plan() {
+    let project = project();
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stdout(contains("there is no test plan for SHOP-214"));
+}
+
+#[test]
+fn check_does_not_apply_section_8_again() {
+    // Approved under these lists; then `orders` leaves them, and `check` still passes.
+    let project = with_test_plan(&example("12.2"));
+    project.write(
+        "invar.yaml",
+        &config().replace("[orders, checkout, account]", "[checkout]"),
+    );
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure();
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
