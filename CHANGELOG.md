@@ -20,8 +20,10 @@
   a `-` row for each id deliberately left out, with the reason. An approval
   checksum freezes it. The `tests` section lists `dir` and the closed lists
   `types`, `areas`, `levels` and `run` that a test plan's values come from;
-  `invar` now reads and validates it. The commands that use both come next
-  (#230). New contract `test-plan.md` 1.0.0; contract `invar-yaml.md` 2.13.0.
+  `invar` now reads and validates it. A section that breaks its rules never
+  makes `invar.yaml` invalid: every command warns, naming each problem, and only
+  the test-plan commands will refuse on it. The commands that use both come
+  next (#230). New contract `test-plan.md` 1.0.0; contract `invar-yaml.md` 2.13.0.
 
 ## 1.0.0 — 2026-12-13
 
