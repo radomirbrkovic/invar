@@ -30,6 +30,7 @@ mod plan;
 mod pr_body;
 mod results;
 mod review_input;
+mod test_plan;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -55,6 +56,10 @@ pub enum Command {
     /// Work with the Plan of a ticket: `.invar/plans/<TICKET>-<slug>/spec.md`.
     #[command(subcommand)]
     Plan(plan::Command),
+    /// Work with the test plan of a ticket, in a test repository:
+    /// `.invar/tests/<TICKET>/test-plan.md` and the Plan it is written from.
+    #[command(subcommand)]
+    TestPlan(test_plan::Command),
     /// Record and read the decision log: `.invar/decisions/`.
     ///
     /// What was built and why — or why it could not be — kept after the Plan
@@ -162,6 +167,7 @@ impl Cli {
         match self.command {
             Command::Hash(args) => hash::run(args).map(|()| ExitCode::SUCCESS),
             Command::Plan(command) => plan::run(command),
+            Command::TestPlan(command) => test_plan::run(command).map(|()| ExitCode::SUCCESS),
             Command::Decision(command) => decision::run(command).map(|()| ExitCode::SUCCESS),
             Command::Acceptance(command) => acceptance::run(command).map(|()| ExitCode::SUCCESS),
             Command::PrBody(args) => pr_body::run(args).map(|()| ExitCode::SUCCESS),

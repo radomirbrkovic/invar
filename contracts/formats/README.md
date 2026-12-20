@@ -14,7 +14,7 @@ contracts: changing one is a deliberate, versioned PR (see `../README.md`).
 | `approval-signature.md` | 1.1.1 | A signed approval: `.invar/approvers` (read from the base branch), the statement signed, `approval.sig`, how `plan approve` signs, and what a verifier checks | #154: `plan approve` signs; #168: `invar approval verify`, signed `Invar-Skip` and `Invar-Config` |
 | `plan-audit.md` | 1.1.1 | The Plan audit: its files under `.invar/out/<TICKET>-audit/`, its two passes (blind spots, then feasibility), the findings the auditor writes and their closed list of blocking kinds, the named notes, what it may change, the input combinations no case row covers, the report and its verdict, the line `plan approve` computes, and the files `plan guard` protects | #167: `invar plan audit begin`, `input`, `report`; `plan approve`; `plan guard`; #180: the blind-spot kinds and the uncovered combinations |
 | `plan-render.md` | 1.0.0 | `invar plan render --json`: a deterministic JSON description of a Plan for viewers: its state and checksums, sections, criteria with cases, transitions and diagrams, invariants, the audit line, locked test files and results per id | #181: `plan render`; read by the VS Code preview (#182) |
-| `test-plan.md` | 1.0.0 | A test plan in a test repository, `.invar/tests/<TICKET>/test-plan.md`: the header with its `Source-` fields and approval keys, the approval digest, the `## Test cases` table of test case rows and rows with id `-`, the optional prose sections, and the rule that every criterion, case and transition of the source Plan is covered or excluded | #229 (the format); #230: `invar test-plan validate`, `approve`, `check`; #241 (a changed Plan); #232 (results per test case) |
+| `test-plan.md` | 1.1.0 | A test plan in a test repository, `.invar/tests/<TICKET>/test-plan.md`: the header with its `Source-` fields and approval keys, the approval digest, the `## Test cases` table of test case rows and rows with id `-`, the optional prose sections, the rule that every criterion, case and transition of the source Plan is covered or excluded, the source files `source.md` and `source.ref`, what `source`, `approve` and `check` do, and what the guard denies | #229 (the format); #230: `invar test-plan source`, `validate`, `approve`, `check`, and `plan guard`; #241 (a changed Plan); #232 (results per test case) |
 | `test-results.md` | 1.3.1 | The subset of JUnit XML the core reads: test cases, outcomes, a failure's type and message, the path in `file`, the criterion, case and transition token, and every error | AT-6: `format/junit`; AT-8 reads the message; #183: case and transition tokens |
 
 ## Stability from Invar 1.0
@@ -39,9 +39,9 @@ Each file carries its own `Open questions` section. Live ones:
 
 - **A JSON Schema for `invar.yaml`** (`invar-yaml.md` OQ-1). Not needed by any
   M1 reader; no deadline.
-- **Signed test plan approvals** (`test-plan.md` OQ-1), whether `invar test-plan validate`
-  checks that an extended test exists (OQ-2), and re-approval and the return to draft
-  (OQ-3): for #230 and #241.
+- **Signed test plan approvals** (`test-plan.md` OQ-1): #230 did not take it.
+  Returning an approved test plan to draft when its Plan changed (OQ-3, the part left
+  open) is #241's.
 - **Relations between decision entries** (`decision-entry.md` OQ-1), such as
   `supersedes:`, for the post-MVP decision graph. No deadline.
 

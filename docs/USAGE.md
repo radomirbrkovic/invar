@@ -845,6 +845,34 @@ draft that is not valid yet is rendered with its problems. You do not need it in
 cycle; viewers run it for you. The format is
 [`contracts/formats/plan-render.md`](../contracts/formats/plan-render.md).
 
+## Test plans in a test repository
+
+A QA team that keeps its end-to-end tests in a repository of their own, such as
+`shop-e2e`, plans them per ticket from the application's approved Plan. The test
+repository's `invar.yaml` has a `tests` section listing `dir` and the values a test case
+may take (`types`, `areas`, `levels`, `run`). Four commands, run in the test repository:
+
+1. `invar test-plan source SHOP-214 --plan <PATH> --repository example/shop --pr 88
+   --commit <SHA>` stores the approved Plan of the pull request in
+   `.invar/tests/SHOP-214/source.md`, byte for byte, and where it was read in
+   `source.ref`. A draft Plan, or one changed after approval, is refused. Once the test
+   plan is approved, a different Plan is refused too: refreshing an approved test plan
+   comes later. Running it again with the same Plan and values restores the two files
+   if they were deleted or damaged.
+2. A test plan is written at `.invar/tests/SHOP-214/test-plan.md`: one row per test
+   case, naming the criteria, cases and transitions it covers, and a `-` row with the
+   reason for each one left out. `invar test-plan validate SHOP-214` checks that every
+   id of the Plan is covered or excluded, and that every value is on its list.
+3. The tester reads it and runs `invar test-plan approve SHOP-214`, which prints the
+   table and, for each id of the Plan, what covers it, then records the approval. Like
+   approving a Plan, it is a person's decision: an agent is denied it, and an approved
+   test plan is denied any edit.
+4. `invar test-plan check SHOP-214` passes only an approved test plan that has not
+   changed since, and prints it for whoever writes the tests.
+
+The format is [`contracts/formats/test-plan.md`](../contracts/formats/test-plan.md).
+Agents that write the test plan and the tests come in a later release.
+
 ## Commands you may run in a terminal
 
 You never need them inside Claude Code. They are useful in a shell or in CI (see

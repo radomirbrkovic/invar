@@ -25,6 +25,23 @@
   the test-plan commands will refuse on it. The commands that use both come
   next (#230). New contract `test-plan.md` 1.0.0; contract `invar-yaml.md` 2.13.0.
 
+- **`invar test-plan source`, `validate`, `approve` and `check`** (#230). In a
+  test repository, `source` stores the approved Plan of the application's pull
+  request beside the test plan, byte for byte, with where it was read
+  (`source.md` and `source.ref`); it refuses a draft or changed Plan, and a
+  different Plan under an approved test plan, naming both checksums, while the
+  pair the approved test plan names can always be restored.
+  `validate` checks a test plan's form, its source files and its values
+  against the `tests` lists, and that every criterion, case and transition of
+  the Plan is covered or excluded; a `test` path that names no file is a
+  warning; with no usable `tests` section it shows the minimal one to add.
+  `approve`, the tester's and denied to an agent, prints the table and
+  the coverage of each id, then records the approval; it writes no signature
+  and commits nothing. `check` passes only an approved, unchanged test plan and
+  prints its body. `invar plan guard` denies an agent's edit of the source
+  files, of an approved test plan or one whose `Status` cannot be read, and
+  approval values written into a draft one. Contract `test-plan.md` 1.1.0.
+
 ## 1.0.0 — 2026-12-13
 
 Invar 1.0. The on-disk formats are frozen: from now on a contract only adds,

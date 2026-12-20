@@ -113,6 +113,12 @@ pub enum Command {
     /// the other files (plan-audit.md §7.2). `invar config check`
     /// and `invar cycle check` in CI are the boundaries there.
     ///
+    /// In a test repository, a test plan's `source.md` and `source.ref` are denied always:
+    /// only `invar test-plan source` writes them. An approved `test-plan.md` is denied, as
+    /// is one whose `Status` cannot be read, and so is an edit that would approve a draft one or fill its approval values. A `Bash`
+    /// call that runs `invar test-plan approve` is denied as `plan approve` is
+    /// (test-plan.md §14). `invar test-plan check` is the boundary there.
+    ///
     /// Known limits, which no guard closes. The plugin's binary, its `hooks.json` and the
     /// project's `.claude/settings.json` can be changed from the agent's shell, and the
     /// guard fails open: a crash, a missing binary or the hook's timeout lets the call

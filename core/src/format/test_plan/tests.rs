@@ -1,0 +1,457 @@
+//! Tests for the test plan (contract `contracts/formats/test-plan.md`).
+//!
+//! The first group runs the contract's own examples, read straight out of the Markdown, so
+//! the specification and the implementation cannot drift apart unnoticed. The rest pin each
+//! rule down on its own.
+
+use std::fs;
+use std::path::Path;
+
+use super::table::parse_covers;
+use super::*;
+
+/// The block of `### <number> ` in the contract, fenced as `fence` (`markdown`, or `` for
+/// a bare block).
+fn block(number: &str, fence: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/test-plan.md");
+    let text = fs::read_to_string(path).unwrap();
+    let after = text
+        .split_once(&format!("### {number} "))
+        .unwrap_or_else(|| panic!("test-plan.md has no example {number}"))
+        .1;
+    let body = after
+        .split_once(&format!("```{fence}\n"))
+        .unwrap_or_else(|| panic!("example {number} has no ```{fence} block"))
+        .1;
+    body.split_once("\n```\n").unwrap().0.to_owned() + "\n"
+}
+
+pub(crate) fn example(number: &str) -> String {
+    block(number, "markdown")
+}
+
+/// The header of 12.1 and its `## Test cases` heading.
+fn header_of_12_1() -> String {
+    let full = example("12.1");
+    let end = full.find("## Test cases").unwrap();
+    full[..end].to_owned()
+}
+
+/// A table-only example under the header of 12.1.
+fn with_header(table: &str) -> String {
+    if table.starts_with("## Test cases") {
+        let mut header = header_of_12_1();
+        header.push_str(table);
+        header
+    } else {
+        format!("{}## Test cases\n\n{table}", header_of_12_1())
+    }
+}
+
+fn problems(text: &str) -> Vec<String> {
+    match TestPlan::parse(text) {
+        Ok(_) => Vec::new(),
+        Err(found) => found
+            .iter()
+            .map(|d| match d.line {
+                Some(line) => format!("{line}: {}", d.message),
+                None => d.message.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn valid(text: &str) -> TestPlan {
+    TestPlan::parse(text).unwrap_or_else(|found| panic!("expected valid:\n{found}"))
+}
+
+fn has(problems: &[String], text: &str) -> bool {
+    problems.iter().any(|problem| problem.contains(text))
+}
+
+// --- the contract's examples -------------------------------------------------------
+
+#[test]
+fn contract_12_1_a_draft() {
+    let plan = valid(&example("12.1"));
+    let header = plan.header();
+    assert_eq!(header.ticket, "SHOP-214");
+    assert_eq!(header.status, Status::Draft);
+    assert_eq!(header.source.repository, "example/shop");
+    assert_eq!(header.source.pr, "88");
+    assert_eq!(header.approved_checksum, None);
+    let ids: Vec<String> = plan.rows().iter().map(|row| row.id.to_string()).collect();
+    assert_eq!(ids, ["T1", "T2", "T3", "-", "T4"]);
+    let excluded = &plan.rows()[3];
+    assert_eq!(excluded.covers[0].to_string(), "AC1.R3");
+    assert!(excluded.test.starts_with("covered by the developer's"));
+    assert_eq!(
+        plan.rows()[2].extends(),
+        Some("tests/orders/cancel.spec.ts")
+    );
+    assert_eq!(plan.rows()[0].extends(), None);
+    assert!(plan.table().starts_with("| id | covers"));
+}
+
+#[test]
+fn contract_12_2_holds_the_approval_digest_of_12_1() {
+    let draft = valid(&example("12.1"));
+    let approved_header = example("12.2");
+    let recorded = approved_header
+        .lines()
+        .find_map(|line| line.strip_prefix("Approved-checksum: "))
+        .unwrap();
+    assert_eq!(draft.approval_digest(), recorded);
+
+    // Approving 12.1 as rade on 2026-12-21 gives 12.2's header, and the same body.
+    let mut approved = draft.clone();
+    approved
+        .approve("rade", "2026-12-21", &draft.approval_digest())
+        .unwrap();
+    let text = approved.to_text();
+    assert!(text.starts_with(&approved_header), "{text}");
+    assert_eq!(approved.body(), draft.body());
+    assert_eq!(valid(&text).approval_digest(), recorded);
+}
+
+#[test]
+fn contract_12_3_a_criterion_excluded_whole() {
+    let plan = valid(&with_header(&example("12.3")));
+    assert_eq!(plan.rows().len(), 3);
+    assert_eq!(plan.rows()[0].covers.len(), 4);
+}
+
+#[test]
+fn contract_12_4_a_gap_in_the_ids() {
+    let found = problems(&with_header(&example("12.4")));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, "`T3` is out of sequence"), "{found:?}");
+    assert!(has(&found, "this row is `T2`"), "{found:?}");
+}
+
+#[test]
+fn contract_12_5_columns_in_another_order() {
+    let found = problems(&with_header(&example("12.5")));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        has(&found, "the table's header must be exactly"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn contract_12_6_a_separator_and_an_empty_covers() {
+    let found = problems(&with_header(&example("12.6")));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        has(&found, "separate ids with a comma and one space"),
+        "{found:?}"
+    );
+    assert!(has(&found, "`covers` is empty"), "{found:?}");
+}
+
+#[test]
+fn contract_12_7_two_values_in_one_cell() {
+    let found = problems(&with_header(&example("12.7")));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        has(&found, "`type` holds one value, found `ui, api`"),
+        "{found:?}"
+    );
+    assert!(has(&found, "`run` holds one value"), "{found:?}");
+}
+
+#[test]
+fn contract_12_8_a_dash_row_with_a_placeholder_and_a_type() {
+    let found = problems(&with_header(&example("12.8")));
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(has(&found, "its `type` must be empty"), "{found:?}");
+    assert!(has(&found, "a placeholder"), "{found:?}");
+    assert!(
+        has(&found, "`T1` covers `AC2.T1`, which the `-` row"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn contract_12_9_approved_without_a_checksum_is_valid_in_form() {
+    let full = example("12.1");
+    let body = &full[full.find("## Test cases").unwrap()..];
+    let plan = valid(&format!("{}\n{body}", example("12.9")));
+    assert_eq!(plan.header().status, Status::Approved);
+    assert_eq!(plan.header().approved_checksum, None);
+}
+
+#[test]
+fn contract_12_10_a_short_commit_and_no_pr() {
+    let full = example("12.1");
+    let body = &full[full.find("## Test cases").unwrap()..];
+    let found = problems(&format!("{}\n{body}", example("12.10")));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(has(&found, "`Source-pr` has no value"), "{found:?}");
+    assert!(
+        has(
+            &found,
+            "`Source-commit` must be the pull request's head commit"
+        ),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn contract_12_11_is_valid_on_its_own() {
+    valid(&with_header(&example("12.11")));
+}
+
+#[test]
+fn contract_12_12_and_12_13_source_ref() {
+    let source = parse_ref(&block("12.12", "")).unwrap();
+    assert_eq!(source, valid(&example("12.1")).header().source);
+    let found = parse_ref(&block("12.13", "")).unwrap_err();
+    let messages: Vec<String> = found.iter().map(|d| d.message.clone()).collect();
+    assert!(
+        has(&messages, "`Source-pr` is out of order"),
+        "{messages:?}"
+    );
+    assert!(has(&messages, "a comment where"), "{messages:?}");
+}
+
+// --- the header ---------------------------------------------------------------------
+
+#[test]
+fn every_key_is_required_and_source_values_in_a_draft_too() {
+    let found =
+        problems("---\nTicket: SHOP-214\nStatus: draft\nSource-pr:\n---\n\n## Test cases\n");
+    for key in ["Source-repository", "Source-commit", "Source-checksum"] {
+        assert!(
+            has(&found, &format!("the header has no `{key}` key")),
+            "{found:?}"
+        );
+    }
+    for key in APPROVAL_KEYS {
+        assert!(
+            has(
+                &found,
+                &format!("no `{key}` key; add it with an empty value")
+            ),
+            "{found:?}"
+        );
+    }
+    assert!(has(&found, "`Source-pr` has no value"), "{found:?}");
+}
+
+#[test]
+fn source_values_are_held_to_their_rules() {
+    for (key, value) in [
+        ("Source-repository", "shop"),
+        ("Source-repository", "example/.."),
+        ("Source-repository", "-x/shop"),
+        ("Source-pr", "088"),
+        ("Source-pr", "0"),
+        ("Source-commit", "B479E652C1CD135CF9EB4FC13CBA0BCCA68CD7E3"),
+        (
+            "Source-checksum",
+            "a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3",
+        ),
+    ] {
+        let text = example("12.1");
+        let line = text.lines().find(|line| line.starts_with(key)).unwrap();
+        let found = problems(&text.replace(line, &format!("{key}: {value}")));
+        assert_eq!(found.len(), 1, "{key}: {value}: {found:?}");
+        assert!(has(&found, &format!("`{key}` must be")), "{found:?}");
+    }
+    // A 64-digit commit, from a SHA-256 repository, is one.
+    let text =
+        example("12.1").replace("b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3", &"ab".repeat(32));
+    valid(&text);
+}
+
+#[test]
+fn unknown_keys_and_comments_are_kept_through_an_approval() {
+    let text = example("12.1").replace(
+        "Status: draft\n",
+        "Status: draft # set by the gate\nReviewer: ana\r\n",
+    );
+    let mut plan = valid(&text);
+    let digest = plan.approval_digest();
+    plan.approve("rade", "2026-12-21", &digest).unwrap();
+    let written = plan.to_text();
+    assert!(written.contains("Status: approved # set by the gate\nReviewer: ana\r\n"));
+    assert_eq!(
+        written
+            .replace("Status: approved", "Status: draft")
+            .replace("Approved-by: rade", "Approved-by:")
+            .replace("Approved-at: 2026-12-21", "Approved-at:")
+            .replace(
+                &format!("Approved-checksum: {digest}"),
+                "Approved-checksum:"
+            ),
+        text
+    );
+}
+
+#[test]
+fn the_digest_ignores_header_order_and_blank_lines_before_the_body() {
+    let text = example("12.1");
+    let reordered = text
+        .replace("Source-pr: 88\n", "")
+        .replace("Status: draft\n", "Status: draft\nSource-pr: 88\n")
+        .replace("---\n\n## Test cases", "---\n\n\n\n## Test cases");
+    assert_eq!(
+        valid(&reordered).approval_digest(),
+        valid(&text).approval_digest()
+    );
+    let other_pr = text.replace("Source-pr: 88", "Source-pr: 89");
+    assert_ne!(
+        valid(&other_pr).approval_digest(),
+        valid(&text).approval_digest()
+    );
+}
+
+// --- the body -----------------------------------------------------------------------
+
+#[test]
+fn the_body_starts_with_test_cases() {
+    let found =
+        problems(&example("12.1").replace("## Test cases\n", "# SHOP-214\n\n## Test cases\n"));
+    assert!(
+        has(&found, "the body starts with `## Test cases`"),
+        "{found:?}"
+    );
+    let found = problems(&format!("{}\n", header_of_12_1().trim_end_matches("\n")));
+    assert!(has(&found, "the body is empty"), "{found:?}");
+}
+
+#[test]
+fn only_the_listed_headings_once_and_in_order() {
+    let text = example("12.1");
+    let found = problems(&text.replace("## Open questions", "## Risks"));
+    assert!(
+        has(&found, "`## Risks` is not a heading of a test plan"),
+        "{found:?}"
+    );
+    let found = problems(&text.replace("## Open questions", "## open questions"));
+    assert!(
+        has(&found, "write it exactly `## Open questions`"),
+        "{found:?}"
+    );
+    let found = problems(&format!("{text}\n## Notes for the writer\n- again\n"));
+    assert!(has(&found, "comes again, or out of order"), "{found:?}");
+    // Counted inside a fence too (D-4).
+    let found = problems(&text.replace(
+        "## Open questions\n",
+        "## Open questions\n```\n## Setup\n```\n",
+    ));
+    assert!(has(&found, "`## Setup` is not a heading"), "{found:?}");
+}
+
+#[test]
+fn test_cases_holds_one_table_and_nothing_else() {
+    let text = example("12.1");
+    let found = problems(&text.replace("## Test cases\n\n", "## Test cases\n\nThe cases:\n"));
+    assert!(
+        has(&found, "text between `## Test cases` and its table"),
+        "{found:?}"
+    );
+    let table = valid(&text).table().to_owned();
+    let found = problems(&text.replace(&table, &format!("{table}\nSee the notes.\n")));
+    assert!(has(&found, "text after the table"), "{found:?}");
+    let found = problems(&text.replace(&table, &format!("{table}\n{table}")));
+    assert!(has(&found, "a second table"), "{found:?}");
+    let found = problems(&text.replace("| T2 |", "  | T2 |"));
+    assert!(has(&found, "a table line is indented"), "{found:?}");
+    let found = problems(&text.replace(&table, ""));
+    assert!(has(&found, "`## Test cases` holds no table"), "{found:?}");
+}
+
+#[test]
+fn rows_have_seven_cells_and_a_delimiter_row() {
+    let text = example("12.1");
+    let found = problems(&text.replace("| T4 | AC3            |", "| T4 |"));
+    assert!(has(&found, "cells; every row has seven"), "{found:?}");
+    let found = problems(&text.replace("|----|", "|====|"));
+    assert!(has(&found, "the delimiter row"), "{found:?}");
+}
+
+#[test]
+fn ids_are_test_case_ids_or_a_hyphen() {
+    let text = example("12.1");
+    for (id, expected) in [
+        ("t1", "is not a test case id"),
+        ("T01", "is not a test case id"),
+        ("T0", "is not a test case id"),
+        ("—", "is not `-`"),
+        ("--", "is not `-`"),
+    ] {
+        let found = problems(&text.replacen("| T1 |", &format!("| {id} |"), 1));
+        assert!(has(&found, expected), "{id}: {found:?}");
+    }
+    let found = problems(&text.replacen("| T2 |", "| T1 |", 1));
+    assert!(has(&found, "`T1` appears twice"), "{found:?}");
+}
+
+#[test]
+fn covers_is_ids_separated_by_a_comma_and_a_space() {
+    for (cell, ok) in [
+        ("AC1", true),
+        ("AC1, AC1.R2, AC3.T1", true),
+        ("AC1, AC1", true),
+        ("AC1,AC2", false),
+        ("AC1 ,AC2", false),
+        ("AC1; AC2", false),
+        ("ac1", false),
+        ("AC01", false),
+        ("AC1.r2", false),
+        ("AC1.R", false),
+        ("AC1-R2", false),
+        ("R2", false),
+        ("", false),
+    ] {
+        assert_eq!(parse_covers(cell).is_ok(), ok, "{cell:?}");
+    }
+    assert_eq!(parse_covers("AC1, AC1").unwrap().len(), 1);
+}
+
+#[test]
+fn a_test_path_is_relative_with_forward_slashes() {
+    let text = example("12.1");
+    for path in [
+        "/tests/a.spec.ts",
+        "C:/tests/a.spec.ts",
+        "tests\\a.spec.ts",
+        "tests/",
+        "tests//a.spec.ts",
+        "./tests/a.spec.ts",
+        "tests/../a.spec.ts",
+    ] {
+        let found = problems(&text.replace("tests/orders/cancel.spec.ts", path));
+        assert!(
+            has(&found, "`test` is `new` or a path"),
+            "{path}: {found:?}"
+        );
+    }
+    let found = problems(&text.replacen("| new                           |", "|  |", 1));
+    assert!(has(&found, "`test` is empty"), "{found:?}");
+}
+
+#[test]
+fn a_dash_row_on_a_case_allows_its_criterion_by_its_other_cases() {
+    // §6.5: `- | AC1.R3` with a row naming the other cases.
+    valid(&with_header(
+        "| id | covers | type | area | level | test | run |\n\
+         |----|--------|------|------|-------|------|-----|\n\
+         | T1 | AC1.R1, AC1.R2, AC1.R4 | api | orders | smoke | new | ci |\n\
+         | -  | AC1.R3 | | | | left to the developer's tests | |\n",
+    ));
+}
+
+#[test]
+fn crlf_and_a_bom_round_trip() {
+    let text = format!("\u{FEFF}{}", example("12.1").replace('\n', "\r\n"));
+    let plan = valid(&text);
+    assert_eq!(plan.to_text(), text);
+    assert_eq!(
+        plan.approval_digest(),
+        valid(&example("12.1")).approval_digest()
+    );
+}

@@ -67,6 +67,15 @@ pub const ACCEPTANCE_SECTION_EXAMPLE: &str = "acceptance:\n  \
      dir: tests/Acceptance\n  \
      run: [\"vendor/bin/pest\", \"--colors=never\", \"--log-junit\", \"{report}\", \"{files}\"]";
 
+/// The minimal `tests` section, for a message that asks for one (§3.11): every key is
+/// required, so this is also the smallest section a test repository can use.
+pub const TESTS_SECTION_EXAMPLE: &str = "tests:\n  \
+     dir: tests\n  \
+     types: [ui, api]\n  \
+     areas: [orders, checkout, account]\n  \
+     levels: [smoke, regression]\n  \
+     run: [ci, nightly]";
+
 /// Top-level keys ignored silently, together with everything under them (§5):
 /// those of later milestones, and `scenarios`, retired in 2.11.0, which every
 /// config `invar init` wrote before then holds as `scenarios: false` (§5.1).

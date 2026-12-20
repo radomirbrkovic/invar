@@ -7,9 +7,17 @@
 //! part a command ever changes, and only that part is rewritten.
 
 use crate::diagnostics::Diagnostics;
+use crate::format::header::{self as lines, Dialect, HeaderLine, Line};
 use crate::format::values::{is_module, is_ticket};
 
-use super::Line;
+pub(super) use crate::format::header::{is_date, is_digest};
+
+/// How the shared header rules name the Plan's header in their messages.
+pub(super) const DIALECT: Dialect = Dialect {
+    document: "a Plan",
+    header: "the Plan header",
+    rule: "plan-header.md §4.2",
+};
 
 pub(super) const TICKET: &str = "Ticket";
 pub(super) const MODULE: &str = "Module";
@@ -133,189 +141,6 @@ impl Header {
     }
 }
 
-// --- one header line, kept verbatim ------------------------------------------
-
-/// A header line. `Field` keeps the exact spelling of everything around the
-/// value, so writing it back reproduces the original bytes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum HeaderLine {
-    /// `<key>:<sep><value><trailing><eol>` — `trailing` holds trailing
-    /// whitespace and an inline comment, if any.
-    Field {
-        key: String,
-        sep: String,
-        value: String,
-        trailing: String,
-        eol: String,
-    },
-    /// A blank line, a comment, or a line reported as invalid. Never touched.
-    Verbatim(Line),
-}
-
-impl HeaderLine {
-    pub(super) fn write_to(&self, out: &mut String) {
-        match self {
-            Self::Field {
-                key,
-                sep,
-                value,
-                trailing,
-                eol,
-            } => {
-                out.push_str(key);
-                out.push(':');
-                out.push_str(sep);
-                out.push_str(value);
-                out.push_str(trailing);
-                out.push_str(eol);
-            }
-            Self::Verbatim(line) => line.write_to(out),
-        }
-    }
-
-    /// A new `key: value` line right after this one, with its line ending.
-    pub(super) fn field_after(&self, key: &str, value: &str) -> Self {
-        let Self::Field { eol, .. } = self else {
-            unreachable!("only fields are followed by a new field");
-        };
-        Self::Field {
-            key: key.to_owned(),
-            sep: " ".to_owned(),
-            value: value.to_owned(),
-            trailing: String::new(),
-            eol: eol.clone(),
-        }
-    }
-
-    pub(super) fn key(&self) -> Option<&str> {
-        match self {
-            Self::Field { key, .. } => Some(key),
-            Self::Verbatim(_) => None,
-        }
-    }
-
-    /// Replace the value, keeping the key, the inline comment and the line
-    /// ending as they were.
-    pub(super) fn set_value(&mut self, new_value: &str) {
-        let Self::Field {
-            sep,
-            value,
-            trailing,
-            ..
-        } = self
-        else {
-            unreachable!("only fields have values");
-        };
-        if new_value.is_empty() {
-            // Back to the creation form, `Approved-by:`, unless a comment
-            // keeps the separator meaningful.
-            if trailing.is_empty() {
-                sep.clear();
-            }
-        } else {
-            if sep.is_empty() {
-                sep.push(' ');
-            }
-            // A comment written straight after the old empty value
-            // (`Key: # note`) must stay a comment after the new one.
-            if trailing.starts_with('#') {
-                trailing.insert(0, ' ');
-            }
-        }
-        *value = new_value.to_owned();
-    }
-}
-
-/// Parse one header line. Problems go into `found`; the line is kept either
-/// way, so a file with problems still round-trips.
-fn parse_line(line: &Line, number: usize, found: &mut Diagnostics) -> HeaderLine {
-    let text = line.text.as_str();
-    let verbatim = || HeaderLine::Verbatim(line.clone());
-
-    if text.trim().is_empty() || text.trim_start().starts_with('#') {
-        return verbatim();
-    }
-    if text.starts_with(char::is_whitespace) {
-        found.at(
-            number,
-            "header lines must not be indented: the Plan header is a flat list of \
-             `Key: value` lines, without nested values (plan-header.md §4.2)",
-        );
-        return verbatim();
-    }
-    let Some((key, rest)) = text.split_once(':') else {
-        found.at(
-            number,
-            format!(
-                "`{text}` is not a `Key: value` line; write it as `Key: value`, or as a `# comment`"
-            ),
-        );
-        return verbatim();
-    };
-    if !is_key(key) {
-        found.at(
-            number,
-            format!(
-                "`{key}` is not a valid header key; keys are letters, digits, `-`, `_` \
-                 and `.`, such as `Approved-by`"
-            ),
-        );
-        return verbatim();
-    }
-    if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
-        found.at(
-            number,
-            format!("put a space after the colon: `{key}: {rest}`"),
-        );
-        return verbatim();
-    }
-
-    let sep_len = rest.len() - rest.trim_start().len();
-    let (sep, after_sep) = rest.split_at(sep_len);
-    let value_part = &after_sep[..inline_comment_start(after_sep)];
-    let value = value_part.trim_end();
-    let trailing = &after_sep[value.len()..];
-
-    // Block scalars (`|`, `>`) and flow collections (`[`, `{`) are YAML
-    // structure, which the contract lets a parser reject (§4.2).
-    if value.starts_with(['|', '>', '[', '{']) {
-        found.at(
-            number,
-            format!(
-                "`{key}` has a YAML structure as its value; the Plan header takes \
-                 plain one-line values only (plan-header.md §4.2)"
-            ),
-        );
-    }
-
-    HeaderLine::Field {
-        key: key.to_owned(),
-        sep: sep.to_owned(),
-        value: value.to_owned(),
-        trailing: trailing.to_owned(),
-        eol: line.eol.clone(),
-    }
-}
-
-/// Where an inline comment starts: a `#` at the start, or one preceded by
-/// whitespace — as in YAML. `sha256:ab#` is a value; `x # note` is a comment.
-fn inline_comment_start(text: &str) -> usize {
-    let mut previous_is_space = true;
-    for (index, ch) in text.char_indices() {
-        if ch == '#' && previous_is_space {
-            return index;
-        }
-        previous_is_space = ch.is_whitespace();
-    }
-    text.len()
-}
-
-fn is_key(key: &str) -> bool {
-    let mut chars = key.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-}
-
 // --- the whole header ---------------------------------------------------------
 
 /// What [`parse`] makes of the header lines.
@@ -341,30 +166,12 @@ pub(super) struct Parsed {
 
 /// Parse the lines between the delimiters. `first_line` is the 1-based number
 /// of the first of them.
-pub(super) fn parse(lines: &[Line], first_line: usize, found: &mut Diagnostics) -> Parsed {
+pub(super) fn parse(header_lines: &[Line], first_line: usize, found: &mut Diagnostics) -> Parsed {
     let before = found.len();
-    let parsed: Vec<HeaderLine> = lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| parse_line(line, first_line + index, found))
-        .collect();
+    let parsed: Vec<HeaderLine> = lines::parse_lines(header_lines, first_line, DIALECT, found);
 
     // Values of the known keys, by key, with their line numbers.
-    let mut values: Vec<(&str, &str, usize)> = Vec::new();
-    for (index, line) in parsed.iter().enumerate() {
-        let HeaderLine::Field { key, value, .. } = line else {
-            continue;
-        };
-        let number = first_line + index;
-        if let Some((_, _, first)) = values.iter().find(|(seen, _, _)| *seen == key.as_str()) {
-            found.at(
-                number,
-                format!("`{key}` appears twice (first on line {first}); keep one of them"),
-            );
-            continue;
-        }
-        values.push((key, value, number));
-    }
+    let values = lines::fields(&parsed, first_line, found);
     let value_of = |key: &str| {
         values
             .iter()
@@ -525,47 +332,7 @@ pub(super) fn parse(lines: &[Line], first_line: usize, found: &mut Diagnostics) 
 
 // --- value formats (§5) --------------------------------------------------------
 
-/// `YYYY-MM-DD`, and a day that exists.
-pub(super) fn is_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return false;
-    }
-    let number = |range: std::ops::Range<usize>| -> Option<u32> {
-        let part = &value[range];
-        part.bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| part.parse().ok())
-            .flatten()
-    };
-    let (Some(year), Some(month), Some(day)) = (number(0..4), number(5..7), number(8..10)) else {
-        return false;
-    };
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=days).contains(&day)
-}
-
 /// 32 lowercase hex digits: 128 bits (§5).
 pub(super) fn is_approval_id(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-/// `sha256:` + 64 lowercase hex.
-pub(super) fn is_digest(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|hex| {
-        hex.len() == 64
-            && hex
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
+    lines::is_lower_hex(value, 32)
 }
