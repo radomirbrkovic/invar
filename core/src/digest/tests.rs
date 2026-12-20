@@ -504,3 +504,63 @@ fn digest_does_not_canonicalize_on_its_own() {
     // caller's job. Otherwise `invar hash` could not show what it hashed.
     assert_ne!(digest("alpha\r\n"), digest("alpha\n"));
 }
+
+// --- the test plan's approval digest (`test-plan.md` §5.2) -------------------
+
+/// The `markdown` block under `### <number> ` in `contracts/formats/test-plan.md`.
+fn test_plan_example(number: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/test-plan.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+    let after = text
+        .split_once(&format!("### {number} "))
+        .unwrap_or_else(|| panic!("test-plan.md has no example {number}"))
+        .1;
+    let block = after.split_once("```markdown\n").unwrap().1;
+    block.split_once("\n```\n").unwrap().0.to_owned() + "\n"
+}
+
+/// The header lines and the body of a test plan, split as `test-plan.md` §4 says.
+fn split_test_plan(file: &str) -> (Vec<&str>, &str) {
+    let rest = file.strip_prefix("---\n").expect("the first line is `---`");
+    let (header, body) = rest.split_once("\n---\n").expect("a closing `---`");
+    let body = body.trim_start_matches('\n');
+    (header.lines().collect(), body)
+}
+
+/// The value of `key` in the header lines.
+fn header_value<'a>(header: &[&'a str], key: &str) -> &'a str {
+    header
+        .iter()
+        .find_map(|line| line.strip_prefix(&format!("{key}:")))
+        .unwrap_or_else(|| panic!("no `{key}` in the header"))
+        .trim()
+}
+
+/// `test-plan.md` §5.2, applied to example 12.1, gives the `Approved-checksum` of 12.2, so
+/// that the example cannot drift from the rule or from the text it was computed over.
+#[test]
+fn test_plan_example_12_2_holds_the_approval_digest_of_12_1() {
+    const SOURCE: [&str; 4] = [
+        "Source-repository",
+        "Source-pr",
+        "Source-commit",
+        "Source-checksum",
+    ];
+    let draft = test_plan_example("12.1");
+    let approved = test_plan_example("12.2");
+    let (draft_header, body) = split_test_plan(&draft);
+    let (approved_header, _) = split_test_plan(&approved);
+
+    let mut text = String::new();
+    for key in SOURCE {
+        let value = header_value(&draft_header, key);
+        assert_eq!(value, header_value(&approved_header, key), "{key}");
+        text.push_str(&format!("{key}: {value}\n"));
+    }
+    text.push_str(&canonicalize(body));
+
+    assert_eq!(
+        digest(&text),
+        header_value(&approved_header, "Approved-checksum")
+    );
+}

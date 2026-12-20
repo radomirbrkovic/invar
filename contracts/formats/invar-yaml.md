@@ -1,12 +1,14 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.12.1 — Stability rule for Invar 1.0; no rule changes; see §11
+**Version:** 2.13.0 — the `tests` section; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
-mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`)
+mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`); #229 (the
+`tests` section of a test repository)
 **Read by:** the core (`format/config`; `invar done` for `done.*`; `plan approve`
-for `acceptance.required`; `invar acceptance lock` for `acceptance.dir` and `run`), the protocol skill (`review.offer`, M1-18), `invar review-input` (`review.test_paths`), any later
+for `acceptance.required`; `invar acceptance lock` for `acceptance.dir` and `run`), the protocol skill (`review.offer`, M1-18), `invar review-input` (`review.test_paths`), the `invar test-plan` commands (the `tests`
+section, #230; `test-plan.md`), any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made
@@ -31,7 +33,8 @@ round trip.
 read. Version 1.0.0 of this contract covered **light mode** (M1), which read
 four keys (unchanged in 2.0.0); 2.1.0 adds the two keys of the `done` section,
 and 2.2.0 the `acceptance` section. 2.11.0 retires `scenarios`: light mode is the
-only Plan shape, so there is no mode to choose (§5.1).
+only Plan shape, so there is no mode to choose (§5.1). 2.13.0 adds the `tests` section,
+which a test repository's test plans are checked against (§3.11).
 The rest of §6 is listed in §5 below so that a config written for a
 later milestone is read by this one without failing and without noise.
 
@@ -65,6 +68,11 @@ later milestone is read by this one without failing and without noise.
 | `approval.commit` | bool | `false` | Whether `plan approve` commits the approval without being given `--commit` |
 | `approval.commit_message` | string | `Approve plan {ticket}` | The message of that commit; `{ticket}` is replaced by the Plan's ticket id |
 | `cycle.required_paths` | list of strings | empty: nothing required | The paths a branch may change only through a cycle, or with a skip a person wrote, as `invar cycle check` reads them **from the base branch**; see §3.8 |
+| `tests.dir` | string | none: **required** in the section | Where new end-to-end tests go, relative to the project root; see §3.11 |
+| `tests.types` | list of strings | none: **required** in the section | The closed list of a test plan's `type` values |
+| `tests.areas` | list of strings | none: **required** in the section | The closed list of its `area` values |
+| `tests.levels` | list of strings | none: **required** in the section | The closed list of its `level` values |
+| `tests.run` | list of strings | none: **required** in the section | The closed list of its `run` values: where a test runs |
 
 A dotted key is a key inside a section: `review.offer` is written as
 
@@ -73,7 +81,7 @@ review:
   offer: true
 ```
 
-The sections `review`, `git`, `context`, `done`, `acceptance`, `approval` and `cycle` must be mappings
+The sections `review`, `git`, `context`, `done`, `acceptance`, `approval`, `cycle` and `tests` must be mappings
 when present. An empty section (`review:` with nothing under it) is the same as an
 absent one.
 
@@ -83,7 +91,7 @@ Retired in 2.11.0, and ignored silently whatever it holds (§5.1). It chose
 between light mode and a `.feature` workflow that was never built; acceptance
 tests are written by the test-writer in the project's own test framework, and
 there is one Plan shape. The section number is kept so that references to
-§3.2–§3.10 stay valid.
+§3.2–§3.11 stay valid.
 
 ### 3.2 `review.offer`
 
@@ -401,7 +409,8 @@ the stronger value weakens nothing:
 | `review.offer` from `true` to `false` | The main session stops offering the review before a pull request |
 
 Adding a key or a pattern, or changing a value the other way, is never weakening, and every
-key not in the list stays free to change. `review.test_paths` is not on the list (D-22). `git.base_branch` is not on the list, since no CI
+key not in the list stays free to change. `review.test_paths` is not on the list (D-22), and
+neither is the `tests` section (D-29). `git.base_branch` is not on the list, since no CI
 command reads it (§3.3.1); `config check` notes a change of it all the same. A whole `invar.yaml` removed is every weakening its
 keys allow. A change of `dir` or `run` is any change of its text, even one that names the
 same thing (`./tests/Acceptance`). A value of `fakes_allowed` is compared as text, so
@@ -516,6 +525,70 @@ ticket's locked file, changed as the Plan's `## Acceptance tests to change` decl
 judged here, with one more question: does it still hold the invariants it held before. The
 review stays advisory: nothing here blocks closing the cycle (L-7).
 
+### 3.11 The `tests` section
+
+*New in 2.13.0.* Read in a **test repository**: a repository of end-to-end tests, separate
+from the application repository whose Plans it tests. A test plan there
+(`test-plan.md`) gives each test case a `type`, an `area`, a `level` and a `run` place, and
+this section holds the closed list of each, and the directory new tests go in.
+
+```yaml
+tests:
+  dir: tests                          # required
+  types: [ui, api]                    # required
+  areas: [orders, checkout, account]  # required
+  levels: [smoke, regression]         # required
+  run: [ci, nightly]                  # required
+```
+
+**Absent means the previous behavior.** The `invar test-plan` commands (#230) refuse, and
+the message names the section and shows the minimal form to add. Nothing else reads the
+section, and every other command behaves as before. A section in which every key is empty
+is the same as an absent one (D-3).
+
+**Every key is required** when the section is present (D-28). A present section with one of
+them missing, or empty, is unusable (below), and the problem names the key.
+
+**A section that breaks these rules is unusable, never invalid** (D-30). It does not make
+`invar.yaml` invalid: the file loads, every other key is read, and every command but the
+test-plan commands goes on, with one warning per problem on stderr:
+
+```
+warning: invar.yaml: the `tests` section cannot be used: `tests.levels` is required: the closed list of values a test plan may use, such as `[smoke, regression]`; the test-plan commands refuse until it is fixed (invar-yaml.md §3.11)
+```
+
+The test-plan commands refuse, naming every problem. Whatever YAML the section holds is
+read this way: a string, a list or a number where the mapping should be, a number or a
+boolean where a string should be. What breaks §2 is still an error of the whole file, inside
+the section as anywhere: a YAML syntax error, a duplicated key. Unknown keys under `tests`
+are warnings, as in every section (§6), and leave the section usable.
+
+**`dir`** has the rules of `acceptance.dir` (§3.6): relative to the project root, not empty,
+not absolute, with no `..` segment and no trailing separator. Whether the directory exists
+is not checked here. A test plan's `test` path need not be under it (`test-plan.md` D-6).
+
+**`types`, `areas`, `levels` and `run`** are each a **closed list** of values:
+
+- a list with at least one element; a string is an error with its own message saying to
+  write a list, as for `cycle.required_paths` (§3.8);
+- each value matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`: it starts with a letter or a digit,
+  and holds only letters, digits, `.`, `_` and `-`. A value is read from a cell of a
+  test plan's table, so it can hold no `|`, comma or whitespace;
+- no value appears twice in one list, compared exactly. Values are case-sensitive: `UI`
+  and `ui` are two values, and a test plan's `ui` matches only `ui`.
+
+The same value may stand in two lists: a `smoke` level and a `smoke` run place are
+unrelated.
+
+**The closed lists are what `invar` checks; the rules for using them stay prose.** A
+project's own conventions, such as a `TAGGING.md` that says which tests are `smoke` or how
+an area maps to directories, are for the agents and the people who write test plans and
+tests to read. The core reads no such file, and checks a test plan's values only against
+these lists (D-28).
+
+The section is read wherever `invar.yaml` is, so an application repository may hold it too;
+it has no effect there until a test plan is written in it.
+
 ## 4. Value rules
 
 These apply to every key in §3.
@@ -575,7 +648,7 @@ version of `invar` must not break an older one.
 
 - The warning names the key by its full dotted path (`review.ofer`,
   `senarios`), so a typo is easy to find.
-- Unknown keys are reported at the top level and inside the seven sections
+- Unknown keys are reported at the top level and inside the eight sections
   this version reads. Keys inside an ignored subtree (`lint.rules.…`) are never reported;
   that subtree belongs to a later milestone as a whole.
 - The value of an unknown key is not validated. It may be any YAML.
@@ -592,6 +665,9 @@ Each of these is a distinct failure, so a caller can tell them apart:
 | **Missing** | No `invar.yaml` in the project root | The path it looked for, and that `invar init` creates it |
 | **Unreadable** | The file exists but cannot be read (permissions, a directory of that name) | The path and the operating system's reason |
 | **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8, a `review.test_paths` that breaks §3.10 | The path, the line and column where YAML reports one, and what is wrong |
+
+A `tests` section that breaks §3.11 is not among them: the file loads, with a warning
+per problem, and only the test-plan commands refuse (§3.11, D-30).
 
 An invalid file reports every problem with a known key's value in one message
 where it can. A YAML syntax error stops reading at the first one, because what
@@ -829,6 +905,31 @@ developer either gives the command (`--acceptance-run`, with `--acceptance-dir`)
 written, so a section init writes is always valid. The core still guesses no command and no
 directory (A-2), and init still runs nothing. The meaning of an absent section does not
 change: the default comes from what init writes, not from how a missing section is read.
+
+**D-28 — The `tests` section is closed lists, every key required, and nothing more**
+(2.13.0). A test plan is as checkable as the Plan only if its values are: a `type` that
+could be anything would let `ui`, `UI` and `e2e-ui` mean one thing, and no command could
+say a test plan is complete. So the values come from lists the team writes once, and a
+value off the list is refused. Every key is required because a section with a list missing
+would leave a column of every test plan unchecked, and a default list would be a guess the
+core cannot make, as for `acceptance.run` (A-2). How a team decides which value a test
+gets is judgement, and stays prose in the team's own files, which the agents read.
+
+**D-29 — The `tests` section is not on the weakening list** (2.13.0). §3.9 lists the changes
+that switch a check off. Removing the section does not: the test-plan commands then refuse
+(§3.11), so it fails closed. Adding a value to a list widens what a test plan may say, not
+what is checked, and every row is still checked against the list and the source Plan
+(`test-plan.md` §8). Changing `dir` moves where new tests go, which no check depends on.
+
+**D-30 — An unusable `tests` section is a warning, not an invalid file** (2.13.0). Until
+2.13.0 `tests` was an unknown key: a warning, and its value never validated, so a file
+holding any `tests` value was valid. From Invar 1.0 a valid file may not become invalid
+([the rule](README.md#stability-from-invar-10)), and an invalid `invar.yaml` stops every
+command and hook, in an application repository too, where nothing uses the section. So a
+section that breaks §3.11 leaves the file valid and reads as unusable: every command warns,
+naming each problem, and the test-plan commands, the only ones that need it, refuse. It
+fails closed where it matters, and nowhere else. Only §3.11's rules are relaxed this way;
+§2 holds for the whole document, as it always did.
 
 ## 9. Open questions
 
@@ -1079,7 +1180,91 @@ review:
 
 **Why:** the value is a list of patterns; one pattern is written `["tests/"]`.
 
+### 10.18 Valid — a `tests` section
+
+<!-- example: valid-tests -->
+```yaml
+tests:
+  dir: tests
+  types: [ui, api]
+  areas: [orders, checkout, account]
+  levels: [smoke, regression]
+  run: [ci, nightly]
+```
+
+Reads as written. No warnings.
+
+### 10.19 Valid, with a warning — `tests` without `levels`
+
+<!-- example: unusable-tests-no-levels -->
+```yaml
+tests:
+  dir: tests
+  types: [ui, api]
+  areas: [orders]
+  run: [ci]
+```
+
+**Why:** every key of the section is required when it is present (§3.11, D-28): without
+`levels`, no test plan's `level` could be checked. The file loads; every command warns
+that the section cannot be used, and the test-plan commands refuse (D-30).
+
+### 10.20 Valid, with a warning — a list written as one string
+
+<!-- example: unusable-tests-string -->
+```yaml
+tests:
+  dir: tests
+  types: ui, api
+  areas: [orders]
+  levels: [smoke]
+  run: [ci]
+```
+
+**Why:** `types` is a list; two values are written `[ui, api]`. The string is never split.
+The section is unusable, as in 10.19.
+
+### 10.21 Valid, with warnings — a value with a space, a value twice, an empty list
+
+<!-- example: unusable-tests-values -->
+```yaml
+tests:
+  dir: tests
+  types: [ui, ui]
+  areas: [orders, "order history"]
+  levels: []
+  run: [ci]
+```
+
+**Why:** three problems, three warnings: `ui` appears twice in `types`; `order history`
+holds a space, which no cell of a test plan can match as one value; and `levels` is empty.
+The section is unusable, as in 10.19.
+
 ## 11. Version history
+
+**2.13.0 — the `tests` section (#229).**
+
+- §3, new §3.11: the `tests` section of a test repository: `dir`, and the closed lists
+  `types`, `areas`, `levels` and `run` that a test plan's values come from
+  (`test-plan.md` 1.0.0). Every key is required when the section is present; each list has
+  at least one value, no value twice, and values of letters, digits, `.`, `_` and `-`. A
+  project's own tagging rules stay prose. A section that breaks these rules is unusable,
+  not invalid: every command warns, naming each problem, and only the test-plan commands
+  refuse. §3.9: the section is not a weakening. §6: eight sections. §7: an unusable section
+  is not an invalid file. New D-28 to D-30, examples 10.18 to 10.21.
+- The core reads and validates the section (`format/config`); the commands that use it
+  come with #230.
+
+**Why:** a test plan planned from an approved Plan should be as checkable as the Plan, and
+its `type`, `area`, `level` and `run` values can only be checked against lists the team
+wrote down (#229).
+
+**Compatibility:** absent means the previous behavior: no command but the test-plan
+commands reads the section, and they refuse without it. Every file that was valid stays
+valid, and every command but the test-plan commands behaves as before. A file with a
+`tests` key, which an earlier `invar` reported as an unknown key, is now read: a section
+that follows §3.11 loads with no warning, and one that does not loads with a warning per
+problem instead of the unknown-key warning (D-30).
 
 **2.12.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
