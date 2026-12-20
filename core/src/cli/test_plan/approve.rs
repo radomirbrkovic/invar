@@ -17,9 +17,22 @@ pub struct Args {
     /// approval no `invar test-plan approve` recorded.
     #[arg(long)]
     pub reapprove: bool,
+
+    /// Report as `/invar:test-approve` needs it: a refusal is printed on stdout as
+    /// `error: …`, and the exit code is 0.
+    ///
+    /// A skill's shell block that exits non-zero is dropped by Claude Code with its
+    /// output, so the refusal would never reach the tester.
+    #[arg(long)]
+    pub skill: bool,
 }
 
 pub fn run(args: Args) -> Result<()> {
+    let skill = args.skill;
+    crate::cli::for_skill(skill, approve(args))
+}
+
+fn approve(args: Args) -> Result<()> {
     let (root, cwd, paths) = locate(&args.ticket)?;
     let config = crate::cli::config(&root)?;
 
