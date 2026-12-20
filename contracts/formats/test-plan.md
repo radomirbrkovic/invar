@@ -312,9 +312,11 @@ two of them is read once.
 **Not covered means not covered.** A `-` row on a criterion excludes the criterion **and
 every case and transition of it**; a `-` row on a case or a transition excludes that id
 alone. A test case row that names an excluded id is an error at its line: `- | AC2` with
-`T4 | AC2.R1`, or `- | AC1.R3` with `T2 | AC1.R3`. The reverse is allowed: `- | AC1.R3`
-with `T1 | AC1` says the criterion is tested and that one of its cases is left to another
-kind of test.
+`T4 | AC2.R1`, or `- | AC1.R3` with `T2 | AC1.R3`. Excluding one case of a criterion
+whose other cases are tested is allowed: `- | AC1.R3` with `T1 | AC1.R1, AC1.R2, AC1.R4`
+says the criterion is tested, case by case, and that one of its cases is left to another
+kind of test. Naming `AC1` alone in `T1` would not do: it covers the criterion, not its
+cases (§8, D-7).
 
 ### 6.6 `## Notes for the writer` and `## Open questions`
 
@@ -355,8 +357,8 @@ refusals are #230's.
 
 **The values are on their lists.** `type`, `area`, `level` and `run` of every test case row
 are values of `tests.types`, `tests.areas`, `tests.levels` and `tests.run`, compared exactly.
-Without a `tests` section the command refuses and shows the section to add
-(`invar-yaml.md` §3.11).
+Without a `tests` section the command refuses and shows the section to add; with one
+that cannot be used, it refuses and names each problem (`invar-yaml.md` §3.11, D-30).
 
 **The ids exist.** Every id in a `covers` cell, of a test case row or of a row with id `-`,
 is a criterion, a case or a transition of the source Plan.
@@ -497,8 +499,10 @@ Approved-checksum:
 | T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |
 
 ## Notes for the writer
-- T1 and T2 create their order through the API and cancel it in the order page; the
+- T1 creates an unpaid order through the API and cancels it from the order page; the
   stock is read back through the API, not from the page.
+- T2 pays its order first, then sends the cancel request through the API: the order page
+  shows no Cancel button for a paid order, so there is nothing to press.
 - T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`
   fixture.
 
@@ -512,8 +516,17 @@ through its cases, `AC1.R3` excluded, `AC2` and its transitions by `T1` to `T3`,
 
 ### 12.2 Valid — the same test plan after `invar test-plan approve`
 
-Only the header changes. The checksum is the real approval digest (§5.2) of the four
-`Source-` lines and the body of 12.1.
+Only the header changes. The checksum is the real approval digest (§5.2) of 12.1:
+
+1. take the four `Source-` lines of 12.1's header, in the order of §5.2, each as
+   `<key>: <value>` and a `\n`;
+2. take 12.1's body: from `## Test cases`, the first non-blank line after the closing
+   `---`, to the end of the block, and canonicalize it (§4d);
+3. append the canonical body to the four lines, and take the §4d digest of the result,
+   as `invar hash` does for a file holding exactly that text.
+
+A core test (`core/src/digest/tests.rs`) builds that text from the two examples and
+compares the digest with the one below, so the example cannot drift from the rule.
 
 ```markdown
 ---
@@ -525,7 +538,7 @@ Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e
 Status: approved
 Approved-by: rade
 Approved-at: 2026-12-21
-Approved-checksum: sha256:0090e7a6b4dd06525b7110ce4267e9cd63e7534fb7b8f2ea8d0f52fbc209c5fb
+Approved-checksum: sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594
 ---
 ```
 

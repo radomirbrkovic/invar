@@ -547,7 +547,21 @@ section, and every other command behaves as before. A section in which every key
 is the same as an absent one (D-3).
 
 **Every key is required** when the section is present (D-28). A present section with one of
-them missing, or empty, is an error naming it.
+them missing, or empty, is unusable (below), and the problem names the key.
+
+**A section that breaks these rules is unusable, never invalid** (D-30). It does not make
+`invar.yaml` invalid: the file loads, every other key is read, and every command but the
+test-plan commands goes on, with one warning per problem on stderr:
+
+```
+warning: invar.yaml: the `tests` section cannot be used: `tests.levels` is required: the closed list of values a test plan may use, such as `[smoke, regression]`; the test-plan commands refuse until it is fixed (invar-yaml.md §3.11)
+```
+
+The test-plan commands refuse, naming every problem. Whatever YAML the section holds is
+read this way: a string, a list or a number where the mapping should be, a number or a
+boolean where a string should be. What breaks §2 is still an error of the whole file, inside
+the section as anywhere: a YAML syntax error, a duplicated key. Unknown keys under `tests`
+are warnings, as in every section (§6), and leave the section usable.
 
 **`dir`** has the rules of `acceptance.dir` (§3.6): relative to the project root, not empty,
 not absolute, with no `..` segment and no trailing separator. Whether the directory exists
@@ -650,7 +664,10 @@ Each of these is a distinct failure, so a caller can tell them apart:
 |---|---|---|
 | **Missing** | No `invar.yaml` in the project root | The path it looked for, and that `invar init` creates it |
 | **Unreadable** | The file exists but cannot be read (permissions, a directory of that name) | The path and the operating system's reason |
-| **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8, a `review.test_paths` that breaks §3.10, a `tests` section that breaks §3.11 | The path, the line and column where YAML reports one, and what is wrong |
+| **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8, a `review.test_paths` that breaks §3.10 | The path, the line and column where YAML reports one, and what is wrong |
+
+A `tests` section that breaks §3.11 is not among them: the file loads, with a warning
+per problem, and only the test-plan commands refuse (§3.11, D-30).
 
 An invalid file reports every problem with a known key's value in one message
 where it can. A YAML syntax error stops reading at the first one, because what
@@ -903,6 +920,16 @@ that switch a check off. Removing the section does not: the test-plan commands t
 (§3.11), so it fails closed. Adding a value to a list widens what a test plan may say, not
 what is checked, and every row is still checked against the list and the source Plan
 (`test-plan.md` §8). Changing `dir` moves where new tests go, which no check depends on.
+
+**D-30 — An unusable `tests` section is a warning, not an invalid file** (2.13.0). Until
+2.13.0 `tests` was an unknown key: a warning, and its value never validated, so a file
+holding any `tests` value was valid. From Invar 1.0 a valid file may not become invalid
+([the rule](README.md#stability-from-invar-10)), and an invalid `invar.yaml` stops every
+command and hook, in an application repository too, where nothing uses the section. So a
+section that breaks §3.11 leaves the file valid and reads as unusable: every command warns,
+naming each problem, and the test-plan commands, the only ones that need it, refuse. It
+fails closed where it matters, and nowhere else. Only §3.11's rules are relaxed this way;
+§2 holds for the whole document, as it always did.
 
 ## 9. Open questions
 
@@ -1167,9 +1194,9 @@ tests:
 
 Reads as written. No warnings.
 
-### 10.19 Invalid — `tests` without `levels`
+### 10.19 Valid, with a warning — `tests` without `levels`
 
-<!-- example: invalid-tests-no-levels -->
+<!-- example: unusable-tests-no-levels -->
 ```yaml
 tests:
   dir: tests
@@ -1179,11 +1206,12 @@ tests:
 ```
 
 **Why:** every key of the section is required when it is present (§3.11, D-28): without
-`levels`, no test plan's `level` could be checked.
+`levels`, no test plan's `level` could be checked. The file loads; every command warns
+that the section cannot be used, and the test-plan commands refuse (D-30).
 
-### 10.20 Invalid — a list written as one string
+### 10.20 Valid, with a warning — a list written as one string
 
-<!-- example: invalid-tests-string -->
+<!-- example: unusable-tests-string -->
 ```yaml
 tests:
   dir: tests
@@ -1194,10 +1222,11 @@ tests:
 ```
 
 **Why:** `types` is a list; two values are written `[ui, api]`. The string is never split.
+The section is unusable, as in 10.19.
 
-### 10.21 Invalid — a value with a space, a value twice, an empty list
+### 10.21 Valid, with warnings — a value with a space, a value twice, an empty list
 
-<!-- example: invalid-tests-values -->
+<!-- example: unusable-tests-values -->
 ```yaml
 tests:
   dir: tests
@@ -1207,8 +1236,9 @@ tests:
   run: [ci]
 ```
 
-**Why:** three problems, reported together: `ui` appears twice in `types`; `order history`
+**Why:** three problems, three warnings: `ui` appears twice in `types`; `order history`
 holds a space, which no cell of a test plan can match as one value; and `levels` is empty.
+The section is unusable, as in 10.19.
 
 ## 11. Version history
 
@@ -1218,8 +1248,10 @@ holds a space, which no cell of a test plan can match as one value; and `levels`
   `types`, `areas`, `levels` and `run` that a test plan's values come from
   (`test-plan.md` 1.0.0). Every key is required when the section is present; each list has
   at least one value, no value twice, and values of letters, digits, `.`, `_` and `-`. A
-  project's own tagging rules stay prose. §3.9: the section is not a weakening. §6: eight
-  sections. §7: an invalid section is an error. New D-28 and D-29, examples 10.18 to 10.21.
+  project's own tagging rules stay prose. A section that breaks these rules is unusable,
+  not invalid: every command warns, naming each problem, and only the test-plan commands
+  refuse. §3.9: the section is not a weakening. §6: eight sections. §7: an unusable section
+  is not an invalid file. New D-28 to D-30, examples 10.18 to 10.21.
 - The core reads and validates the section (`format/config`); the commands that use it
   come with #230.
 
@@ -1229,9 +1261,10 @@ wrote down (#229).
 
 **Compatibility:** absent means the previous behavior: no command but the test-plan
 commands reads the section, and they refuse without it. Every file that was valid stays
-valid. A file with a `tests` key, which an earlier `invar` reported as an unknown key, is
-now read; one whose `tests` section breaks §3.11 is invalid, where it used to be valid
-with a warning.
+valid, and every command but the test-plan commands behaves as before. A file with a
+`tests` key, which an earlier `invar` reported as an unknown key, is now read: a section
+that follows §3.11 loads with no warning, and one that does not loads with a warning per
+problem instead of the unknown-key warning (D-30).
 
 **2.12.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
