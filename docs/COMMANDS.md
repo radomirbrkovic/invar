@@ -28,6 +28,7 @@ build until this page says so.
 
 - [Your slash commands](#your-slash-commands)
 - [CLI commands you may run](#cli-commands-you-may-run)
+- [Commands for a test repository](#commands-for-a-test-repository)
 - [Commands for CI](#commands-for-ci)
 - [Commands that hooks and agents run](#commands-that-hooks-and-agents-run)
 
@@ -530,6 +531,87 @@ file and what its lock line records. For debugging.
 
 ---
 
+## Commands for a test repository
+
+A test repository, such as `shop-e2e`, holds the tests a QA team writes against an
+application's approved Plans. Each ticket has a test plan,
+`.invar/tests/<TICKET>/test-plan.md`, beside the Plan it is written from. The tester
+approves it; the tests are then written from it. Here `<TICKET>` is a ticket id only.
+The format is [`test-plan.md`](../contracts/formats/test-plan.md), and the lists the
+values come from are the `tests` section of `invar.yaml`
+([`invar-yaml.md`](../contracts/formats/invar-yaml.md) §3.11).
+
+### `invar test-plan source`
+
+Store the approved Plan a test plan is written from, byte for byte, and where it was
+read. The Plan must be approved and unchanged since, and be the ticket's. Under an
+approved test plan a different Plan is refused, naming both checksums. Prints `stored`,
+`unchanged`, or `replaced` with the earlier checksum and the new one.
+
+- **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA>`
+- **Who runs it**: the skill that fetches the Plan from the application's pull request;
+  you.
+- **When**: before the test plan is written, and when the Plan of a draft test plan
+  changes.
+- **Flags**:
+  - `--plan <PATH>`: the Plan as fetched from the pull request.
+  - `--repository <OWNER/REPO>`: the application repository.
+  - `--pr <N>`: the number of the pull request.
+  - `--commit <SHA>`: the commit the Plan was read at, 40 or 64 hex digits.
+- **Reads**: the Plan at `--plan`, and `test-plan.md` for its `Status`.
+- **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref`, as a pair
+  ([`test-plan.md`](../contracts/formats/test-plan.md) §13).
+
+### `invar test-plan validate`
+
+Check a test plan: its form, its source files, its values against the `tests` lists, and
+that every criterion, case and transition of the source Plan is covered by a test case
+or excluded with a reason. Every problem is reported in one run as `path:line: what to
+change`. A `test` path that names no file is a warning.
+
+- **Usage**: `invar test-plan validate <TICKET>`
+- **Who runs it**: the agent that writes the test plan; you.
+- **When**: on a draft test plan, before approval.
+- **Flags**: none.
+- **Reads**: `test-plan.md`, `source.md`, `source.ref` and `invar.yaml`.
+- **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §7, §8).
+
+### `invar test-plan approve`
+
+Approve a test plan: validate it, print its table of test cases and, for each
+criterion, case and transition of the source Plan, the test cases that cover it or why
+it is excluded; then record the approval in the header. The body stays byte-identical.
+On an approved test plan that is unchanged it prints `already approved: …` and changes
+nothing, as `invar plan approve` does.
+
+- **Usage**: `invar test-plan approve <TICKET> [--reapprove]`
+- **Who runs it**: you, the tester, from a terminal; developer-only.
+- **When**: on a draft test plan you agree with; with `--reapprove`, on an approved one
+  that changed.
+- **Flags**:
+  - `--reapprove`: replace the approval of a test plan changed since, or one whose
+    approval values are missing.
+- **Reads**: `test-plan.md`, `source.md`, `source.ref`, `invar.yaml` and
+  `git config user.name`.
+- **Writes**: the header's `Status`, `Approved-by`, `Approved-at` and
+  `Approved-checksum`. No signature and no commit
+  ([`test-plan.md`](../contracts/formats/test-plan.md) §5.3).
+
+### `invar test-plan check`
+
+The gate before any test is written: passes only an approved test plan that still
+matches its `Approved-checksum`, with a source Plan that still holds. Prints `ok: …` and
+the test plan's body.
+
+- **Usage**: `invar test-plan check <TICKET>`
+- **Who runs it**: the agent that writes the tests, as its first step; you.
+- **When**: after the test plan is approved.
+- **Flags**: none.
+- **Reads**: `test-plan.md`, `source.md` and `source.ref`.
+- **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §5.4).
+
+---
+
 ## Commands for CI
 
 Optional checks a team runs on a binary the agent cannot change, against the pull
@@ -612,7 +694,8 @@ you can see what a hook or an agent is doing.
 
 Deny an agent's `Write` or `Edit` of an approved Plan, a locked test, approval values in
 a draft, a weakening of `invar.yaml`, the deny rule in `.claude/settings.json` or an
-audit's baseline and report; and deny a `Bash` call that runs one of the developer's
+audit's baseline and report, a test plan's source files, an approved test plan, or
+approval values in a draft one; and deny a `Bash` call that runs one of the developer's
 commands or writes an `Invar-Skip:` or `Invar-Config:` trailer. A convenience: the
 checksum and the digests are the boundary.
 
