@@ -10,6 +10,9 @@
 //! - JUnit XML test results (§14.2)              — AT-6, [`junit`]
 //! - the Plan audit's `findings.md`              — #167, [`audit`]
 //!
+//! [`header`] holds what the Plan and the test plan share: a `---`-delimited header
+//! of `Key: value` lines, kept verbatim.
+//!
 //! The specifications live in `contracts/formats/`; this module implements
 //! them and must not drift from them. A change here that changes what a file
 //! may contain is a public-contract change, not an implementation detail.
@@ -24,6 +27,7 @@ pub mod audit;
 pub mod config;
 pub mod decision;
 pub mod glob;
+pub mod header;
 pub mod junit;
 pub mod lock;
 pub mod plan;

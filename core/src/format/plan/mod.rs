@@ -44,8 +44,8 @@ mod sections;
 mod tests;
 
 use std::fmt;
-use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 pub use cases::{Case, Cell, Transition, cells as row_cells, is_delimiter};
@@ -56,7 +56,9 @@ pub use sections::{ACCEPTANCE_TESTS_TO_CHANGE, Section};
 
 use crate::diagnostics::Diagnostics;
 
-use header::HeaderLine;
+use crate::format::header::{self as document, HeaderLine, Line};
+
+pub(super) use crate::format::header::split_lines;
 
 /// One section of [`Plan::body_parts`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,9 +71,6 @@ pub struct BodySection<'a> {
     /// it before the next `## `.
     pub after: &'a str,
 }
-
-/// Exactly this, and nothing else, opens and closes the header (§4.1).
-const DELIMITER: &str = "---";
 
 /// A parsed Plan that satisfies the contract, ready to be read, changed in
 /// its command-written fields, and written back.
@@ -187,17 +186,7 @@ impl Plan {
     /// renamed over the old one. A crash halfway leaves the old Plan intact,
     /// never half an approval.
     pub fn write(&self, path: &Path) -> io::Result<()> {
-        let temporary = temporary_path(path);
-        let result = (|| {
-            let mut file = File::create(&temporary)?;
-            file.write_all(self.to_text().as_bytes())?;
-            file.sync_all()?;
-            fs::rename(&temporary, path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        result
+        document::write_atomically(path, &self.to_text())
     }
 
     // --- reading -------------------------------------------------------------
@@ -526,88 +515,32 @@ fn analyze(text: &str, unnumbered: Unnumbered) -> Analysis {
         },
     };
 
-    let (bom, text) = match text.strip_prefix('\u{FEFF}') {
-        Some(rest) => (true, rest),
-        None => (false, text),
-    };
-    let lines = split_lines(text);
-
-    // §4.1: the very first line is the opening delimiter.
-    match lines.first() {
-        Some((first, _)) if *first == DELIMITER => {}
-        Some((first, _)) => {
-            let hint = if first.trim().is_empty() {
-                "remove the blank lines above it"
-            } else if first.trim() == DELIMITER {
-                "remove the spaces around it"
-            } else {
-                "a Plan starts with its header, between two `---` lines"
-            };
-            found.at(1, format!("the first line must be exactly `---`; {hint}"));
-            return stop(found);
-        }
-        None => {
-            found.general("the file is empty; a Plan starts with a `---` line");
-            return stop(found);
-        }
-    }
-
-    // §4.1: the header ends at the next line that is exactly `---`. Any
-    // later `---` is body content.
-    let Some(closing_index) = lines
-        .iter()
-        .skip(1)
-        .position(|(text, _)| *text == DELIMITER)
-        .map(|position| position + 1)
-    else {
-        found.at(
-            1,
-            "the header opened here is never closed; add a line that is exactly `---` \
-             after the last header key",
-        );
+    let Some(split) = document::split(text, header::DIALECT, &mut found) else {
         return stop(found);
     };
-
-    let to_line = |(text, eol): &(&str, &str)| Line {
-        text: (*text).to_owned(),
-        eol: (*eol).to_owned(),
-    };
-    let header_raw: Vec<Line> = lines[1..closing_index].iter().map(to_line).collect();
-    let parsed = header::parse(&header_raw, 2, &mut found);
-
-    // Everything after the closing line, as one verbatim string. Its byte
-    // offset is the sum of the lines before it.
-    let consumed: usize = lines[..=closing_index]
-        .iter()
-        .map(|(text, eol)| text.len() + eol.len())
-        .sum();
-    let rest = text[consumed..].to_owned();
-    let rest_first_line = closing_index + 2;
+    let parsed = header::parse(&split.header, 2, &mut found);
+    let rest = split.rest;
+    let rest_first_line = split.rest_first_line;
 
     // §4.3, D-1: the body starts at the first non-blank line.
     let mut body_start = rest.len();
-    let mut offset = 0;
-    for (index, (line, eol)) in split_lines(&rest).into_iter().enumerate() {
-        if !line.trim().is_empty() {
-            body_start = offset;
-            // The approval digest hashes this line and the body as one text,
-            // so here it would stand in for the header's value (D-19). What
-            // canonicalization strips does not count: a BOM in front of it, and
-            // whitespace after it.
-            let line = line.strip_prefix('\u{FEFF}').unwrap_or(line).trim_end();
-            if matches!(line, "Acceptance: required" | "Acceptance: skipped") {
-                found.at(
-                    rest_first_line + index,
-                    format!(
-                        "the body cannot start with `{line}`: that line belongs in the \
-                         header, where `plan approve` writes it (plan-header.md D-19). \
-                         Remove it"
-                    ),
-                );
-            }
-            break;
+    if let Some((offset, index, line)) = document::first_non_blank(&rest) {
+        body_start = offset;
+        // The approval digest hashes this line and the body as one text,
+        // so here it would stand in for the header's value (D-19). What
+        // canonicalization strips does not count: a BOM in front of it, and
+        // whitespace after it.
+        let line = line.strip_prefix('\u{FEFF}').unwrap_or(line).trim_end();
+        if matches!(line, "Acceptance: required" | "Acceptance: skipped") {
+            found.at(
+                rest_first_line + index,
+                format!(
+                    "the body cannot start with `{line}`: that line belongs in the \
+                     header, where `plan approve` writes it (plan-header.md D-19). \
+                     Remove it"
+                ),
+            );
         }
-        offset += line.len() + eol.len();
     }
 
     let unnumbered_allowed = match unnumbered {
@@ -619,10 +552,10 @@ fn analyze(text: &str, unnumbered: Unnumbered) -> Analysis {
 
     let plan = parsed.header.map(|header| Plan {
         header,
-        bom,
-        opening: to_line(&lines[0]),
+        bom: split.bom,
+        opening: split.opening,
         header_lines: parsed.lines,
-        closing: to_line(&lines[closing_index]),
+        closing: split.closing,
         rest,
         body_start,
         sections,
@@ -663,23 +596,7 @@ impl Approval {
     /// asks it before it writes, and `plan approve` asks it first of all, before
     /// a person is shown anything to approve.
     pub fn check(&self) -> Result<(), String> {
-        let by = self.by.as_str();
-        if by.trim().is_empty() || by != by.trim() {
-            return Err(format!(
-                "the approver's name must be non-empty, without surrounding spaces: {by:?}"
-            ));
-        }
-        if by.contains(['\n', '\r']) || by.contains(" #") || by.contains("\t#") {
-            return Err(format!(
-                "the approver's name cannot be written into the header as it is: {by:?}"
-            ));
-        }
-        if !header::is_date(&self.at) {
-            return Err(format!(
-                "the approval date must be `YYYY-MM-DD`: {:?}",
-                self.at
-            ));
-        }
+        document::check_approver(&self.by, &self.at)?;
         if !header::is_digest(&self.checksum) {
             return Err(format!(
                 "the checksum must be `sha256:` and 64 lowercase hex digits: {:?}",
@@ -740,64 +657,4 @@ impl std::error::Error for PlanError {
             Self::Invalid { problems, .. } => Some(problems),
         }
     }
-}
-
-// --- lines, kept with their own endings --------------------------------------
-
-/// One line and the exact terminator that ended it: `\n`, `\r\n`, `\r`, or
-/// nothing on a last line without one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Line {
-    pub(super) text: String,
-    pub(super) eol: String,
-}
-
-impl Line {
-    fn write_to(&self, out: &mut String) {
-        out.push_str(&self.text);
-        out.push_str(&self.eol);
-    }
-}
-
-/// Split into `(text, terminator)` pairs. All three terminators are accepted
-/// (§3), and each line keeps its own: a file with mixed endings writes back
-/// with the same mix. Concatenating the pairs gives back the input.
-fn split_lines(text: &str) -> Vec<(&str, &str)> {
-    let bytes = text.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\n' => {
-                lines.push((&text[start..index], &text[index..index + 1]));
-                index += 1;
-                start = index;
-            }
-            b'\r' => {
-                let end = if bytes.get(index + 1) == Some(&b'\n') {
-                    index + 2
-                } else {
-                    index + 1
-                };
-                lines.push((&text[start..index], &text[index..end]));
-                index = end;
-                start = index;
-            }
-            _ => index += 1,
-        }
-    }
-    if start < bytes.len() {
-        lines.push((&text[start..], ""));
-    }
-    lines
-}
-
-/// `spec.md` → `.spec.md.invar-tmp`, beside it.
-fn temporary_path(path: &Path) -> PathBuf {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    path.with_file_name(format!(".{name}.invar-tmp"))
 }
