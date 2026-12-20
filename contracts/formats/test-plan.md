@@ -1,0 +1,662 @@
+# Contract: the test plan
+
+**Version:** 1.0.0 — initial version; see §11
+**Status:** stable
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
+**Implements:** #229 (the format of a test plan, and the `tests` section of
+`invar.yaml`); builds on `plan-header.md` (the header, the approval keys, the ids of
+criteria, cases and transitions, what counts as content, the placeholders) and
+`invar-yaml.md` §3.11 (the closed lists a test plan's values come from)
+**Read by:** the core (`invar test-plan validate`, `approve` and `check`, #230; the
+refresh of a changed Plan, #241; results per test case, #232), the agents that write a
+test plan and its tests (as prose, #231), any later reimplementation
+
+> Changing this file is a **public-contract change** (§14.3). It is made deliberately, in
+> its own PR, with the reason recorded, the version bumped, and every reader updated in the
+> same PR. New optional keys and new optional sections may be added at any time under one
+> rule: **an absent key means the previous behavior.**
+
+---
+
+## 1. Scope
+
+One file, `.invar/tests/<TICKET>/test-plan.md`, in a **test repository**: a repository of
+end-to-end tests, separate from the application repository where the ticket's Plan was
+written and approved.
+
+An approved Plan already says what "done" means for a ticket: numbered criteria, their
+cases and their transitions (`plan-header.md` §6.4, §6.7). A tester plans end-to-end tests
+from it. The test plan is that plan, written down as explicitly as the Plan: one row per
+test case, each naming the ids of the Plan it covers, and one row for each id it
+deliberately does not cover, saying why. The tester approves it, a checksum freezes it, and
+the tests are written against it.
+
+The test plan is **written by an agent or by the tester**, not by `invar`. What this
+contract fixes is the header, the one table, the two optional prose sections, and the
+approval. What `invar` checks against the source Plan is stated in §8, as the rule
+`invar test-plan validate` applies (#230).
+
+Nothing in the application repository reads a test plan or waits for one. The Plan is read
+from the application's pull request, and is stored next to the test plan as `source.md`
+(#230); this contract names that file and does not specify it.
+
+## 2. Path and directory name
+
+```
+.invar/tests/<TICKET>/test-plan.md
+```
+
+- `<TICKET>` matches `^[A-Z][A-Z0-9]*-[0-9]+$`, as in `plan-header.md` §2.
+- The file is always named `test-plan.md`. Other files may sit beside it, `source.md`
+  first among them (#230).
+- The directory name is the ticket id and nothing else: there is no slug. `Ticket` in the
+  header must equal it (§5.1).
+
+## 3. Encoding and line endings
+
+As `plan-header.md` §3: UTF-8, an optional BOM ignored, `\n`, `\r\n` and `\r` all accepted
+when parsing, digests computed over canonicalized text (§4d).
+
+## 4. File structure
+
+```
+[1] opening delimiter   required   --- as the first line
+[2] header              required   Key: value lines (§5)
+[3] closing delimiter   required   ---
+[4] body                required   ## Test cases, then the optional sections (§6)
+```
+
+### 4.1 Delimiters
+
+Exactly as `plan-header.md` §4.1. The first line of the file, after a BOM, is exactly
+`---`; leading blank lines are an error. The header ends at the first later line that is
+exactly `---`. Any later `---` is body content.
+
+### 4.2 Header
+
+Exactly as `plan-header.md` §4.2: one `Key: value` per line, scalar values only; keys
+matched case-sensitively against §5; unknown keys permitted and preserved on write; a
+duplicated key an error; comments (`# …`) permitted and preserved; a key may be present with
+an empty value where §5 allows it. A value is read without the whitespace around it and
+without a trailing comment.
+
+### 4.3 Body
+
+Everything from the **first non-blank line after the closing delimiter** to the end of the
+file, as `plan-header.md` §4.3 and its D-1. Blank lines between the delimiter and
+`## Test cases` are not part of the body.
+
+## 5. Header fields
+
+| Field | Required | Allowed values | Written by |
+|---|---|---|---|
+| `Ticket` | yes, with a value | `^[A-Z][A-Z0-9]*-[0-9]+$`; equal to the directory name (§2) | Agent or tester |
+| `Source-repository` | yes, with a value | The application repository, `<owner>/<repo>`: `^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`, the repository part not `.` or `..` | Agent or tester; `invar test-plan source` records the same value (#230) |
+| `Source-pr` | yes, with a value | The pull request in that repository the Plan was read from: a positive integer with no leading zero | As above |
+| `Source-commit` | yes, with a value | The pull request's head commit the Plan was read at: 40 or 64 lowercase hex digits | As above |
+| `Source-checksum` | yes, with a value | The Plan's `Approved-checksum` (`plan-header.md` §5): `sha256:` + 64 lowercase hex | As above |
+| `Status` | yes, with a value | `draft` or `approved`, lowercase, exactly | `invar test-plan approve` sets `approved`; the agent or tester writes `draft` on creation |
+| `Approved-by` | key present always; value only when `Status: approved` | Non-empty; a git `user.name` | **Command only** (`invar test-plan approve`) |
+| `Approved-at` | key present always; value only when `Status: approved` | `YYYY-MM-DD` | **Command only** |
+| `Approved-checksum` | key present always; value only when `Status: approved` | `sha256:` + 64 lowercase hex: the approval digest (§5.2) | **Command only** |
+
+**The four `Source-` fields have values from creation, in a draft too** (D-2). A test plan
+is always written against one Plan, read at one commit of one pull request; a draft that
+does not say which cannot be checked against it, even for form.
+
+**The three approval keys are present from creation, with empty values**, for the reason of
+`plan-header.md` D-3: a missing key and an empty value would otherwise be indistinguishable.
+
+**"Command only" is a protocol rule, not an enforcement**, as in `plan-header.md` §5. What
+makes an edit after approval detectable is `Approved-checksum` (§5.2).
+
+### 5.1 Consistency rules
+
+- `Status: draft` — the three approval values are expected to be empty. A draft that holds
+  some is not an error: approving overwrites them, and while `Status` says `draft` they
+  mean nothing.
+- `Status: approved` — `Approved-by`, `Approved-at` and `Approved-checksum` are non-empty.
+- `Ticket` equals the directory name.
+
+**Form and approval are checked by different commands**, as in `plan-header.md` §5.1 and
+its D-11. `invar test-plan validate` checks form: the path (§2), the structure (§3, §4),
+every required key and the format of every non-empty value (§5), `Ticket` against the
+directory name, and the body (§6, §7), then the source Plan (§8). An `approved` test plan
+with an empty approval value is refused by `invar test-plan check` and by
+`invar test-plan approve` (#230), not by `validate` (example 10.9).
+
+### 5.2 The approval digest
+
+`Approved-checksum` is the §4d digest of this text:
+
+```
+Source-repository: <value>
+Source-pr: <value>
+Source-commit: <value>
+Source-checksum: <value>
+<the canonical body>
+```
+
+The four lines are always these, in this order, whatever order the header holds them in,
+each with the value as read (§4.2), one space after the colon, and a `\n` after it whatever
+line ending the file uses; then the body (§4.3), canonicalized.
+
+**The `Source-` lines are covered because they say which Plan was tested** (D-1). Changing
+any of them after approval, to point the test plan at another Plan, makes the approval
+stale, as changing a row does. The other header lines are not covered: `Ticket` is fixed by
+the directory, `Status` and the approval values are what the approval writes, and unknown
+keys are not part of what was approved.
+
+### 5.3 What approval writes
+
+`invar test-plan approve <TICKET>` (#230) is the tester's gate. It is a person's command,
+as `plan approve` is: an agent is denied it, and so is an edit of an approved test plan
+(#230). It validates the
+test plan (§5.1), then writes:
+
+- `Status: approved`;
+- `Approved-by`: `git config user.name`, as `plan-header.md` §5.3 step 3 reads it;
+- `Approved-at`: today's date, `YYYY-MM-DD`, as there;
+- `Approved-checksum`: the approval digest (§5.2).
+
+Nothing else changes: not the other header lines, not their comments, not the line endings,
+not one byte of the body. A test plan approval writes **no `Approval-id` and no signature**,
+even when `approval.signed` is on in the test repository's `invar.yaml` (OQ-1). What
+re-approving an approved test plan does, and what returns one to draft after the Plan
+changed, are #230's and #241's to specify (OQ-3).
+
+## 6. The body
+
+```markdown
+## Test cases
+
+| id | covers | type | area | level | test | run |
+|----|--------|------|------|-------|------|-----|
+| T1 | …      | …    | …    | …     | …    | …   |
+
+## Notes for the writer
+…
+
+## Open questions
+…
+```
+
+### 6.1 Headings
+
+A **level-2 heading** is a line, its trailing whitespace trimmed, that is exactly `##` or
+starts with `## `. Every such line in the body is one, inside a fenced code block too: the
+core does not track fences here, so two implementations cannot disagree about where a
+section ends. Headings of other levels (`#`, `###`) are prose.
+
+The body holds these level-2 headings, written exactly, case-sensitively, each at most
+once and in this order:
+
+| Heading | Required |
+|---|---|
+| `## Test cases` | **Yes**, and it is the body's first line |
+| `## Notes for the writer` | No |
+| `## Open questions` | No |
+
+Any other level-2 heading is an error, and so is any of these out of order or repeated
+(D-4). A section runs from its heading to the next level-2 heading or the end of the file.
+
+### 6.2 `## Test cases`
+
+The section holds **one table and nothing else**:
+
+- between the heading and the table, blank lines only;
+- the table: a run of consecutive lines each starting with `|` in the first column;
+- after the table, blank lines only, up to the next heading or the end of the file.
+
+A line of any other text in the section is an error: before the table it is a table that
+does not start under the heading, and after it a second table or a note in the wrong place.
+A table line that is indented, or a section with no table, is an error too.
+
+### 6.3 The table
+
+Read as a case table is in `plan-header.md` §6.7, rules 1, 2 and 4:
+
+1. A row's cells are what lies between its `|`s. The leading `|` is required and a trailing
+   `|` is optional. `\|` is a `|` inside a cell, not a cell boundary. A cell is read
+   without the spaces and tabs around it; a cell with nothing left is **empty**.
+2. The first row is the **header**. It has exactly seven cells, which are exactly, in this
+   order, case-sensitively:
+
+   ```
+   id | covers | type | area | level | test | run
+   ```
+
+   A column missing, added, renamed (`Id`, `cover`) or moved is an error at the header's
+   line (D-3).
+3. The second row is the **delimiter row**: seven cells, each one or more `-`, with an
+   optional `:` at either end.
+4. At least one more row follows. Each is a **test case row** (§6.4) or a **row with id
+   `-`** (§6.5), and has exactly seven cells.
+
+### 6.4 A test case row
+
+| Column | Holds |
+|---|---|
+| `id` | `T` and a positive integer with no leading zero: `T1`, `T2`, … |
+| `covers` | One or more ids of the source Plan (below). Not empty |
+| `type` | One value of `tests.types` in `invar.yaml` |
+| `area` | One value of `tests.areas` |
+| `level` | One value of `tests.levels` |
+| `test` | `new`, or the path of an existing test this test case extends (below) |
+| `run` | One value of `tests.run`: where the test runs |
+
+**The ids** are unique, contiguous from `T1`, and in table order, counting test case rows
+only: a row with id `-` between `T2` and `T3` neither takes a number nor leaves a gap.
+`T0`, `T01`, `t1`, `T 1` and `T1.` are not ids. A test case is referred to by its id,
+alone: `T3` is unique within the ticket's test plan, and a JUnit test names it so (#232).
+
+**`covers`** names ids of the source Plan: a criterion, a case or a transition, as
+`plan-header.md` §6.7 writes them.
+
+```
+covers         = plan-ref *(", " plan-ref)
+plan-ref       = criterion-id / case-ref / transition-ref
+case-ref       = criterion-id "." case-id
+transition-ref = criterion-id "." transition-id
+criterion-id   = "AC" number
+case-id        = "R" number
+transition-id  = "T" number
+number         = %x31-39 *DIGIT
+```
+
+- Several ids are separated by a comma and one space, as invariant ids are in an `inv`
+  cell (`plan-header.md` §6.7). `AC1,AC2`, `AC1 ,AC2`, `AC1;AC2` and `AC1 AC2` are
+  errors.
+- An id named twice in one cell is read once, as `INV-1, INV-1` is. The order of the ids is
+  free.
+- `ac1`, `AC01`, `AC1.r2`, `AC1.R`, `AC1-R2` and `R2` alone are errors.
+- Naming a criterion and one of its cases in one row (`AC1, AC1.R2`) is allowed.
+
+**`type`, `area`, `level` and `run`** hold one value each: a cell that is empty, or that
+holds a comma or whitespace, is an error, since no value of a closed list has either
+(`invar-yaml.md` §3.11). Whether the value is on its list is checked against `invar.yaml`
+(§8), case-sensitively: `UI` is not `ui`.
+
+**`test`** is exactly `new`, for a test to be written, or a path, for an existing test the
+test case extends:
+
+- relative to the root of the test repository, with `/` separators;
+- not absolute: no leading `/` or `\`, and no drive letter (`C:`);
+- no backslash, no empty segment (`//`), no `.` or `..` segment, no trailing `/`.
+
+The path need not be under `tests.dir` (D-6). Whether the file exists is not checked by
+this contract (OQ-2). A test file at the root named `new` cannot be named: `new` is always
+the keyword.
+
+### 6.5 A row with id `-`
+
+A row whose `id` cell is exactly `-` (a hyphen-minus; `—`, `–` and `--` are errors) says
+that ids of the source Plan are **deliberately not covered** by this test plan, and why.
+
+| Column | Holds |
+|---|---|
+| `id` | `-` |
+| `covers` | The ids not covered, in the grammar of §6.4. Not empty |
+| `type`, `area`, `level`, `run` | Empty |
+| `test` | **The reason** they are not covered |
+
+**The reason** is content (`plan-header.md` §6, D-14: a letter or digit left after HTML
+comments, list markers and checkboxes are removed) and is not a placeholder: the
+placeholders are those of `plan-header.md` §6.4 (`_none_`, `none`, `n/a`, `tbd` and `todo`,
+in any capitalisation, with any emphasis or trailing punctuation, when they are the whole
+cell). Why the reason stands in the `test` cell and not in a column of its own is D-5.
+
+A row with id `-` may stand anywhere in the table, and there may be several. One id named in
+two of them is read once.
+
+**Not covered means not covered.** A `-` row on a criterion excludes the criterion **and
+every case and transition of it**; a `-` row on a case or a transition excludes that id
+alone. A test case row that names an excluded id is an error at its line: `- | AC2` with
+`T4 | AC2.R1`, or `- | AC1.R3` with `T2 | AC1.R3`. The reverse is allowed: `- | AC1.R3`
+with `T1 | AC1` says the criterion is tested and that one of its cases is left to another
+kind of test.
+
+### 6.6 `## Notes for the writer` and `## Open questions`
+
+Optional, after the table, in this order. Free prose for whoever writes the tests: setup the
+tests share, data they need, what the tester still has to settle. The core does not read
+them. Absent means none, and a present section with no content means none as well.
+
+They are part of the body, so `Approved-checksum` covers them: the notes the writer follows
+are notes the tester approved.
+
+## 7. Problems `validate` reports from the file alone
+
+Each at its line, every one in one run, as `plan validate` reports a Plan's (`plan-header.md`
+§6):
+
+- a header that breaks §4 or §5: a missing key, an empty required value, a value of the
+  wrong form, `Ticket` against the directory name;
+- a body that does not start with `## Test cases`, another level-2 heading, the optional
+  headings out of order or repeated;
+- text in `## Test cases` other than the one table, an indented table line, no table;
+- a header row that is not the seven columns in order, a missing or malformed delimiter
+  row, no row after it, a row with another number of cells;
+- an `id` that is neither a test case id nor `-`; test case ids that repeat, leave a gap or
+  are out of order;
+- a `covers` cell that is empty or breaks the grammar;
+- in a test case row: an empty `type`, `area`, `level` or `run`, or one with a comma or
+  whitespace; a `test` cell that is neither `new` nor a valid path; an excluded id named
+  (§6.5);
+- in a row with id `-`: a non-empty `type`, `area`, `level` or `run`; a reason that is not
+  content or is a placeholder.
+
+## 8. Against the source Plan and `invar.yaml`
+
+The rule `invar test-plan validate` applies (#230), after §7, with the source Plan stored as
+`.invar/tests/<TICKET>/source.md` and the test repository's `invar.yaml`. This contract
+states it so that the format and the check mean the same; the command, its messages and its
+refusals are #230's.
+
+**The values are on their lists.** `type`, `area`, `level` and `run` of every test case row
+are values of `tests.types`, `tests.areas`, `tests.levels` and `tests.run`, compared exactly.
+Without a `tests` section the command refuses and shows the section to add
+(`invar-yaml.md` §3.11).
+
+**The ids exist.** Every id in a `covers` cell, of a test case row or of a row with id `-`,
+is a criterion, a case or a transition of the source Plan.
+
+**Everything is covered or excluded** (D-7):
+
+- **A criterion** is covered when a test case row names it, or names one of its cases or
+  transitions; or excluded when a `-` row names it.
+- **A case or a transition** is covered when a test case row names it **itself**; or
+  excluded when a `-` row names it or its criterion. A test case row that names only the
+  criterion does not cover the criterion's cases and transitions.
+
+Every criterion, every case and every transition of the source Plan is covered or excluded.
+One that is neither is an error, named by its id.
+
+## 9. Decisions and their reasons
+
+**D-1 — The approval digest covers the `Source-` lines** (1.0.0). A test plan is approved as
+a plan for one Plan, read at one commit. If those lines could change after approval, a test
+plan approved against one revision of the Plan could be pointed at another and still read as
+approved. They are covered the way `plan-header.md` covers `Acceptance` (its D-19): a fixed
+set of header lines, in a fixed order, before the body. Order fixed by the contract, not by
+the file, so that reordering the header changes nothing.
+
+**D-2 — The `Source-` values are required in a draft.** A test plan is written from a Plan;
+the `Source-` lines say which. Leaving them empty until approval would let a draft be written
+from a Plan nobody recorded, and §8 could not be checked before the gate, which is when the
+tester needs it.
+
+**D-3 — One table, its columns fixed in name and order.** The table is what a person reads
+at the gate and what a command checks. Fixed columns mean every test plan reads the same way,
+a diff between two of them is meaningful, and a parser needs no judgement to find a column.
+Optional columns can be added later under "absent means the previous behavior".
+
+**D-4 — Only the listed headings.** The prose sections hold notes, not decisions; a free set
+of headings would invite a second table, or the rows themselves written as prose, which no
+check would read. Two named, optional sections are enough for notes and open questions. A
+later version may add a heading; a file without it keeps its meaning.
+
+**D-5 — The reason of a `-` row stands in its `test` cell, not in an eighth column.** The
+`test` cell says how an id is tested; for an id that is not, the reason is the answer to the
+same question. An eighth column would be empty in every test case row, and widen every table
+for the rows that are usually the fewest. The placeholders are those of `plan-header.md`
+§6.4, not a list of this contract's own: "not covered, because TBD" is as empty here as
+"TBD" is as a criterion.
+
+**D-6 — A `test` path need not be under `tests.dir`.** `dir` is where new tests go. A test
+plan often extends a test that predates the section, or that lives elsewhere by the team's
+convention, and refusing it would push the tester to write `new` for a test that already
+exists.
+
+**D-7 — A case or transition is covered only by name; a criterion by any of its ids.** A
+criterion with cases is its cases: a test that covers one of them tests the criterion, so
+naming `AC1` beside `AC1.R1` adds nothing. The reverse does not hold: a test of `AC1` says
+nothing about which of its rows it exercises, and reading it as covering them all would
+make a case silently untested, the gap this format exists to show. Excluding works the other
+way, on purpose: a `-` row on a criterion is a statement about all of it (§6.5), so it
+excludes its rows and transitions.
+
+**D-8 — No `Approval-id` and no signature yet.** See OQ-1. An approval without them is what
+an unsigned `plan approve` writes, and reads the same later when signing is added.
+
+## 10. Open questions
+
+**OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
+signature, even when `approval.signed` is `true` in the test repository's `invar.yaml`
+(§5.3, D-8). Whether it should, and with which statement (`approval-signature.md` §3 signs a
+Plan's ticket, checksum and id), is for #230 to decide. Adding it later is an optional key,
+under "absent means the previous behavior".
+
+**OQ-2 — Whether `validate` checks that a `test` path exists.** The format fixes the form of
+the path only (§6.4). Whether `invar test-plan validate` also requires the file to exist in
+the test repository is #230's.
+
+**OQ-3 — Re-approval, and back to draft.** What `invar test-plan approve` does with an
+approved test plan, and what sets `Status: draft` again when the source Plan changed after
+the test plan was approved, are #230's and #241's. The header has what they need:
+`Source-checksum` against the stored Plan's `Approved-checksum`.
+
+## 11. Version history
+
+**1.0.0 — initial version (#229).**
+
+- The path, the header with its four `Source-` fields and the approval keys, the approval
+  digest over the `Source-` lines and the body, the `## Test cases` table with its seven
+  columns, test case rows and rows with id `-`, the two optional prose sections, the
+  problems found from the file alone, and the rule against the source Plan and
+  `invar.yaml` that `invar test-plan validate` applies.
+- D-1 to D-8, OQ-1 to OQ-3, examples 12.1 to 12.11.
+
+**Why:** a tester planning end-to-end tests from an approved Plan needs that plan to be as
+explicit and checkable as the Plan itself: which ids each test case covers, which ids are
+deliberately left out and why, and an approval that freezes it (#229).
+
+**Compatibility:** a new file in a new place. Nothing that exists changes meaning.
+
+## 12. Examples
+
+The source Plan of every example is `plan-header.md` example 9.15, approved with
+`Acceptance: skipped`: criteria `AC1` with cases `R1` to `R4`, `AC2` with transitions `T1`
+to `T3`, and `AC3`. Its approval digest is `sha256:a1214471…`, written out in full below.
+The test repository is `shop-e2e`, and its `invar.yaml` holds:
+
+```yaml
+tests:
+  dir: tests
+  types: [ui, api]
+  areas: [orders, checkout, account]
+  levels: [smoke, regression]
+  run: [ci, nightly]
+```
+
+### 12.1 Valid — a draft
+
+`shop-e2e/.invar/tests/SHOP-214/test-plan.md`:
+
+```markdown
+---
+Ticket: SHOP-214
+Source-repository: example/shop
+Source-pr: 88
+Source-commit: b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3
+Status: draft
+Approved-by:
+Approved-at:
+Approved-checksum:
+---
+
+## Test cases
+
+| id | covers         | type | area   | level      | test                          | run     |
+|----|----------------|------|--------|------------|-------------------------------|---------|
+| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |
+| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |
+| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |
+| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |
+| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |
+
+## Notes for the writer
+- T1 and T2 create their order through the API and cancel it in the order page; the
+  stock is read back through the API, not from the page.
+- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`
+  fixture.
+
+## Open questions
+- None.
+```
+
+Every id of the source Plan is covered or excluded (§8): `AC1` by `T1`, `T2` and `T3`
+through its cases, `AC1.R3` excluded, `AC2` and its transitions by `T1` to `T3`, `AC3` by
+`T4`. The `-` row between `T3` and `T4` takes no number.
+
+### 12.2 Valid — the same test plan after `invar test-plan approve`
+
+Only the header changes. The checksum is the real approval digest (§5.2) of the four
+`Source-` lines and the body of 12.1.
+
+```markdown
+---
+Ticket: SHOP-214
+Source-repository: example/shop
+Source-pr: 88
+Source-commit: b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3
+Status: approved
+Approved-by: rade
+Approved-at: 2026-12-21
+Approved-checksum: sha256:0090e7a6b4dd06525b7110ce4267e9cd63e7534fb7b8f2ea8d0f52fbc209c5fb
+---
+```
+
+### 12.3 Valid — a criterion excluded whole, a criterion with its cases in one row
+
+Only the table is shown; the header is that of 12.1.
+
+```markdown
+## Test cases
+
+| id | covers                         | type | area   | level      | test | run |
+|----|--------------------------------|------|--------|------------|------|-----|
+| T1 | AC1, AC1.R1, AC1.R2, AC1.R4    | api  | orders | regression | new  | ci  |
+| -  | AC1.R3, AC2                    |      |        |            | AC2 is the order's state machine, which the developer's locked tests cover through the action; AC1.R3 as in 12.1 | |
+| T2 | AC3                            | ui   | orders | smoke      | new  | ci  |
+```
+
+`AC2` is excluded, and with it `AC2.T1` to `AC2.T3` (§6.5). Naming `AC1` beside its cases
+in `T1` adds nothing and is allowed.
+
+### 12.4 Invalid — a gap in the ids
+
+```markdown
+| id | covers | type | area   | level | test | run |
+|----|--------|------|--------|-------|------|-----|
+| T1 | AC1.R1 | ui   | orders | smoke | new  | ci  |
+| T3 | AC3    | ui   | orders | smoke | new  | ci  |
+```
+
+**Why invalid:** test case ids are contiguous from `T1` (§6.4): `T2` is missing.
+
+### 12.5 Invalid — columns in another order
+
+```markdown
+| id | covers | area   | type | level | test | run |
+|----|--------|--------|------|-------|------|-----|
+| T1 | AC3    | orders | ui   | smoke | new  | ci  |
+```
+
+**Why invalid:** the header is the seven columns in their order (§6.3, D-3). `area` before
+`type` is refused at the header's line, even though every column is there.
+
+### 12.6 Invalid — `covers` written with another separator, and an empty one
+
+```markdown
+| id | covers        | type | area   | level | test | run |
+|----|---------------|------|--------|-------|------|-----|
+| T1 | AC1.R1,AC2.T1 | ui   | orders | smoke | new  | ci  |
+| T2 |               | api  | orders | smoke | new  | ci  |
+```
+
+**Why invalid:** ids in `covers` are separated by a comma and one space (§6.4); and a test
+case row covers at least one id.
+
+### 12.7 Invalid — two values in one cell
+
+```markdown
+| id | covers | type    | area   | level | test | run         |
+|----|--------|---------|--------|-------|------|-------------|
+| T1 | AC3    | ui, api | orders | smoke | new  | ci, nightly |
+```
+
+**Why invalid:** `type`, `area`, `level` and `run` hold one value each (§6.4). Two kinds of
+test are two test cases.
+
+### 12.8 Invalid — a `-` row with a placeholder and a type, and an excluded id tested
+
+```markdown
+| id | covers | type | area   | level | test | run |
+|----|--------|------|--------|-------|------|-----|
+| T1 | AC2.T1 | ui   | orders | smoke | new  | ci  |
+| -  | AC2    | api  |        |       | TBD  |     |
+```
+
+**Why invalid:** three problems, each at its line (§6.5): the `-` row has a `type`; its
+reason is a placeholder of `plan-header.md` §6.4; and `T1` names `AC2.T1`, which the `-` row
+on `AC2` excludes.
+
+### 12.9 Invalid — approved without a checksum
+
+```markdown
+---
+Ticket: SHOP-214
+Source-repository: example/shop
+Source-pr: 88
+Source-commit: b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3
+Status: approved
+Approved-by: rade
+Approved-at: 2026-12-21
+Approved-checksum:
+---
+```
+
+**Why invalid:** `Status: approved` requires the three approval values (§5.1). Refused by
+`invar test-plan check` and `approve`; `validate` checks form, and accepts it, as
+`plan validate` accepts `plan-header.md` example 9.3.
+
+### 12.10 Invalid — a short commit, and no `Source-pr` value in a draft
+
+```markdown
+---
+Ticket: SHOP-214
+Source-repository: example/shop
+Source-pr:
+Source-commit: b479e65
+Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3
+Status: draft
+Approved-by:
+Approved-at:
+Approved-checksum:
+---
+```
+
+**Why invalid:** the `Source-` fields have values in a draft too (§5, D-2), and
+`Source-commit` is the full commit id, 40 or 64 lowercase hex digits.
+
+### 12.11 Invalid against the source Plan — an unknown id, and a case not covered
+
+The file is valid on its own (§7); `invar test-plan validate` refuses it against the source
+Plan of these examples (§8).
+
+```markdown
+| id | covers         | type | area     | level      | test | run |
+|----|----------------|------|----------|------------|------|-----|
+| T1 | AC1            | api  | orders   | regression | new  | ci  |
+| T2 | AC1.R5         | api  | orders   | regression | new  | ci  |
+| T3 | AC2.T1, AC2.T2 | ui   | payments | smoke      | new  | ci  |
+| T4 | AC3            | ui   | orders   | smoke      | new  | ci  |
+```
+
+**Why invalid:** `AC1.R5` is not a case of the source Plan; `AC1.R1` to `AC1.R4` and
+`AC2.T3` are neither covered nor excluded, since `T1` names only the criterion (D-7); and
+`payments` is not in `tests.areas`.
