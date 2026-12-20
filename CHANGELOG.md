@@ -42,6 +42,20 @@
   files, of an approved test plan or one whose `Status` cannot be read, and
   approval values written into a draft one. Contract `test-plan.md` 1.1.0.
 
+- **`/invar:test-plan`, `/invar:test-approve` and `/invar:test-write`** (#231).
+  In a test repository, `/invar:test-plan <TICKET> <PR link>` reads the
+  ticket's approved Plan at the pull request's head commit with `gh api`,
+  stores it, and has the new **test-designer** agent draft the test plan until
+  `validate` passes. `/invar:test-approve`, the tester's alone, records the
+  approval. `/invar:test-write` checks the approved test plan and has the new
+  **e2e-writer** agent, which has no shell, write the tests as `AI_CONTEXT.md`
+  says, each titled `T<n>: <what it shows> [<the row's covers>]`; it answers
+  with the file of each test case and how to run them, and runs nothing.
+  `invar test-plan approve` takes `--skill`. The guard's reasons point at
+  `/invar:test-approve`. Both agents get `AI_CONTEXT.md` through a
+  `SubagentStart` hook. Plan the tests before `/invar:done`, which removes the
+  Plan from the pull request.
+
 ## 1.0.0 — 2026-12-13
 
 Invar 1.0. The on-disk formats are frozen: from now on a contract only adds,

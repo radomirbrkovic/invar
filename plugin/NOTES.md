@@ -3297,3 +3297,118 @@ a locked test already covers, so it may write tests again for them. And a locked
 a changed case (AC2.R3, 409 → 422) shows up only as a failing `acceptance run` after the
 coder, which costs a `/invar:relock` round. Outside #186, and no issue is open for it:
 the developer decided to watch for it on real tickets, and to open one if it happens.
+
+## 31. End-to-end tests in a test repository (#231)
+
+**What exists.** Three skills and two agents over the commands of #230, for a QA team
+whose end-to-end tests live in a repository of their own (`shop-e2e`):
+
+- `skills/test-plan/SKILL.md`, model-invocable: `/invar:test-plan <TICKET> <PR link>`
+  reads the pull request's head commit and the ticket's Plan at it with `gh api`, stores
+  it with `invar test-plan source`, and delegates to the **test-designer** with the
+  ticket line only.
+- `skills/test-approve/SKILL.md`, `disable-model-invocation: true`,
+  `allowed-tools: Bash(invar test-plan approve *)`: its "```!" block runs
+  `invar test-plan approve --skill $ARGUMENTS` before the model sees the skill, as
+  `/invar:approve` does (§15). It shows the output and stops: it starts nothing.
+- `skills/test-write/SKILL.md`, model-invocable: `invar test-plan check`, then the
+  **e2e-writer** with the ticket line only, then `check` again, so a test plan changed
+  while the tests were written is reported. It runs no test.
+- `agents/test-designer.md` (opus) answers `DRAFTED <path>` only after `invar test-plan
+  validate` printed its `ok:` line, at most five runs, or `BLOCKED`. It asks no
+  questions: there is no developer in the loop to answer them, and the test plan is
+  read before approval anyway, so they go in `## Open questions`.
+- `agents/e2e-writer.md` (sonnet) answers `WRITTEN`, one line per test case with its file
+  and one `Run:` line per run place, or `BLOCKED`.
+
+**The rename: test-designer, not test-planner.** Hook matchers are regular expressions
+searched in the agent type (§13): `.*planner` selects `test-planner` and
+`invar:test-planner` too, so its SubagentStop hook, `plan validate --all-drafts --hook`,
+would run when the test agent stops. Checked on 2026-12-20: with no Plan in the
+repository it exits 0, harmless; with a draft Plan of another ticket it exits 2 and
+blocks the stop with that Plan's problems, which the test agent cannot fix. Narrowing
+`.*planner` would change a matcher every installed plugin depends on, so the agent was
+renamed instead; the skill keeps the name `/invar:test-plan`, after the artifact it
+makes. `plugin.rs` now checks that each agent matcher selects its own agent and no
+other, under both readings and with and without the `invar:` prefix.
+
+**The conventions.** Two new SubagentStart entries, `.*test-designer` and
+`.*e2e-writer`, run `context show --conventions --hook`, as for the coder and the
+test-writer (§17), so `AI_CONTEXT.md` is in their context. The test-designer falls back
+to `invar context show --conventions`; the e2e-writer has no shell and reads
+`AI_CONTEXT.md` with Read.
+
+**Why the e2e-writer has no Bash.** It writes test files and nothing else. Without a
+shell it cannot run the tests (a run against staging or production is the tester's
+decision), commit, or reach `invar test-plan approve` at all; the guard (§11) still
+denies it the test plan and the source files. The cost: it cannot run a linter or the
+type checker. `Run:` lines are copied from `AI_CONTEXT.md`, and a run place it does not
+describe says "not stated in AI_CONTEXT.md" rather than a guessed command.
+
+**Models.** The test-designer decides what is worth an end-to-end test and what is
+excluded, with a reason a tester will read: judgment, so `opus`. The e2e-writer turns an
+approved table into code following stated conventions: `sonnet`, as the test-writer.
+
+**The title.** `T3: <what it shows> [AC1.R4, AC2.T3]`, the brackets exactly the row's
+`covers` in the same order. Results are read from titles (test-results §4), so #232 can
+report a title that disagrees with its row. #232 has to read a standalone `T<n>`, not
+the `T3` inside `AC2.T3`.
+
+**`--skill` on `invar test-plan approve`.** As on `plan approve`: a refusal is printed on
+stdout with exit 0, because a "```!" block that exits non-zero aborts the skill and its reason
+(§15). Problems come before the `error:` line here, so `plugin_prompts.rs` now accepts an
+`error:` on any line. The guard's reasons point at `/invar:test-approve` instead of the
+terminal command.
+
+**Reading the Plan.** `gh api` only, never `gh pr` (§30). The Plan's directory is found
+by listing `.invar/plans` at the head commit; one match goes on, several are listed and
+none is chosen. A 404 there means the commit has no Plans, most likely because
+`/invar:done` already removed it in the same pull request: the skill says so and stops,
+and the `gh auth status` message is kept for other failures. `spec.md` is fetched raw
+into a `mktemp -d` directory, never inside the repository, so nothing under `.invar/`
+holds a copy that `source` did not check. **Open:** after `/invar:done` the tester has no
+way in; a commit argument to `/invar:test-plan` needs its own issue.
+
+**What CI holds.** `plugin_prompts.rs`: the agents' tools and models, `DRAFTED` tied to
+validate's `ok:` line, the test-designer's example equal to the contract's 12.1 and
+passing `validate` in a test repository built with the real `invar test-plan source`;
+the e2e-writer's example title carrying row T2's `covers` and tags; no agent approves
+or touches the source files; `/invar:test-approve` starts nothing; `gh api` only, the
+404 and auth messages; every line a skill keys on (`stored:`, `ok:`) is one the CLI
+prints; every command and flag exists. `plan_guard.rs`: the e2e-writer is denied the
+approved test plan and the stored Plan.
+
+**What only a run can show.** Whether the test-designer picks the main behavior and
+not every edge case; whether its exclusions are reasons a tester accepts; whether it
+reuses existing tests; whether the e2e-writer follows the conventions, tags each test
+as its row says, titles it exactly, and copies the run commands right; and how
+`gh api` behaves on a private repository and a fork.
+
+**Not exercised.** Nothing above has been run on a real ticket yet.
+
+### The walkthrough
+
+In a throwaway `shop-e2e` with a `tests` section and an `AI_CONTEXT.md` that states the
+framework, the tagging and a command per run place, and an application pull request
+with SHOP-214's Plan approved:
+
+1. `/invar:test-plan SHOP-214 <PR link>`: expect `stored:`, then `DRAFTED`, every id
+   covered or excluded.
+2. Edit one row by hand; `/invar:test-plan` again with the same link: expect
+   `unchanged:` and a draft that keeps the edit.
+3. `/invar:test-approve SHOP-214`: the table, the coverage, the approval. Ask the
+   session to edit the approved test plan: expect the guard's denial.
+4. `/invar:test-write SHOP-214`: expect `WRITTEN`, one file per row, titles with the
+   row's `covers`, the tags of the row, `Run:` lines copied from `AI_CONTEXT.md`.
+5. Run the tests by hand.
+6. After `/invar:done` in the application: `/invar:test-plan` with the same link,
+   expect "No Plan of SHOP-214 at <SHA>".
+
+| Step | Expected | Result |
+|---|---|---|
+| 1 | `stored:`; `DRAFTED`; `validate` ok | not exercised |
+| 2 | `unchanged:`; the edit kept | not exercised |
+| 3 | approval recorded; agent edit denied | not exercised |
+| 4 | `WRITTEN`; titles, tags and `Run:` as stated | not exercised |
+| 5 | the tests run | not exercised |
+| 6 | "No Plan of SHOP-214 at …" | not exercised |

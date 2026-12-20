@@ -173,6 +173,56 @@ it. Runs `invar config accept`.
 - **Flags**: none; the whole argument is the reason.
 - **Reads** and **Writes**: as [`invar config accept`](#invar-config-accept).
 
+### `/invar:test-plan`
+
+In a test repository, plan a ticket's end-to-end tests: fetch the ticket's approved Plan
+from the application's pull request with `gh api`, store it with
+[`invar test-plan source`](#invar-test-plan-source), and start the test-designer agent,
+which writes the draft test plan and runs
+[`invar test-plan validate`](#invar-test-plan-validate) until it passes.
+
+- **Usage**: `/invar:test-plan <ticket> <pull request link>`
+- **Who runs it**: you, the tester.
+- **When**: once the Plan is approved in the application's pull request, and before
+  `/invar:done` removes it there. Again with the same link to restore the stored Plan.
+- **Flags**: none.
+- **Reads**: the pull request's head commit and the Plan at it, through `gh api`; the
+  stored Plan, `AI_CONTEXT.md`, the `tests` section of `invar.yaml` and the existing
+  tests (the agent).
+- **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref` (the command), and the
+  draft `.invar/tests/<TICKET>/test-plan.md` (the agent). The fetched Plan goes to a
+  temporary directory outside the repository, removed afterwards.
+
+### `/invar:test-approve`
+
+Approve a test plan: the tester's gate. Runs `invar test-plan approve`, which shows the
+table of test cases and what covers each id of the Plan, then records the approval.
+Starts nothing.
+
+- **Usage**: `/invar:test-approve <ticket> [--reapprove]`
+- **Who runs it**: you, the tester; developer-only.
+- **When**: you have read the draft test plan and agree with it; with `--reapprove`, after
+  you edited an approved one.
+- **Flags**: those of [`invar test-plan approve`](#invar-test-plan-approve), passed
+  through.
+- **Reads** and **Writes**: as [`invar test-plan approve`](#invar-test-plan-approve).
+
+### `/invar:test-write`
+
+In a test repository, write the tests of an approved test plan: runs
+[`invar test-plan check`](#invar-test-plan-check), starts the e2e-writer agent, and checks
+again after it. The agent has no shell, so it runs no test; its answer names the file of
+each test case and how to run them in each `run` place.
+
+- **Usage**: `/invar:test-write <ticket>`
+- **Who runs it**: you, the tester.
+- **When**: after `/invar:test-approve`.
+- **Flags**: none.
+- **Reads**: the approved test plan, the stored Plan, `AI_CONTEXT.md` and the existing
+  tests.
+- **Writes**: the tests, under `tests.dir`, and the existing test files the test plan
+  names. Never the test plan or the stored Plan.
+
 ### `/invar:invar`
 
 The protocol the main session follows: when to use or skip the cycle, which agent to
@@ -550,8 +600,8 @@ deleted or damaged one; any other is refused, naming both checksums. Prints `sto
 `unchanged`, `restored`, or `replaced` with the earlier checksum and the new one.
 
 - **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA>`
-- **Who runs it**: the skill that fetches the Plan from the application's pull request;
-  you.
+- **Who runs it**: `/invar:test-plan`, which fetches the Plan from the application's
+  pull request; you.
 - **When**: before the test plan is written, when the Plan of a draft test plan
   changes, and to restore the source files of an approved one.
 - **Flags**:
@@ -571,7 +621,7 @@ or excluded with a reason. Every problem is reported in one run as `path:line: w
 change`. A `test` path that names no file is a warning.
 
 - **Usage**: `invar test-plan validate <TICKET>`
-- **Who runs it**: the agent that writes the test plan; you.
+- **Who runs it**: the test-designer agent, after `/invar:test-plan`; you.
 - **When**: on a draft test plan, before approval.
 - **Flags**: none.
 - **Reads**: `test-plan.md`, `source.md`, `source.ref` and `invar.yaml`.
@@ -585,13 +635,15 @@ it is excluded; then record the approval in the header. The body stays byte-iden
 On an approved test plan that is unchanged it prints `already approved: …` and changes
 nothing, as `invar plan approve` does.
 
-- **Usage**: `invar test-plan approve <TICKET> [--reapprove]`
-- **Who runs it**: you, the tester, from a terminal; developer-only.
+- **Usage**: `invar test-plan approve <TICKET> [--reapprove] [--skill]`
+- **Who runs it**: you, the tester, through `/invar:test-approve` or a terminal;
+  developer-only.
 - **When**: on a draft test plan you agree with; with `--reapprove`, on an approved one
   that changed.
 - **Flags**:
   - `--reapprove`: replace the approval of a test plan changed since, or one whose
     approval values are missing.
+  - `--skill`: for the slash command: a refusal is printed on stdout and exits 0.
 - **Reads**: `test-plan.md`, `source.md`, `source.ref`, `invar.yaml` and
   `git config user.name`.
 - **Writes**: the header's `Status`, `Approved-by`, `Approved-at` and
@@ -605,7 +657,7 @@ matches its `Approved-checksum`, with a source Plan that still holds. Prints `ok
 the test plan's body.
 
 - **Usage**: `invar test-plan check <TICKET>`
-- **Who runs it**: the agent that writes the tests, as its first step; you.
+- **Who runs it**: `/invar:test-write`, before and after the e2e-writer agent; you.
 - **When**: after the test plan is approved.
 - **Flags**: none.
 - **Reads**: `test-plan.md`, `source.md` and `source.ref`.
