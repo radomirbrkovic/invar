@@ -698,6 +698,7 @@ fn a_block_scalar_that_looks_like_a_key_is_not_a_key() {
 fn warning_names_the_key_and_says_what_to_do() {
     let warning = Warning {
         key: "review.ofer".to_owned(),
+        problem: None,
     };
     let message = warning.to_string();
     assert!(message.contains("`review.ofer`"), "{message}");
@@ -997,57 +998,111 @@ fn an_unknown_key_under_review_still_warns_beside_test_paths() {
 
 // --- the `tests` section (§3.11) ---------------------------------------------
 
+/// The problems of an unusable `tests` section, after checking that the config loaded and
+/// that every other command is told each one as a warning (D-30).
+fn unusable(text: &str) -> Vec<String> {
+    let loaded = read(text);
+    let Some(Err(problems)) = loaded.config.tests.clone() else {
+        panic!(
+            "expected an unusable tests section, got {:?}",
+            loaded.config.tests
+        );
+    };
+    assert!(!problems.is_empty());
+    let warned: Vec<&String> = loaded
+        .warnings
+        .iter()
+        .filter(|warning| warning.key == "tests")
+        .map(|warning| warning.problem.as_ref().expect("a problem"))
+        .collect();
+    assert_eq!(warned, problems.iter().collect::<Vec<_>>());
+    problems
+}
+
+fn has(problems: &[String], text: &str) -> bool {
+    problems.iter().any(|problem| problem.contains(text))
+}
+
 #[test]
 fn contract_10_18_a_tests_section() {
     let loaded = read(&contract_example("valid-tests"));
     assert_eq!(
         loaded.config.tests,
-        Some(TestsConfig {
+        Some(Ok(TestsConfig {
             dir: "tests".to_owned(),
             types: strings(&["ui", "api"]),
             areas: strings(&["orders", "checkout", "account"]),
             levels: strings(&["smoke", "regression"]),
             run: strings(&["ci", "nightly"]),
-        })
+        }))
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
 }
 
 #[test]
-fn contract_10_19_tests_without_levels() {
-    let message = reject(&contract_example("invalid-tests-no-levels"));
-    assert!(message.contains("`tests.levels` is required"), "{message}");
+fn contract_10_19_tests_without_levels_is_unusable_not_invalid() {
+    let problems = unusable(&contract_example("unusable-tests-no-levels"));
+    assert!(has(&problems, "`tests.levels` is required"), "{problems:?}");
 }
 
 #[test]
 fn contract_10_20_a_list_written_as_one_string() {
-    let message = reject(&contract_example("invalid-tests-string"));
+    let problems = unusable(&contract_example("unusable-tests-string"));
     assert!(
-        message.contains("`tests.types` must be a list"),
-        "{message}"
+        has(&problems, "`tests.types` must be a list"),
+        "{problems:?}"
     );
 }
 
 #[test]
 fn contract_10_21_a_space_a_value_twice_an_empty_list_reported_together() {
-    let message = reject(&contract_example("invalid-tests-values"));
+    let problems = unusable(&contract_example("unusable-tests-values"));
+    assert_eq!(problems.len(), 3, "{problems:?}");
     assert!(
-        message.contains("`tests.types` has \"ui\" twice"),
-        "{message}"
+        has(&problems, "`tests.types` has \"ui\" twice"),
+        "{problems:?}"
     );
     assert!(
-        message.contains("`tests.areas` has \"order history\", which is not a value"),
-        "{message}"
+        has(
+            &problems,
+            "`tests.areas` has \"order history\", which is not a value"
+        ),
+        "{problems:?}"
     );
     assert!(
-        message.contains("`tests.levels` must have at least one value"),
-        "{message}"
+        has(&problems, "`tests.levels` must have at least one value"),
+        "{problems:?}"
     );
 }
 
 #[test]
+fn an_unusable_tests_section_leaves_the_rest_of_the_config_read() {
+    let loaded = read("review:\n  offer: false\ntests:\n  types: [ui]\n");
+    assert!(!loaded.config.review.offer);
+    assert!(matches!(loaded.config.tests, Some(Err(_))));
+}
+
+#[test]
+fn the_warning_says_the_section_cannot_be_used_and_why() {
+    let loaded = read("tests:\n  types: [ui]\n");
+    let message = loaded.warnings[0].to_string();
+    assert!(
+        message.contains("the `tests` section cannot be used"),
+        "{message}"
+    );
+    assert!(message.contains("`tests.dir` is required"), "{message}");
+    assert!(message.contains("§3.11"), "{message}");
+}
+
+#[test]
 fn no_tests_section_or_an_empty_one_is_absent() {
-    for text in ["", "tests:\n", "tests:\n  dir:\n  types:\n"] {
+    for text in [
+        "",
+        "tests:\n",
+        "tests: ~\n",
+        "tests: {}\n",
+        "tests:\n  dir:\n  types:\n",
+    ] {
         let loaded = read(text);
         assert_eq!(loaded.config.tests, None, "{text:?}");
         assert!(
@@ -1060,14 +1115,43 @@ fn no_tests_section_or_an_empty_one_is_absent() {
 
 #[test]
 fn every_tests_key_is_required() {
-    let message = reject("tests:\n  types: [ui]\n");
+    let problems = unusable("tests:\n  types: [ui]\n");
     for key in ["tests.dir", "tests.areas", "tests.levels", "tests.run"] {
         assert!(
-            message.contains(&format!("`{key}` is required")),
-            "{message}"
+            has(&problems, &format!("`{key}` is required")),
+            "{problems:?}"
         );
     }
-    assert!(!message.contains("`tests.types`"), "{message}");
+    assert!(!has(&problems, "`tests.types`"), "{problems:?}");
+}
+
+#[test]
+fn any_yaml_under_tests_loads_the_config() {
+    // Before 2.13.0 `tests` was an unknown key, valid whatever it held: it stays so (D-30).
+    for (text, problem) in [
+        ("tests: 5\n", "`tests` must be a mapping"),
+        ("tests: [ui]\n", "`tests` must be a mapping"),
+        ("tests: on\n", "`tests` must be a mapping"),
+        (
+            "tests:\n  dir: 5\n",
+            "`tests.dir` must be a path relative to the project root, found a number",
+        ),
+        ("tests:\n  dir: [a]\n", "found a list"),
+        (
+            "tests:\n  types: [1, true]\n",
+            "`tests.types` holds a number",
+        ),
+        (
+            "tests:\n  types: [1, true]\n",
+            "`tests.types` holds a boolean",
+        ),
+        ("tests:\n  types: {ui: 1}\n", "found a mapping"),
+        ("tests:\n  types: [ui, ~]\n", "`tests.types` holds nothing"),
+        ("tests:\n  5: x\n", "a key that is not a string"),
+    ] {
+        let problems = unusable(text);
+        assert!(has(&problems, problem), "{text:?}: {problems:?}");
+    }
 }
 
 #[test]
@@ -1079,9 +1163,9 @@ fn tests_dir_has_the_rules_of_acceptance_dir() {
         ("tests/", "remove the trailing separator"),
         ("../tests", "it has a `..` segment"),
     ] {
-        let message = reject(&format!("tests:\n  dir: \"{dir}\"\n{LISTS}"));
-        assert!(message.contains("`tests.dir`"), "{dir}: {message}");
-        assert!(message.contains(reason), "{dir}: {message}");
+        let problems = unusable(&format!("tests:\n  dir: \"{dir}\"\n{LISTS}"));
+        assert!(has(&problems, "`tests.dir`"), "{dir}: {problems:?}");
+        assert!(has(&problems, reason), "{dir}: {problems:?}");
     }
 }
 
@@ -1095,15 +1179,15 @@ fn a_closed_list_value_is_letters_digits_dot_underscore_dash() {
     };
     for value in ["ui", "UI", "e2e", "web.v2", "slow_ui", "a-b", "9"] {
         let loaded = read(&section(value));
-        assert_eq!(loaded.config.tests.unwrap().types, [value]);
+        assert_eq!(loaded.config.tests.unwrap().unwrap().types, [value]);
     }
     for value in [
         "", "-ui", ".ui", "_ui", "u i", "ui,api", "ui|api", "ui/api", "čvor",
     ] {
-        let message = reject(&section(value));
+        let problems = unusable(&section(value));
         assert!(
-            message.contains("which is not a value"),
-            "{value:?}: {message}"
+            has(&problems, "which is not a value"),
+            "{value:?}: {problems:?}"
         );
     }
 }
@@ -1114,16 +1198,24 @@ fn closed_lists_compare_exactly() {
         "tests:\n  dir: tests\n  types: [ui, UI]\n  areas: [smoke]\n  levels: [smoke]\n  \
          run: [smoke]\n",
     );
-    let tests = loaded.config.tests.unwrap();
+    let tests = loaded.config.tests.unwrap().unwrap();
     assert_eq!(tests.types, ["ui", "UI"]);
     assert_eq!(tests.levels, tests.run);
 }
 
 #[test]
-fn an_unknown_key_under_tests_warns() {
+fn an_unknown_key_under_tests_warns_and_leaves_the_section_usable() {
     let loaded = read(
         "tests:\n  dir: tests\n  types: [ui]\n  areas: [orders]\n  levels: [smoke]\n  \
          run: [ci]\n  tags: [x]\n",
     );
     assert_eq!(warned_keys(&loaded), ["tests.tags"]);
+    assert!(matches!(loaded.config.tests, Some(Ok(_))));
+}
+
+#[test]
+fn a_yaml_error_inside_tests_still_fails_the_file() {
+    // §2 applies to the whole document, as before 2.13.0: a duplicated key is an error.
+    let message = reject("tests:\n  dir: a\n  dir: b\n");
+    assert!(message.contains("duplicate"), "{message}");
 }

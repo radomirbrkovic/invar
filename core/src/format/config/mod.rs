@@ -26,9 +26,13 @@ use crate::fs::ProjectRoot;
 
 #[cfg(test)]
 mod tests;
+mod tests_section;
 mod weaken;
 
+pub use tests_section::TestsSection;
 pub use weaken::{Weakening, weakenings};
+
+use tests_section::Loose;
 
 /// The config file's name. Its directory is the project root, which
 /// [`crate::fs`] finds and builds every path from (M1-4).
@@ -92,8 +96,10 @@ pub struct Config {
     pub acceptance: Option<AcceptanceConfig>,
     pub approval: Approval,
     pub cycle: Cycle,
-    /// The `tests` section (§3.11). `None`: absent, so the test-plan commands refuse.
-    pub tests: Option<TestsConfig>,
+    /// The `tests` section (§3.11). `None`: absent. `Some(Err(problems))`: present and
+    /// unusable; every other command loads the config and warns (D-30), and the test-plan
+    /// commands refuse with these problems. Either way they refuse.
+    pub tests: TestsSection,
 }
 
 /// The `tests` section of a test repository (§3.11): where new tests go, and the
@@ -281,15 +287,28 @@ pub struct Loaded {
     pub warnings: Vec<Warning>,
 }
 
-/// An unknown key: neither read by M1 nor a §6 key of a later milestone.
+/// What a config that loads still has wrong: an unknown key, neither read by M1 nor a §6
+/// key of a later milestone (§6); or a problem that makes the `tests` section unusable
+/// (§3.11, D-30).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
-    /// The full dotted path: `review.ofer`, `git.base_brnach`.
+    /// The full dotted path: `review.ofer`, `git.base_brnach`; `tests` for a problem of
+    /// that section.
     pub key: String,
+    /// `None`: the key is unknown. `Some`: what is wrong with the section `key` names.
+    pub problem: Option<String>,
 }
 
 impl fmt::Display for Warning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(problem) = &self.problem {
+            return write!(
+                f,
+                "the `{}` section cannot be used: {problem}; the test-plan commands refuse \
+                 until it is fixed (invar-yaml.md §3.11)",
+                self.key
+            );
+        }
         write!(
             f,
             "unknown key `{}` is ignored — check it for a typo; a key added by \
@@ -483,13 +502,19 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
         &mut problems,
     );
 
-    let tests = raw
-        .tests
-        .filter(|section| !section.is_empty())
-        .and_then(|section| {
-            unknown_keys(&section.other, "tests.", &[], &mut warnings);
-            tests_section(section, &mut problems)
-        });
+    let mut unknown_in_tests = Vec::new();
+    let tests = tests_section::read(raw.tests, &mut unknown_in_tests);
+    warnings.extend(
+        unknown_in_tests
+            .into_iter()
+            .map(|key| Warning { key, problem: None }),
+    );
+    if let Some(Err(section_problems)) = &tests {
+        warnings.extend(section_problems.iter().map(|problem| Warning {
+            key: "tests".to_owned(),
+            problem: Some(problem.clone()),
+        }));
+    }
 
     // Every value problem in one message, so one edit fixes the file (§7).
     if !problems.is_empty() {
@@ -639,99 +664,6 @@ fn acceptance_section(
     })
 }
 
-/// The `tests` section, or `None` with every problem in it added to `problems` (§3.11).
-fn tests_section(section: RawTests, problems: &mut Vec<String>) -> Option<TestsConfig> {
-    let before = problems.len();
-
-    match &section.dir {
-        None => problems.push(
-            "`tests.dir` is required: the directory new tests go in, relative to the project \
-             root"
-                .to_owned(),
-        ),
-        Some(dir) => {
-            if let Some(reason) = dir_problem(dir) {
-                problems.push(format!(
-                    "`tests.dir` must be a path relative to the project root, found {dir:?}: \
-                     {reason}"
-                ));
-            }
-        }
-    }
-
-    let types = closed_list("tests.types", "[ui, api]", section.types, problems);
-    let areas = closed_list("tests.areas", "[orders, checkout]", section.areas, problems);
-    let levels = closed_list(
-        "tests.levels",
-        "[smoke, regression]",
-        section.levels,
-        problems,
-    );
-    let run = closed_list("tests.run", "[ci, nightly]", section.run, problems);
-
-    if problems.len() > before {
-        return None;
-    }
-    Some(TestsConfig {
-        dir: section.dir?,
-        types,
-        areas,
-        levels,
-        run,
-    })
-}
-
-/// One closed list of the `tests` section (§3.11): required, a list and not a string, at
-/// least one value, each of letters, digits, `.`, `_` and `-` starting with a letter or a
-/// digit, and no value twice, compared exactly.
-fn closed_list(
-    key: &str,
-    example: &str,
-    raw: Option<RawRun>,
-    problems: &mut Vec<String>,
-) -> Vec<String> {
-    let values = match raw {
-        None => {
-            problems.push(format!(
-                "`{key}` is required: the closed list of values a test plan may use, such as \
-                 `{example}`"
-            ));
-            return Vec::new();
-        }
-        Some(RawRun::Text) => {
-            problems.push(format!(
-                "`{key}` must be a list of values, such as `{example}`; a single string is not \
-                 one, and is never split"
-            ));
-            return Vec::new();
-        }
-        Some(RawRun::List(values)) => values,
-    };
-    if values.is_empty() {
-        problems.push(format!(
-            "`{key}` must have at least one value, such as `{example}`"
-        ));
-    }
-    for (index, value) in values.iter().enumerate() {
-        if !is_list_value(value) {
-            problems.push(format!(
-                "`{key}` has {value:?}, which is not a value: a value starts with a letter or a \
-                 digit and holds only letters, digits, `.`, `_` and `-`"
-            ));
-        } else if values[..index].contains(value) {
-            problems.push(format!("`{key}` has {value:?} twice"));
-        }
-    }
-    values
-}
-
-/// `^[A-Za-z0-9][A-Za-z0-9._-]*$` (§3.11).
-fn is_list_value(value: &str) -> bool {
-    let mut chars = value.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-}
-
 /// What is wrong with `dir`, if anything. A backslash counts as a separator, so the
 /// rule does not depend on the platform the config is read on.
 fn dir_problem(dir: &str) -> Option<&'static str> {
@@ -826,6 +758,7 @@ fn unknown_keys(
         if !ignored.contains(&key.as_str()) {
             warnings.push(Warning {
                 key: format!("{prefix}{key}"),
+                problem: None,
             });
         }
     }
@@ -861,32 +794,9 @@ struct RawConfig {
     acceptance: Option<RawAcceptance>,
     approval: Option<RawApproval>,
     cycle: Option<RawCycle>,
-    tests: Option<RawTests>,
+    tests: Option<Loose>,
     #[serde(flatten)]
     other: BTreeMap<String, IgnoredAny>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct RawTests {
-    dir: Option<String>,
-    types: Option<RawRun>,
-    areas: Option<RawRun>,
-    levels: Option<RawRun>,
-    run: Option<RawRun>,
-    #[serde(flatten)]
-    other: BTreeMap<String, IgnoredAny>,
-}
-
-impl RawTests {
-    /// Nothing set: the same as an absent section (§3.11, D-3).
-    fn is_empty(&self) -> bool {
-        self.dir.is_none()
-            && self.types.is_none()
-            && self.areas.is_none()
-            && self.levels.is_none()
-            && self.run.is_none()
-            && self.other.is_empty()
-    }
 }
 
 #[derive(Debug, Default, Deserialize)]
