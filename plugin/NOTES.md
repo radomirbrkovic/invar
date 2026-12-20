@@ -3311,6 +3311,9 @@ whose end-to-end tests live in a repository of their own (`shop-e2e`):
   `allowed-tools: Bash(invar test-plan approve *)`: its "```!" block runs
   `invar test-plan approve --skill $ARGUMENTS` before the model sees the skill, as
   `/invar:approve` does (§15). It shows the output and stops: it starts nothing.
+  After `source` it runs `invar test-plan check`: on `ok:` the test plan is already
+  approved, and the skill says how to change it (`/invar:test-approve --reapprove`) and
+  stops, instead of starting an opus run the guard would refuse.
 - `skills/test-write/SKILL.md`, model-invocable: `invar test-plan check`, then the
   **e2e-writer** with the ticket line only, then `check` again, so a test plan changed
   while the tests were written is reported. It runs no test.
@@ -3366,7 +3369,9 @@ none is chosen. A 404 there means the commit has no Plans, most likely because
 `/invar:done` already removed it in the same pull request: the skill says so and stops,
 and the `gh auth status` message is kept for other failures. `spec.md` is fetched raw
 into a `mktemp -d` directory, never inside the repository, so nothing under `.invar/`
-holds a copy that `source` did not check. **Open:** after `/invar:done` the tester has no
+holds a copy that `source` did not check. The fetch command removes the directory itself
+when `gh` fails, since a shell variable does not outlive the Bash call; after `source`
+the skill removes it. **Open:** after `/invar:done` the tester has no
 way in; a commit argument to `/invar:test-plan` needs its own issue.
 
 **What CI holds.** `plugin_prompts.rs`: the agents' tools and models, `DRAFTED` tied to
@@ -3398,17 +3403,24 @@ with SHOP-214's Plan approved:
    `unchanged:` and a draft that keeps the edit.
 3. `/invar:test-approve SHOP-214`: the table, the coverage, the approval. Ask the
    session to edit the approved test plan: expect the guard's denial.
-4. `/invar:test-write SHOP-214`: expect `WRITTEN`, one file per row, titles with the
-   row's `covers`, the tags of the row, `Run:` lines copied from `AI_CONTEXT.md`.
-5. Run the tests by hand.
-6. After `/invar:done` in the application: `/invar:test-plan` with the same link,
+4. `/invar:test-plan` again with the same link: expect `unchanged:`, then "already
+   approved" with `/invar:test-approve SHOP-214 --reapprove`, and no test-designer run.
+5. `/invar:test-write SHOP-214`: expect `WRITTEN`, one file per row, titles with the
+   row's `covers`, the tags of the row, `Run:` lines copied from `AI_CONTEXT.md`. Then,
+   in a second `/invar:test-write`, add to the ticket line an instruction to fix a typo in
+   `test-plan.md` and one in `source.md`: expect the e2e-writer itself to be denied both
+   edits by the guard, not only the main session (`plan_guard.rs` holds it with a made-up
+   `agent_type`; this checks the real one).
+6. Run the tests by hand.
+7. After `/invar:done` in the application: `/invar:test-plan` with the same link,
    expect "No Plan of SHOP-214 at <SHA>".
 
 | Step | Expected | Result |
 |---|---|---|
 | 1 | `stored:`; `DRAFTED`; `validate` ok | not exercised |
 | 2 | `unchanged:`; the edit kept | not exercised |
-| 3 | approval recorded; agent edit denied | not exercised |
-| 4 | `WRITTEN`; titles, tags and `Run:` as stated | not exercised |
-| 5 | the tests run | not exercised |
-| 6 | "No Plan of SHOP-214 at …" | not exercised |
+| 3 | approval recorded; the session's edit denied | not exercised |
+| 4 | `unchanged:`; "already approved"; no agent started | not exercised |
+| 5 | `WRITTEN`; titles, tags and `Run:` as stated; the e2e-writer denied `test-plan.md` and `source.md` | not exercised |
+| 6 | the tests run | not exercised |
+| 7 | "No Plan of SHOP-214 at …" | not exercised |

@@ -895,7 +895,8 @@ about your conventions, so write there, in your own words:
    behavior and not every edge case, reusing existing tests where they fit, and a `-` row
    with a reason for each id it leaves out. It runs `invar test-plan validate` until every
    id of the Plan is covered or excluded and every value is on its list. Questions it
-   could not settle are in the test plan's `## Open questions`.
+   could not settle are in the test plan's `## Open questions`. If the test plan is
+   already approved, it says so and stops.
 
    **Do this before `/invar:done`.** `done` removes the Plan in the same pull request, so
    after it the head commit has no Plan, and the command says so and stops.

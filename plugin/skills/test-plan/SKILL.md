@@ -45,10 +45,11 @@ with the values filled in.
 3. **The Plan's bytes**, into a new directory outside this repository:
 
    ```
-   tmp=$(mktemp -d) && gh api "repos/<owner>/<repo>/contents/.invar/plans/<DIR>/spec.md?ref=<SHA>" -H "Accept: application/vnd.github.raw" > "$tmp/spec.md" && echo "$tmp/spec.md"
+   tmp=$(mktemp -d) && { gh api "repos/<owner>/<repo>/contents/.invar/plans/<DIR>/spec.md?ref=<SHA>" -H "Accept: application/vnd.github.raw" > "$tmp/spec.md" && echo "$tmp/spec.md" || { rm -rf "$tmp"; false; }; }
    ```
 
-   Never put it inside this repository, and never under `.invar/`.
+   Never put it inside this repository, and never under `.invar/`. If `gh` fails, the
+   command removes the directory `mktemp` made; run it as it is written.
 
 **If `gh` fails in step 1, or in any step for a reason other than the 404 of step 2**
 (not logged in, no access to the repository, a pull request that does not exist), show
@@ -68,6 +69,12 @@ Show its output to the tester as it is. **If its first line starts with `stored:
 `error:` is a refusal (a draft Plan, a Plan changed after approval, a different Plan under
 an approved test plan), and it says why. That is for the tester; do not look for another
 way to store the Plan.
+
+Then run `invar test-plan check <TICKET>`. **If its first line starts with `ok:`**, the
+test plan is already approved: say *"The test plan of <TICKET> is already approved. To
+change it, edit it and approve it again with `/invar:test-approve <TICKET>
+--reapprove`; the tests are written with `/invar:test-write <TICKET>`."* and stop. Any
+other answer (no test plan yet, a draft) means the draft is to be written: go on.
 
 ## 4. The draft test plan
 

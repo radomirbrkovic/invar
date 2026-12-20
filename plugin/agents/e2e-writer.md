@@ -103,16 +103,19 @@ spelling the repository uses. Row `T2` of a test plan, covering `AC1.R2, AC2.T2`
 `api`, `orders`, `regression`, `ci`, in made-up syntax:
 
 ```
-test "T2: a paid order cannot be cancelled [AC1.R2, AC2.T2]"
+test "T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]"
     tags: api, orders, regression, ci
-    order = create_order(paid: true)
+    order = create_order(status: "pending", paid: true)
+    stock = stock_of(order.items)
     response = post("/orders/{order}/cancel")
-    assert response.status == 409
-    assert get("/orders/{order}").status_name == "paid"
+    assert response.status == 403
+    assert get("/orders/{order}").status == "pending"
+    assert stock_of(order.items) == stock
 ```
 
-Write helpers and fixtures a test needs where the conventions put them. Write nothing
-outside the test directory but the files the test plan names in `test`.
+What you write, and nothing else: **test files** under the `dir` of the `tests` section,
+or the existing file a row names in `test`; and **the helpers and fixtures** a test needs,
+only where the conventions put them. No other file.
 
 ## What you never do
 

@@ -3825,3 +3825,76 @@ fn the_end_to_end_prompts_name_commands_that_exist_and_never_the_business_file_o
         }
     }
 }
+
+#[test]
+fn test_plan_stops_on_an_approved_test_plan_before_the_designer_starts() {
+    let (_, body) = frontmatter("skills/test-plan/SKILL.md");
+    let flat = one_line(&body);
+    // After `source` and before the delegation: an approved test plan would be refused
+    // to the designer by the guard, after a whole run.
+    let check = flat
+        .find("Then run `invar test-plan check <TICKET>`. **If its first line starts with `ok:`**")
+        .expect("the check after source");
+    let source = flat.find("invar test-plan source <TICKET> --plan").unwrap();
+    let delegate = flat
+        .find("Delegate to the **test-designer** agent")
+        .unwrap();
+    assert!(source < check && check < delegate);
+    assert!(flat.contains("/invar:test-approve <TICKET> --reapprove"));
+    assert!(flat.contains("/invar:test-write <TICKET>"));
+
+    // `check` prints `ok:` first on an approved test plan, and not on a draft.
+    let (dir, _) = test_repository();
+    let path = dir.path().join(".invar/tests/SHOP-214/test-plan.md");
+    let draft = markdown_example("agents/test-designer.md");
+    fs::write(&path, &draft).unwrap();
+    let out = invar_in(dir.path(), &["test-plan", "check", "SHOP-214"]);
+    assert!(!out.starts_with("ok:"), "{out}");
+    let approved = contract_block("test-plan.md", "12.2", "```");
+    let draft_body = &draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..];
+    fs::write(&path, format!("{approved}{draft_body}")).unwrap();
+    let out = invar_in(dir.path(), &["test-plan", "check", "SHOP-214"]);
+    assert!(out.starts_with("ok:"), "{out}");
+}
+
+#[test]
+fn test_plan_removes_its_temporary_directory_when_the_fetch_fails() {
+    let (_, body) = frontmatter("skills/test-plan/SKILL.md");
+    let line = body
+        .lines()
+        .find(|line| line.trim_start().starts_with("tmp=$(mktemp -d)"))
+        .unwrap();
+    assert!(line.contains(r#"|| { rm -rf "$tmp"; false; }"#), "{line}");
+    assert!(
+        one_line(&body)
+            .contains("Then remove the directory `mktemp` made, whatever the command answered.")
+    );
+}
+
+#[test]
+fn the_e2e_writers_illustration_asserts_what_its_case_row_says() {
+    let (_, body) = frontmatter("agents/e2e-writer.md");
+    // The writer learns from the example: T2 covers AC1.R2 of Plan 9.15, whose row is
+    // the response and the stock, and AC2.T2, which leaves the status `pending`.
+    let plan = contract_block("plan-header.md", "9.15", "````");
+    let row: Vec<&str> = plan
+        .lines()
+        .find(|line| line.trim_start().starts_with("| R2 "))
+        .unwrap()
+        .split('|')
+        .map(str::trim)
+        .collect();
+    assert_eq!(row[2..7], ["pending", "yes", "owner", "403", "unchanged"]);
+    assert!(plan.contains("pending --> pending: T2 cancel refused, paid"));
+    assert!(body.contains(r#"create_order(status: "pending", paid: true)"#));
+    assert!(body.contains("assert response.status == 403"));
+    assert!(body.contains(r#"assert get("/orders/{order}").status == "pending""#));
+    assert!(body.contains("assert stock_of(order.items) == stock"));
+    let flat = one_line(&body);
+    assert!(flat.contains(
+        "What you write, and nothing else: **test files** under the `dir` of the `tests` \
+         section, or the existing file a row names in `test`; and **the helpers and \
+         fixtures** a test needs, only where the conventions put them. No other file."
+    ));
+    assert!(!flat.contains("outside the test directory"));
+}
