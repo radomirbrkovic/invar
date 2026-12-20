@@ -1,15 +1,16 @@
 # Contract: the test plan
 
-**Version:** 1.0.0 — initial version; see §11
+**Version:** 1.1.0 — the source files, the commands and the guard; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
 `invar.yaml`); builds on `plan-header.md` (the header, the approval keys, the ids of
 criteria, cases and transitions, what counts as content, the placeholders) and
 `invar-yaml.md` §3.11 (the closed lists a test plan's values come from)
-**Read by:** the core (`invar test-plan validate`, `approve` and `check`, #230; the
-refresh of a changed Plan, #241; results per test case, #232), the agents that write a
-test plan and its tests (as prose, #231), any later reimplementation
+**Read by:** the core (`invar test-plan source`, `validate`, `approve` and `check`, and
+`invar plan guard`, #230; the refresh of a changed Plan, #241; results per test case,
+#232), the agents that write a test plan and its tests (as prose, #231), any later
+reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made deliberately, in
 > its own PR, with the reason recorded, the version bumped, and every reader updated in the
@@ -37,8 +38,9 @@ approval. What `invar` checks against the source Plan is stated in §8, as the r
 `invar test-plan validate` applies (#230).
 
 Nothing in the application repository reads a test plan or waits for one. The Plan is read
-from the application's pull request, and is stored next to the test plan as `source.md`
-(#230); this contract names that file and does not specify it.
+from the application's pull request, and is stored next to the test plan as `source.md`,
+with where it was read in `source.ref` (§13, *new in 1.1.0*). The commands that check a test
+plan read both, and `invar plan guard` keeps an agent's tools away from them (§14).
 
 ## 2. Path and directory name
 
@@ -47,8 +49,8 @@ from the application's pull request, and is stored next to the test plan as `sou
 ```
 
 - `<TICKET>` matches `^[A-Z][A-Z0-9]*-[0-9]+$`, as in `plan-header.md` §2.
-- The file is always named `test-plan.md`. Other files may sit beside it, `source.md`
-  first among them (#230).
+- The file is always named `test-plan.md`. Other files may sit beside it: `source.md`
+  and `source.ref` (§13) first among them.
 - The directory name is the ticket id and nothing else: there is no slug. `Ticket` in the
   header must equal it (§5.1).
 
@@ -123,7 +125,7 @@ its D-11. `invar test-plan validate` checks form: the path (§2), the structure 
 every required key and the format of every non-empty value (§5), `Ticket` against the
 directory name, and the body (§6, §7), then the source Plan (§8). An `approved` test plan
 with an empty approval value is refused by `invar test-plan check` and by
-`invar test-plan approve` (#230), not by `validate` (example 10.9).
+`invar test-plan approve`, not by `validate` (example 12.9).
 
 ### 5.2 The approval digest
 
@@ -149,10 +151,29 @@ keys are not part of what was approved.
 
 ### 5.3 What approval writes
 
-`invar test-plan approve <TICKET>` (#230) is the tester's gate. It is a person's command,
-as `plan approve` is: an agent is denied it, and so is an edit of an approved test plan
-(#230). It validates the
-test plan (§5.1), then writes:
+`invar test-plan approve <TICKET>` is the tester's gate. It is a person's command, as
+`plan approve` is: an agent is denied it, and so is an edit of an approved test plan (§14).
+
+In order (*new in 1.1.0*):
+
+1. **Validate**, as `invar test-plan validate` does (§5.1, §7, §8, §13). A test plan it
+   rejects is refused, with the same list of problems.
+2. **Compare with an earlier approval**, as `plan approve` does (`plan-header.md` §5.3 step
+   2, D-12):
+   - `Status: draft` — approve; whatever the approval keys hold is overwritten.
+   - `Status: approved`, all three approval values present, and `Approved-checksum` equal to
+     the approval digest (§5.2) of the test plan as it is — already approved: nothing is
+     written, the command prints `already approved: <path> — by <name> on <date>, and the
+     body is unchanged; nothing to do`, the line `plan approve` prints in the same case, and
+     succeeds.
+   - `Status: approved`, and the digest differs or an approval value is empty — **refused**,
+     unless `--reapprove` is given; with it, approve as for a draft.
+3. **Read the approver and the date from git**, as `plan-header.md` §5.3 step 3 does, before
+   anything is shown.
+4. **Show what is approved**: the `## Test cases` table as written, then one line per
+   criterion, case and transition of the source Plan, in Plan order, with the test cases
+   that cover it, or `excluded` and the reason of the `-` row that excludes it.
+5. **Write**, replacing the file atomically, and refused if it changed after it was shown:
 
 - `Status: approved`;
 - `Approved-by`: `git config user.name`, as `plan-header.md` §5.3 step 3 reads it;
@@ -161,9 +182,25 @@ test plan (§5.1), then writes:
 
 Nothing else changes: not the other header lines, not their comments, not the line endings,
 not one byte of the body. A test plan approval writes **no `Approval-id` and no signature**,
-even when `approval.signed` is on in the test repository's `invar.yaml` (OQ-1). What
-re-approving an approved test plan does, and what returns one to draft after the Plan
-changed, are #230's and #241's to specify (OQ-3).
+even when `approval.signed` is on in the test repository's `invar.yaml` (OQ-1). It commits
+nothing. What returns an approved test plan to draft after the Plan changed is #241's
+(OQ-3).
+
+### 5.4 What `check` passes
+
+*New in 1.1.0.* `invar test-plan check <TICKET>` is what the writer of the tests runs
+first. It passes exactly one state, and refuses every other, each in its own words:
+
+- the test plan is valid in form (§7), and so are the source files (§13);
+- `Status: approved`, with the three approval values;
+- `Approved-checksum` equals the approval digest of the test plan as it is (§5.2);
+- `source.md` is approved and unchanged since, and its `Approved-checksum` equals
+  `Source-checksum` in the test plan and in `source.ref`;
+- the test plan's other three `Source-` values equal those of `source.ref`.
+
+It does **not** apply §8 again (D-12). On success it prints `ok: <path> — approved by <name>
+on <date>, unchanged since (<checksum>); source <repository>#<pr> at <commit>`, then the
+test plan's body exactly as written, for the writer.
 
 ## 6. The body
 
@@ -284,9 +321,10 @@ test case extends:
 - not absolute: no leading `/` or `\`, and no drive letter (`C:`);
 - no backslash, no empty segment (`//`), no `.` or `..` segment, no trailing `/`.
 
-The path need not be under `tests.dir` (D-6). Whether the file exists is not checked by
-this contract (OQ-2). A test file at the root named `new` cannot be named: `new` is always
-the keyword.
+The path need not be under `tests.dir` (D-6). **A path that names no file** in the test
+repository is a **warning** from `validate`, never a refusal (*new in 1.1.0*, OQ-2 closed):
+it catches a typo, and does not block a test plan whose test is being moved. A test file at
+the root named `new` cannot be named: `new` is always the keyword.
 
 ### 6.5 A row with id `-`
 
@@ -350,10 +388,13 @@ Each at its line, every one in one run, as `plan validate` reports a Plan's (`pl
 
 ## 8. Against the source Plan and `invar.yaml`
 
-The rule `invar test-plan validate` applies (#230), after §7, with the source Plan stored as
-`.invar/tests/<TICKET>/source.md` and the test repository's `invar.yaml`. This contract
-states it so that the format and the check mean the same; the command, its messages and its
-refusals are #230's.
+The rule `invar test-plan validate` applies, after §7, with the source Plan stored as
+`.invar/tests/<TICKET>/source.md` (§13) and the test repository's `invar.yaml`.
+
+**The source files hold** (*new in 1.1.0*). `source.md` and `source.ref` exist and follow
+§13, and the test plan's four `Source-` values equal those of `source.ref`; each that does
+not is a problem at its header line. Without the source files, the problem names
+`invar test-plan source`.
 
 **The values are on their lists.** `type`, `area`, `level` and `run` of every test case row
 are values of `tests.types`, `tests.areas`, `tests.levels` and `tests.run`, compared exactly.
@@ -421,24 +462,81 @@ excludes its rows and transitions.
 **D-8 — No `Approval-id` and no signature yet.** See OQ-1. An approval without them is what
 an unsigned `plan approve` writes, and reads the same later when signing is added.
 
+**D-9 — `source` does not verify a signed Plan's `approval.sig`** (1.1.0). A signature is
+checked against `.invar/approvers` as the application repository's base branch holds it
+(`approval-signature.md` §6). The test repository has neither that file nor the branch, and
+the core reaches no network to fetch them. A check against a file the caller supplied would
+prove only that the caller had a matching key, so it would be worse than none: it would
+look like a guarantee. What `source` checks is what it can check on disk: the Plan is
+approved and its checksum holds. The tester, at the test plan's gate, sees the `Source-`
+values and can compare them with the pull request.
+
+**D-10 — The Plan under an approved test plan is not replaced** (1.1.0). An approved test
+plan was approved for one Plan. Replacing `source.md` under it would leave `check` refusing
+for a reason nobody chose, and lose the Plan the approval was given for. So `source`
+refuses, naming both checksums; refreshing an approved test plan is #241's. Under a draft,
+or with no test plan, the Plan is replaced, and the command says so: a draft has approved
+nothing yet.
+
+**D-11 — The Plan verbatim, and where it was read in a file of its own** (1.1.0). The
+Plan's `Approved-checksum` covers its body and its `Acceptance` value, so its bytes must not
+change, or the checksum could not be computed again. The repository, the pull request and the
+commit are therefore not written into it, but beside it, in `source.ref`, with the same
+keys and value rules as the test plan's header, so that the two can be compared key by key.
+
+**D-12 — `check` does not apply §8 again** (1.1.0). The approval froze the table, and
+`check` holds the source Plan to its checksum, so the ids and the coverage cannot have
+changed. The lists in `invar.yaml` can, and a list changed after the approval is the
+team's decision, as `BUSINESS_CONTEXT.md` changed after a Plan's approval is
+(`plan-header.md` D-22). `validate` and `approve` hold a test plan to the lists as they are.
+
+**D-13 — The source files are denied to every tool, always** (1.1.0). Only
+`invar test-plan source` writes them, and nothing a person or an agent does by hand to them
+is ever needed. Protecting them only once a test plan is approved would leave the draft
+stage, when the test plan is written from them, without a guard.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
 signature, even when `approval.signed` is `true` in the test repository's `invar.yaml`
 (§5.3, D-8). Whether it should, and with which statement (`approval-signature.md` §3 signs a
-Plan's ticket, checksum and id), is for #230 to decide. Adding it later is an optional key,
-under "absent means the previous behavior".
+Plan's ticket, checksum and id) is still open. #230 did not take it: a statement for a test
+plan is a change of `approval-signature.md`, and the test repository's approvers are a
+decision of their own. Adding it later is an optional key, under "absent means the previous
+behavior".
 
-**OQ-2 — Whether `validate` checks that a `test` path exists.** The format fixes the form of
-the path only (§6.4). Whether `invar test-plan validate` also requires the file to exist in
-the test repository is #230's.
+**OQ-2 — Whether `validate` checks that a `test` path exists.** *Closed in 1.1.0:* a path
+that names no file is a warning from `validate`, never a refusal (§6.4).
 
-**OQ-3 — Re-approval, and back to draft.** What `invar test-plan approve` does with an
-approved test plan, and what sets `Status: draft` again when the source Plan changed after
-the test plan was approved, are #230's and #241's. The header has what they need:
+**OQ-3 — Re-approval, and back to draft.** *Partly closed in 1.1.0:* `invar test-plan
+approve` refuses an approved test plan that changed, or whose approval values are missing,
+unless `--reapprove` is given, as `plan approve` does (`plan-header.md` D-12); one that is
+unchanged is left as it is (§5.3). What sets `Status: draft` again when the source Plan
+changed after the test plan was approved is still #241's. The header has what it needs:
 `Source-checksum` against the stored Plan's `Approved-checksum`.
 
 ## 11. Version history
+
+**1.1.0 — the source files, the commands and the guard (#230).**
+
+- New §13: `source.md`, the approved Plan byte for byte, and `source.ref`, four `Key: value`
+  lines saying where it was read; what `invar test-plan source` checks and writes, and when
+  it refuses to replace the Plan (D-10, D-11). §1, §2 name them.
+- §5.3: what `invar test-plan approve` does, in order, with `--reapprove` as in
+  `plan-header.md` D-12 (OQ-3 partly closed). New §5.4: what `invar test-plan check` passes
+  and prints, without §8 (D-12).
+- §6.4: a `test` path that names no file is a warning (OQ-2 closed). §8: the source files
+  hold, and the `Source-` values equal `source.ref`'s.
+- New §14: what `invar plan guard` denies (D-13). D-9: `source` does not verify
+  `approval.sig`. OQ-1 stays open. §5.1 cited example 10.9 for 12.9.
+- Examples 12.12 to 12.14.
+
+**Why:** the commands that read a test plan need the Plan it was written from on disk, as
+the core reaches no network, and the format said only that file's name (#230).
+
+**Compatibility:** every test plan that was valid stays valid. Nothing read `source.md`
+before; a test plan without the source files was never checked against a Plan, and is now
+refused by `validate` until `invar test-plan source` stores one.
 
 **1.0.0 — initial version (#229).**
 
@@ -454,6 +552,97 @@ explicit and checkable as the Plan itself: which ids each test case covers, whic
 deliberately left out and why, and an approval that freezes it (#229).
 
 **Compatibility:** a new file in a new place. Nothing that exists changes meaning.
+
+## 13. The source Plan: `source.md` and `source.ref`
+
+*New in 1.1.0.* Two files beside the test plan, written together by
+`invar test-plan source`, and by nothing else (§14):
+
+```
+.invar/tests/<TICKET>/source.md
+.invar/tests/<TICKET>/source.ref
+```
+
+### 13.1 `source.md`
+
+The Plan, **byte for byte** as the command was given it (D-11): a Plan in the form of
+`plan-header.md` §3 to §6, with `Status: approved`, the three approval values, and an
+`Approved-checksum` equal to its approval digest (`plan-header.md` §5.3, D-19). Its
+`Ticket` is the test plan's ticket. Its path and directory name are not a Plan's
+(`plan-header.md` §2), and it is not held to a `BUSINESS_CONTEXT.md`: the application's is
+not in the test repository, and the approval already was.
+
+It **holds** when it is still all of that. Every command that reads it checks it first.
+
+### 13.2 `source.ref`
+
+Where the Plan was read. Its form is fixed, so that it can be read without judgement:
+
+1. **Encoding and line endings** as §3: UTF-8, a BOM ignored, `\n`, `\r\n` and `\r` all
+   accepted. The text is read **after canonicalization** (§4d): trailing whitespace on a
+   line and trailing blank lines do not count.
+2. It is then **exactly four lines**, in this order:
+
+   ```
+   Source-repository: <value>
+   Source-pr: <value>
+   Source-commit: <value>
+   Source-checksum: <value>
+   ```
+
+   Each is the key, written exactly, a colon, one space and the value. No delimiters, no
+   comments, no blank line between them, no other key, and no key twice: a line out of
+   order, a missing or an unknown key, and a duplicated one are each a problem at its line.
+3. **The values** follow the rules of the same keys in the test plan's header (§5).
+4. **`Source-checksum` equals `source.md`'s `Approved-checksum`.** A pair that disagrees,
+   such as one left by a write that stopped halfway, is refused by every command that reads
+   it.
+
+`invar test-plan source` writes it with `\n` endings and a final newline.
+
+### 13.3 What `invar test-plan source` checks and writes
+
+```
+invar test-plan source <TICKET> --plan <PATH> --repository <owner/repo> --pr <N> --commit <SHA>
+```
+
+The skill fetches the Plan from the application's pull request, outside the core, which
+reaches no network; the command checks it and stores it. In order:
+
+1. `<TICKET>` has the form of §5, and `--repository`, `--pr` and `--commit` the forms of
+   `Source-repository`, `Source-pr` and `Source-commit` (§5). Each that does not is refused,
+   by name.
+2. The file `--plan` names is a Plan, `approved`, with the three approval values, and its
+   `Approved-checksum` holds (§13.1). A draft, an approval no command recorded, and a Plan
+   changed after approval are each refused in their own words. So is a Plan whose `Ticket`
+   is another ticket. A signature beside it, `approval.sig`, is not verified (D-9).
+3. **The Plan under an approved test plan is not replaced** (D-10). When
+   `.invar/tests/<TICKET>/test-plan.md` says `Status: approved`, and `source.md` or
+   `source.ref` would change, the command refuses, naming the stored Plan's checksum and
+   the new one: refreshing an approved test plan is #241's. A test plan whose `Status`
+   cannot be read is treated the same way.
+4. **Write** `source.md` and `source.ref` as a pair: both are written to temporary files
+   first, then put in place, `source.md` first; if the second cannot be, the first is put
+   back as it was. Whatever is left, a pair that disagrees is refused by its readers
+   (§13.2 rule 4).
+
+It prints what it did: `stored`, `unchanged`, or `replaced`, with the earlier checksum and
+the new one.
+
+## 14. What `invar plan guard` denies
+
+*New in 1.1.0.* As for the Plan, the guard is a convenience and the checksums are the
+boundary: a `Write` or `Edit` hook never sees a file changed through the shell, and
+`invar test-plan check` catches every such change.
+
+- **`.invar/tests/<TICKET>/test-plan.md`**: an edit when it says `Status: approved`; and an
+  edit of a draft, or the file written for the first time, that would leave
+  `Status: approved` or an approval value (`Approved-by`, `Approved-at`,
+  `Approved-checksum`) it did not have. Only `invar test-plan approve` writes them.
+- **`source.md` and `source.ref`** beside it: every `Write` and `Edit`, always (D-13).
+- **A shell command that runs `invar test-plan approve`**: approving a test plan is the
+  tester's decision, made from their own terminal. The command is developer-only, as
+  `invar plan approve` is.
 
 ## 12. Examples
 
@@ -673,3 +862,38 @@ Plan of these examples (§8).
 **Why invalid:** `AC1.R5` is not a case of the source Plan; `AC1.R1` to `AC1.R4` and
 `AC2.T3` are neither covered nor excluded, since `T1` names only the criterion (D-7); and
 `payments` is not in `tests.areas`.
+
+### 12.12 Valid — the source files of 12.1
+
+`source.md` is `plan-header.md` example 9.15 approved with `Acceptance: skipped`, byte for
+byte. `source.ref`:
+
+```
+Source-repository: example/shop
+Source-pr: 88
+Source-commit: b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3
+```
+
+The test plan of 12.1 names the same four values, so `validate` compares them and passes.
+
+### 12.13 Invalid — `source.ref` out of order, with a comment
+
+```
+Source-pr: 88
+Source-repository: example/shop
+# read from the PR
+Source-commit: b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3
+```
+
+**Why invalid:** the four lines are in a fixed order, with nothing between them (§13.2).
+Only `invar test-plan source` writes the file, so a file that breaks the form was not
+written by it.
+
+### 12.14 Refused — a new Plan under an approved test plan
+
+The test plan of 12.2 is approved for the Plan with checksum `sha256:a1214471…`. The Plan
+of the pull request was revised and approved again, and the skill passes it to
+`invar test-plan source`. The command refuses, naming the stored checksum and the new one:
+the approved test plan was approved for the stored Plan, and refreshing it is #241's (D-10).
