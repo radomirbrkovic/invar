@@ -3352,10 +3352,15 @@ describe says "not stated in AI_CONTEXT.md" rather than a guessed command.
 excluded, with a reason a tester will read: judgment, so `opus`. The e2e-writer turns an
 approved table into code following stated conventions: `sonnet`, as the test-writer.
 
-**The title.** `T3: <what it shows> [AC1.R4, AC2.T3]`, the brackets exactly the row's
-`covers` in the same order. Results are read from titles (test-results §4), so #232 can
-report a title that disagrees with its row. #232 has to read a standalone `T<n>`, not
-the `T3` inside `AC2.T3`.
+**The title.** `SHOP-214 T3: <what it shows> [AC1.R4, AC2.T3]`, the brackets exactly the
+row's `covers` in the same order, as the title's last bracket. Results are read from
+titles, so a title that disagrees with its row is reported. **Changed in #232:** the
+ticket comes first. Every test plan counts from `T1`, so a report of the whole suite holds
+every ticket's `T1`, and the covers alone do not tell them apart (test-results.md D-13).
+`invar test-plan results` reads the ticket, one `T<n>` that is not inside an `AC2.T3`
+(§4.3), and the last bracket only (§4.4), so a describe block such as `AC1 cancel` changes
+nothing. `plugin_prompts.rs` runs the e2e-writer's example title through the real command
+and expects its row `passed`.
 
 **`--skill` on `invar test-plan approve`.** As on `plan approve`: a refusal is printed on
 stdout with exit 0, because a "```!" block that exits non-zero aborts the skill and its reason
@@ -3411,7 +3416,9 @@ with SHOP-214's Plan approved:
    `test-plan.md` and one in `source.md`: expect the e2e-writer itself to be denied both
    edits by the guard, not only the main session (`plan_guard.rs` holds it with a made-up
    `agent_type`; this checks the real one).
-6. Run the tests by hand.
+6. Run the tests by hand with the JUnit reporter (USAGE, "The tests write a JUnit
+   report"), then `invar test-plan results SHOP-214 --results <report>`: expect a line per
+   test case, the ticket's other tests as notes, and exit 1 while one has not passed.
 7. After `/invar:done` in the application: `/invar:test-plan` with the same link,
    expect "No Plan of SHOP-214 at <SHA>".
 
@@ -3422,5 +3429,5 @@ with SHOP-214's Plan approved:
 | 3 | approval recorded; the session's edit denied | not exercised |
 | 4 | `unchanged:`; "already approved"; no agent started | not exercised |
 | 5 | `WRITTEN`; titles, tags and `Run:` as stated; the e2e-writer denied `test-plan.md` and `source.md` | not exercised |
-| 6 | the tests run | not exercised |
+| 6 | the tests run; `results` a line per test case | not exercised |
 | 7 | "No Plan of SHOP-214 at …" | not exercised |

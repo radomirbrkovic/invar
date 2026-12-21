@@ -212,7 +212,8 @@ Starts nothing.
 In a test repository, write the tests of an approved test plan: runs
 [`invar test-plan check`](#invar-test-plan-check), starts the e2e-writer agent, and checks
 again after it. The agent has no shell, so it runs no test; its answer names the file of
-each test case and how to run them in each `run` place.
+each test case and how to run them in each `run` place, and it names
+[`invar test-plan results`](#invar-test-plan-results) for after the run.
 
 - **Usage**: `/invar:test-write <ticket>`
 - **Who runs it**: you, the tester.
@@ -662,6 +663,31 @@ the test plan's body.
 - **Flags**: none.
 - **Reads**: `test-plan.md`, `source.md` and `source.ref`.
 - **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §5.4).
+
+### `invar test-plan results`
+
+Whether each test case of an approved test plan passed, in your own JUnit reports. First
+everything `check` requires. A test is the test of row `T<n>` when its name names the
+ticket, exactly one test case id, and the row's `covers` in its last bracket:
+`SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]`. Prints a summary, then a line per
+test case: `passed`, `failed`, `not run (skipped)`, `not run (no test)` or `several`.
+
+- **Usage**: `invar test-plan results <TICKET> --results <REPORT>... [--report-root <DIR>]`
+- **Who runs it**: you, after the tests have run. `/invar:test-write` names it; no agent
+  runs it.
+- **When**: after a run of the tests, from CI's report or your own.
+- **Flags**:
+  - `--results <REPORT>...`: one or more JUnit XML reports. Required. `file` need not be
+    in them: Playwright writes it only with `addFileAttribute`, from 1.66.
+  - `--report-root <DIR>`: the absolute path at which the tests saw this repository, when
+    a report's `file` is absolute under another one, such as `/project` in a container.
+- **Exit code**: 0 when every test case passed; 1 when one did not, with the lines on
+  stdout and no `error:`. A refusal (the test plan does not pass `check`, a report cannot
+  be read) is an `error: …` on stderr, and exits 1 as well. Tests of the ticket that no
+  row counts, such as an id the table does not have, are `note:` lines on stderr and
+  change nothing.
+- **Reads**: `test-plan.md`, `source.md`, `source.ref`, and the reports.
+- **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §15).
 
 ---
 
