@@ -1575,3 +1575,228 @@ fn the_full_refresh_round_ends_in_a_new_approval() {
         .success()
         .stdout(contains("changed AC1.R2"));
 }
+
+// --- retired rows (test-plan.md §6.6, D-24) -------------------------------------
+
+const V2_COMMIT: &str = "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6";
+const V3_COMMIT: &str = "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607";
+
+/// `draft`, a Plan of SHOP-214, approved with `Acceptance: skipped` and its own digest.
+fn approved(project: &Project, draft: &str) -> String {
+    let body = draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..].trim_start_matches('\n');
+    project.write(
+        "scratch/digest.txt",
+        &format!("Acceptance: skipped\n{body}"),
+    );
+    let hashed = stdout(&project.invar(&["hash", "scratch/digest.txt"]).success());
+    let checksum = hashed.split_whitespace().next().unwrap().to_owned();
+    fs::remove_dir_all(project.root().join("scratch")).unwrap();
+    approve_plan(draft, &checksum)
+}
+
+/// 9.15 without its last case (`AC1.R4`), its last transition (`AC2.T3`) and its last
+/// criterion (`AC3`): no other id moves.
+fn plan_v2() -> String {
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let draft = draft.replacen(
+        "  | R4   | shipped | no   | owner      | 409        | unchanged |\n",
+        "",
+        1,
+    );
+    let draft = draft.replacen("      shipped --> shipped: T3 cancel refused\n", "", 1);
+    let start = draft.find("- AC3: ").unwrap();
+    let end = draft.find("## Implementation context").unwrap();
+    format!("{}{}", &draft[..start], &draft[end..])
+}
+
+/// `plan_v2` with `AC3` back, as 9.15 writes it.
+fn plan_v3() -> String {
+    plan_v2().replacen(
+        "## Implementation context",
+        "- AC3: Given an order I cancelled, when I open my order history, then it is\n  \
+         listed with status `cancelled`.\n\n## Implementation context",
+        1,
+    )
+}
+
+/// The table of 12.1 after `plan_v2`: `T3`, in the middle, and `T4`, the last row, are
+/// retired, and no id moves.
+const RETIRED_V2: &str = "\
+| id | covers         | type | area   | level      | test                                     | run |
+|----|----------------|------|--------|------------|------------------------------------------|-----|
+| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                                      | ci  |
+| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                                      | ci  |
+| T3 | -              |      |        |            | removed: AC1.R4 and AC2.T3 are no longer in the Plan |     |
+| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests | |
+| T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |
+";
+
+/// `RETIRED_V2` after `plan_v3`: `AC3` is back, in a new row with the next id.
+fn retired_v3() -> String {
+    format!("{RETIRED_V2}| T5 | AC3           | ui   | orders | regression | new | nightly |\n")
+}
+
+/// The test plan of 12.1 with `table`, its `Source-` lines naming `commit` and the Plan
+/// stored by `source`.
+fn test_plan_for(project: &Project, table: &str, commit: &str) -> String {
+    let stored = fs::read_to_string(project.root().join(SOURCE_REF)).unwrap();
+    let checksum = header_value(&stored, "Source-checksum");
+    with_table(table)
+        .replacen(COMMIT, commit, 1)
+        .replacen(SOURCE_CHECKSUM, &checksum, 1)
+}
+
+/// 12.2 approved under 9.15, then refreshed to `plan_v2`.
+fn refreshed_to_v2() -> Project {
+    let project = with_test_plan(&example("12.2"));
+    let v2 = approved(&project, &plan_v2());
+    project.write(PLAN_FILE, &v2);
+    source_at(&project, V2_COMMIT, true).success();
+    project
+}
+
+#[test]
+fn a_middle_row_and_the_last_row_are_retired_then_a_row_is_added_and_no_id_moves() {
+    let project = refreshed_to_v2();
+    project.write(PREVIOUS_FILE, &source_plan());
+    let out = stdout(&diff(&project, Some(PREVIOUS_FILE)).success());
+    for removed in [
+        "removed AC1.R4, covered by T3",
+        "removed AC2.T3, covered by T3",
+        "removed AC3, covered by T4",
+    ] {
+        assert!(out.contains(removed), "{out}");
+    }
+
+    // The designer retires T3 and T4; T1, T2 and the `-` row stay where they were.
+    let v2 = test_plan_for(&project, RETIRED_V2, V2_COMMIT);
+    project.write(TEST_PLAN, &v2);
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    let approve = stdout(
+        &project
+            .invar(&["test-plan", "approve", "SHOP-214"])
+            .success(),
+    );
+    // The coverage names no retired row: it covers nothing.
+    let coverage = &approve
+        [approve.find("Coverage of the source Plan:").unwrap()..approve.find("approved:").unwrap()];
+    assert!(coverage.contains("AC2.T2  T2"), "{approve}");
+    assert!(
+        !coverage.contains("T3") && !coverage.contains("T4"),
+        "{approve}"
+    );
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+
+    // AC3 comes back: a new row, T5, and T4 stays retired.
+    let v3 = approved(&project, &plan_v3());
+    project.write(PLAN_FILE, &v3);
+    source_at(&project, V3_COMMIT, true).success();
+    project.write(
+        TEST_PLAN,
+        &test_plan_for(&project, &retired_v3(), V3_COMMIT),
+    );
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    let text = fs::read_to_string(project.root().join(TEST_PLAN)).unwrap();
+    let ids: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("| T") || line.starts_with("| -"))
+        .map(|line| line.split('|').nth(1).unwrap().trim())
+        .collect();
+    assert_eq!(ids, ["T1", "T2", "T3", "-", "T4", "T5"]);
+}
+
+#[test]
+fn a_retired_id_given_to_the_new_row_is_refused() {
+    let project = refreshed_to_v2();
+    let v3 = approved(&project, &plan_v3());
+    project.write(PLAN_FILE, &v3);
+    source_at(&project, V3_COMMIT, false).success();
+    let table = RETIRED_V2.replacen(
+        "| T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |\n",
+        "| T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |\n\
+         | T4 | AC3 | ui | orders | regression | new | nightly |\n",
+        1,
+    );
+    project.write(TEST_PLAN, &test_plan_for(&project, &table, V3_COMMIT));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains("`T4` appears twice"));
+}
+
+#[test]
+fn a_deleted_retired_row_is_refused_as_a_gap() {
+    let project = refreshed_to_v2();
+    let table = RETIRED_V2.replacen(
+        "| T3 | -              |      |        |            | removed: AC1.R4 and AC2.T3 are no longer in the Plan |     |\n",
+        "",
+        1,
+    );
+    project.write(TEST_PLAN, &test_plan_for(&project, &table, V2_COMMIT));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains("`T4` is out of sequence"))
+        .stdout(contains("stays in the table as a retired row"));
+}
+
+#[test]
+fn results_does_not_list_a_retired_row_and_notes_its_test() {
+    let project = refreshed_to_v2();
+    project.write(TEST_PLAN, &test_plan_for(&project, RETIRED_V2, V2_COMMIT));
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    project.write(
+        "junit.xml",
+        r#"<testsuites>
+<testsuite name="orders">
+<testcase name="SHOP-214 T1: cancels [AC1.R1, AC2.T1]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T2: refuses [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T3: refuses a shipped order [AC1.R4, AC2.T3]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T4: shows [AC3]" classname="orders/history.spec.ts"/>
+</testsuite>
+</testsuites>
+"#,
+    );
+    let out = project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
+        .success();
+    let lines: Vec<String> = stdout(&out).lines().map(str::to_owned).collect();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(
+        lines[0],
+        "results: SHOP-214 — 2 of 2 test cases passed, from 1 report"
+    );
+    assert!(lines[1].starts_with("T1 passed") && lines[2].starts_with("T2 passed"));
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    for id in ["T3", "T4"] {
+        assert!(
+            stderr.contains(&format!(
+                "names SHOP-214 {id}, which the test plan has retired"
+            )),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn a_retired_row_covers_nothing() {
+    // An id only a retired row stood for is neither covered nor excluded.
+    let project = with_test_plan(&with_table(
+        "| id | covers | type | area | level | test | run |\n\
+         |----|--------|------|------|-------|------|-----|\n\
+         | T1 | AC1.R1, AC1.R2, AC1.R3, AC1.R4, AC2.T1, AC2.T2, AC2.T3 | ui | orders | smoke | new | ci |\n\
+         | T2 | - | | | | removed: AC3 is no longer tested | |\n",
+    ));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains(
+            "`AC3` of the source Plan is neither covered nor excluded",
+        ));
+}

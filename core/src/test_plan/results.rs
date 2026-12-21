@@ -156,6 +156,13 @@ pub fn report(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) 
                 continue;
             }
         };
+        if rows.iter().any(|row| row.id == RowId::Retired(id)) {
+            notes.push(format!(
+                "{shown} names {ticket} T{id}, which the test plan has retired; it is counted \
+                 for none"
+            ));
+            continue;
+        }
         let Some(row) = rows.iter().find(|row| row.id == RowId::Test(id)) else {
             notes.push(format!(
                 "{shown} names {ticket} T{id}, which is not a test case of the test plan; it \

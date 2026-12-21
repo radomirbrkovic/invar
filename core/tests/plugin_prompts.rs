@@ -4148,7 +4148,19 @@ fn the_test_designer_updates_only_what_the_diff_names() {
     assert!(flat.contains("copy the four `Source-` lines from `source.ref`"));
     assert!(flat.contains("**`the previous Plan is not available`**"));
     assert!(flat.contains("**`the test plan names the stored Plan`**"));
-    assert!(flat.contains("each id `diff` named, and the row you changed, added or removed"));
+    assert!(flat.contains("each id `diff` named, and the row you changed, added or retired"));
+    // A row left covering nothing is retired, never deleted, and no id moves (D-24).
+    assert!(flat.contains(
+        "A test case row left covering nothing is **retired**, never deleted: keep its id, \
+         write `-` in `covers`"
+    ));
+    assert!(flat.contains("No id moves"));
+    assert!(flat.contains("with the next id after the last row's, retired rows included"));
+    assert!(flat.contains(
+        "never make it a test case again, even when the Plan brings back the id it covered"
+    ));
+    assert!(flat.contains("no id moves here either"));
+    assert!(!flat.contains("the rows after it take the next ids"));
     assert!(flat.contains("never edit `source.md`, `source.ref` or `changes.txt`"));
 
     // The cues it keys on are what `diff` prints.
@@ -4182,4 +4194,9 @@ fn the_e2e_writer_updates_a_written_test_and_lists_the_stale_ones() {
     assert!(flat.contains("Never add a second test for the row"));
     assert!(flat.contains("list it in your answer as `Stale: T<n> <file>`. Never delete it"));
     assert!(flat.contains("**Delete a test**, even a stale one"));
+    // A retired row is not a test to write, and its test is stale (test-plan.md §6.6).
+    assert!(flat.contains("and `-` in `covers` is **retired**"));
+    assert!(
+        flat.contains("**A test whose `T<n>` is a retired row, or one the table no longer has**")
+    );
 }

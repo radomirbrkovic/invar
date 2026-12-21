@@ -60,7 +60,7 @@ pub(super) fn standing_of(plan: &TestPlan, id: &PlanRef) -> Standing {
     let covering: Vec<String> = plan
         .rows()
         .iter()
-        .filter(|row| row.id != RowId::Excluded)
+        .filter(|row| matches!(row.id, RowId::Test(_)))
         .filter(|row| {
             row.covers.iter().any(|named| match id.part {
                 // A criterion, by any of its ids.
@@ -149,7 +149,11 @@ fn summary(known: &[PlanRef]) -> String {
 
 /// The values of every test case row are on their lists (§8).
 pub(super) fn against_lists(plan: &TestPlan, tests: &TestsConfig, found: &mut Diagnostics) {
-    for row in plan.rows().iter().filter(|row| row.id != RowId::Excluded) {
+    for row in plan
+        .rows()
+        .iter()
+        .filter(|row| matches!(row.id, RowId::Test(_)))
+    {
         for (column, value, list) in [
             ("type", &row.kind, &tests.types),
             ("area", &row.area, &tests.areas),
