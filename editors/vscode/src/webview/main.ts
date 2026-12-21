@@ -49,6 +49,13 @@ async function drawDiagrams(): Promise<void> {
 // No link navigates by itself, a drawn diagram's included: the extension opens
 // a file the render lists, or an https link, and nothing else.
 document.addEventListener("click", (event) => {
+  // A test plan's button says only which button: the extension builds the command again.
+  const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button[data-action]");
+  if (button !== null && button !== undefined) {
+    event.preventDefault();
+    vscode.postMessage({ type: "testPlan", action: button.dataset.action });
+    return;
+  }
   const link = (event.target as Element | null)?.closest("a");
   if (link === null || link === undefined) return;
   event.preventDefault();

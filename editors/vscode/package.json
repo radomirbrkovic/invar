@@ -34,7 +34,8 @@
   "activationEvents": [
     "workspaceContains:.invar/plans/*/spec.md",
     "workspaceContains:.invar/decisions/*",
-    "workspaceContains:invar.yaml"
+    "workspaceContains:invar.yaml",
+    "workspaceContains:.invar/tests/*/test-plan.md"
   ],
   "contributes": {
     "commands": [
@@ -75,6 +76,41 @@
         "command": "invar.initWithTests",
         "title": "Initialize Invar with Locked Acceptance Tests…",
         "category": "Invar"
+      },
+      {
+        "command": "invar.openTestPlanPreview",
+        "title": "Open Test Plan Preview",
+        "category": "Invar"
+      },
+      {
+        "command": "invar.planTests",
+        "title": "Plan Tests for a PR…",
+        "category": "Invar",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "invar.testApprove",
+        "title": "Approve Test Plan…",
+        "category": "Invar",
+        "icon": "$(pass)"
+      },
+      {
+        "command": "invar.testReapprove",
+        "title": "Approve Test Plan Again…",
+        "category": "Invar",
+        "icon": "$(pass)"
+      },
+      {
+        "command": "invar.testWrite",
+        "title": "Write Tests…",
+        "category": "Invar",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "invar.testRefresh",
+        "title": "Refresh Test Plan from PR…",
+        "category": "Invar",
+        "icon": "$(sync)"
       }
     ],
     "views": {
@@ -152,6 +188,11 @@
           "group": "navigation@2"
         },
         {
+          "command": "invar.planTests",
+          "when": "view == invar.plans && invar.hasTestPlans",
+          "group": "navigation@3"
+        },
+        {
           "command": "invar.refresh",
           "when": "view =~ /^invar\\./",
           "group": "navigation@9"
@@ -176,6 +217,30 @@
         {
           "command": "invar.initWithTests",
           "when": "invar.canInitialize"
+        },
+        {
+          "command": "invar.openTestPlanPreview",
+          "when": "false"
+        },
+        {
+          "command": "invar.testApprove",
+          "when": "false"
+        },
+        {
+          "command": "invar.testReapprove",
+          "when": "false"
+        },
+        {
+          "command": "invar.testWrite",
+          "when": "false"
+        },
+        {
+          "command": "invar.testRefresh",
+          "when": "false"
+        },
+        {
+          "command": "invar.planTests",
+          "when": "invar.hasTestPlans"
         }
       ],
       "view/item/context": [
@@ -188,6 +253,31 @@
           "command": "invar.comments",
           "when": "view == invar.plans && viewItem == plan",
           "group": "inline@2"
+        },
+        {
+          "command": "invar.planTests",
+          "when": "view == invar.plans && viewItem == testPlansGroup",
+          "group": "inline@1"
+        },
+        {
+          "command": "invar.testApprove",
+          "when": "view == invar.plans && viewItem =~ /^testPlan( |$).*\\bapprove\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "invar.testReapprove",
+          "when": "view == invar.plans && viewItem =~ /^testPlan( |$).*\\breapprove\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "invar.testWrite",
+          "when": "view == invar.plans && viewItem =~ /^testPlan( |$).*\\bwrite\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "invar.testRefresh",
+          "when": "view == invar.plans && viewItem =~ /^testPlan( |$).*\\brefresh\\b/",
+          "group": "inline@3"
         }
       ]
     },
@@ -208,6 +298,15 @@
           "default": [],
           "scope": "resource",
           "markdownDescription": "JUnit reports, relative to the workspace folder, passed to `invar plan render --results`. Each criterion, case and transition is then shown as passed, not passed or not run. Empty: no results are shown."
+        },
+        "invar.testResults": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "markdownDescription": "JUnit reports of the end-to-end tests, relative to the workspace folder, passed to `invar test-plan render --results`. Each test case of an approved test plan is then shown as passed, failed, not run or several, as `invar test-plan results` reads them. Apart from `invar.results`, which holds the application's acceptance reports. Empty: no results are shown."
         }
       }
     },

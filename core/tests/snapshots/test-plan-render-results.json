@@ -1,0 +1,198 @@
+{
+  "render": "1.0.0",
+  "ticket": "SHOP-214",
+  "path": ".invar/tests/SHOP-214/test-plan.md",
+  "state": "approved",
+  "status": "approved",
+  "approved_by": "rade",
+  "approved_at": "2026-12-21",
+  "checksum": {
+    "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
+    "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
+  },
+  "source": {
+    "named": {
+      "repository": "example/shop",
+      "pr": "88",
+      "commit": "b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3",
+      "checksum": "sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3"
+    },
+    "stored": {
+      "repository": "example/shop",
+      "pr": "88",
+      "commit": "b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3",
+      "checksum": "sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3"
+    }
+  },
+  "problems": [],
+  "warnings": [],
+  "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
+  "tests_dir": "tests",
+  "rows": [
+    {
+      "id": "T1",
+      "line": 17,
+      "kind": "test case",
+      "covers": [
+        "AC1.R1",
+        "AC2.T1"
+      ],
+      "type": "ui",
+      "area": "orders",
+      "level": "smoke",
+      "test": "new",
+      "run": "ci",
+      "reason": null,
+      "extends": null,
+      "found": [
+        {
+          "path": "tests/orders/cancel.spec.ts",
+          "line": 3
+        }
+      ],
+      "result": {
+        "state": "passed",
+        "line": "T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] (tests/orders/cancel.spec.ts), 2 runs",
+        "tests": [
+          {
+            "name": "SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1]",
+            "where": "tests/orders/cancel.spec.ts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "T2",
+      "line": 18,
+      "kind": "test case",
+      "covers": [
+        "AC1.R2",
+        "AC2.T2"
+      ],
+      "type": "api",
+      "area": "orders",
+      "level": "regression",
+      "test": "new",
+      "run": "ci",
+      "reason": null,
+      "extends": null,
+      "found": [
+        {
+          "path": "tests/orders/cancel.spec.ts",
+          "line": 5
+        }
+      ],
+      "result": {
+        "state": "failed",
+        "line": "T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2] (tests/orders/cancel.spec.ts), failure in 1 of 2 runs (mobile): the 403 on a small screen",
+        "tests": [
+          {
+            "name": "orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]",
+            "where": "tests/orders/cancel.spec.ts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "T3",
+      "line": 19,
+      "kind": "test case",
+      "covers": [
+        "AC1.R4",
+        "AC2.T3"
+      ],
+      "type": "api",
+      "area": "orders",
+      "level": "regression",
+      "test": "tests/orders/cancel.spec.ts",
+      "run": "ci",
+      "reason": null,
+      "extends": {
+        "path": "tests/orders/cancel.spec.ts",
+        "exists": true
+      },
+      "found": [
+        {
+          "path": "tests/orders/cancel.spec.ts",
+          "line": 7
+        }
+      ],
+      "result": {
+        "state": "failed",
+        "line": "T3 failed: SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] (tests/orders/cancel.spec.ts), failure in 2 of 2 runs (desktop, mobile): the cancel of a shipped order",
+        "tests": [
+          {
+            "name": "SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]",
+            "where": "tests/orders/cancel.spec.ts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "-",
+      "line": 20,
+      "kind": "excluded",
+      "covers": [
+        "AC1.R3"
+      ],
+      "type": "",
+      "area": "",
+      "level": "",
+      "test": "covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session",
+      "run": "",
+      "reason": "covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session",
+      "extends": null,
+      "found": [],
+      "result": null
+    },
+    {
+      "id": "T4",
+      "line": 21,
+      "kind": "test case",
+      "covers": [
+        "AC3"
+      ],
+      "type": "ui",
+      "area": "orders",
+      "level": "regression",
+      "test": "tests/orders/history.spec.ts",
+      "run": "nightly",
+      "reason": null,
+      "extends": {
+        "path": "tests/orders/history.spec.ts",
+        "exists": true
+      },
+      "found": [
+        {
+          "path": "tests/orders/history.spec.ts",
+          "line": 1
+        }
+      ],
+      "result": {
+        "state": "passed",
+        "line": "T4 passed: SHOP-214 › T4: the history shows the cancel [AC3] (tests/orders/history.spec.ts), 2 runs",
+        "tests": [
+          {
+            "name": "SHOP-214 › T4: the history shows the cancel [AC3]",
+            "where": "tests/orders/history.spec.ts"
+          }
+        ]
+      }
+    }
+  ],
+  "found_notes": [],
+  "results": {
+    "reports": 1,
+    "summary": "results: SHOP-214 — 2 of 4 test cases passed, from 1 report",
+    "passed": 2,
+    "total": 4,
+    "notes": [
+      "SHOP-214 T5: an error thrown, not an assertion [AC2] (tests/orders/cancel.spec.ts) names SHOP-214 T5, which is not a test case of the test plan; it is counted for none",
+      "SHOP-214 T9: skipped on purpose [AC1] (tests/orders/cancel.spec.ts) names SHOP-214 T9, which is not a test case of the test plan; it is counted for none",
+      "SHOP-214 T6: fixme [AC1] (tests/orders/cancel.spec.ts) names SHOP-214 T6, which is not a test case of the test plan; it is counted for none",
+      "SHOP-214 T7: expected to fail [AC2] (tests/orders/cancel.spec.ts) names SHOP-214 T7, which is not a test case of the test plan; it is counted for none",
+      "SHOP-214 T2: the same id with other covers [AC1.R2] (tests/orders/history.spec.ts) names SHOP-214 T2 with the covers [AC1.R2], and T2 covers [AC1.R2, AC2.T2]; it is counted for none"
+    ],
+    "withheld": null
+  }
+}

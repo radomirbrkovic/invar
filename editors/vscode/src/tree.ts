@@ -1,21 +1,21 @@
 // The Invar sidebar: four views, each a tree. Plans lists every Plan under
-// `.invar/plans/` with its state, and the files of its directory; Logs the
+// `.invar/plans/` with its state, and the files of its directory, and in a test
+// repository a Test plans group beside them, each test plan with its state; Logs the
 // decision log, newest first; Outputs `.invar/out/`; Settings the files the
 // planner and the gate read about the project. With one workspace folder there
 // is no folder level.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { contextEntries, DECISIONS, listEntries, OUTPUTS, type Entry } from "./entries";
+import { contextEntries, DECISIONS, listEntries, OUTPUTS } from "./entries";
+import { plansContents, testPlansContents, type Node } from "./nodes";
 import { planLabel } from "./plans";
+import { contextValue, testPlanLabel } from "./testPlans";
 import type { Folder, Plan, Workspace } from "./workspace";
 
-export type Section = "plans" | "logs" | "outputs" | "settings";
+export type { Node } from "./nodes";
 
-export type Node =
-  | { kind: "folder"; folder: Folder }
-  | { kind: "plan"; plan: Plan }
-  | { kind: "entry"; entry: Entry; newestFirst: boolean };
+export type Section = "plans" | "logs" | "outputs" | "settings";
 
 /** The ticket a Plan is for: as rendered, or its directory's name when it cannot be. */
 export function ticketOf(plan: Plan): string {
@@ -45,6 +45,12 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
         return this.contents(node.folder);
       case "plan":
         return entries(path.dirname(path.join(node.plan.folder.uri.fsPath, node.plan.spec)));
+      case "group":
+        return node.group === "plans" ? node.folder.plans.map((plan) => ({ kind: "plan", plan })) : testPlansContents(node.folder);
+      case "testPlan":
+        return entries(path.dirname(path.join(node.folder.folder.uri.fsPath, node.listed.path)));
+      case "message":
+        return [];
       case "entry":
         return node.entry.dir ? entries(node.entry.path, node.newestFirst) : [];
     }
@@ -54,7 +60,7 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
     const root = folder.folder.uri.fsPath;
     switch (this.section) {
       case "plans":
-        return folder.plans.map((plan) => ({ kind: "plan", plan }));
+        return plansContents(folder);
       case "logs":
         return entries(path.join(root, DECISIONS), true);
       case "outputs":
@@ -80,6 +86,30 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
         item.tooltip = plan.spec;
         item.contextValue = "plan";
         item.command = { command: "invar.openPreview", title: "Open Plan Preview", arguments: [node] };
+        return item;
+      }
+      case "group": {
+        const label = node.group === "plans" ? "Plans" : "Test plans";
+        const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
+        item.iconPath = new vscode.ThemeIcon(node.group === "plans" ? "checklist" : "beaker");
+        item.contextValue = node.group === "plans" ? "plansGroup" : "testPlansGroup";
+        return item;
+      }
+      case "testPlan": {
+        const { listed } = node;
+        const label = testPlanLabel(listed);
+        const item = new vscode.TreeItem(label.label, vscode.TreeItemCollapsibleState.Collapsed);
+        item.description = label.description;
+        item.iconPath = new vscode.ThemeIcon(label.icon);
+        item.tooltip = listed.path;
+        item.contextValue = contextValue(listed.state, listed.problem_count);
+        item.command = { command: "invar.openTestPlanPreview", title: "Open Test Plan Preview", arguments: [node] };
+        return item;
+      }
+      case "message": {
+        const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+        item.iconPath = new vscode.ThemeIcon(node.icon);
+        item.tooltip = node.detail;
         return item;
       }
       case "entry": {

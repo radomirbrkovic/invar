@@ -9,7 +9,8 @@ criteria, cases and transitions, what counts as content, the placeholders) and
 `invar-yaml.md` §3.11 (the closed lists a test plan's values come from)
 **Read by:** the core (`invar test-plan source`, `validate`, `approve` and `check`, and
 `invar plan guard`, #230; `invar test-plan results`, §15, #232; `invar test-plan source
---refresh` and `invar test-plan diff`, §13.3 and §16, #233), the agents that write a test plan and its tests (as prose, #231), any later
+--refresh` and `invar test-plan diff`, §13.3 and §16, #233; `invar test-plan render` and
+`list`, `test-plan-render.md`, #235), the agents that write a test plan and its tests (as prose, #231), any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made deliberately, in

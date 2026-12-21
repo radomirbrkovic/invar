@@ -1,0 +1,165 @@
+//! Where each test case's test is written: a line of a file that carries its title
+//! (`test-plan-render.md` §5.3).
+//!
+//! A text search, by the rules `results` matches a report's name with (`test-plan.md`
+//! §15 step 3, `test-results.md` §4.3, §4.4): no test framework is parsed, so it works
+//! for any language. A line is a **title** when it names the ticket, exactly one test
+//! case id, and its last bracket holds valid covers; any other line is not read. A title
+//! is a row's when `results` would count a test of that name for the row.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::format::junit::{last_bracket, names_ticket, test_case_ids};
+use crate::format::test_plan::{Row, RowId, parse_covers};
+
+use super::results::claim;
+
+/// Files larger than this are not read (§5.3): a test file is far smaller, and a render
+/// runs on every change a viewer watches.
+pub const MAX_BYTES: u64 = 1024 * 1024;
+
+/// A line that carries a title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// Relative to the root, with `/`.
+    pub path: String,
+    /// 1-based.
+    pub line: usize,
+}
+
+/// What the search found: the titles of each test case row, and what it says of the
+/// titles no row counts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Found {
+    pub rows: Vec<(u64, Vec<Place>)>,
+    pub notes: Vec<String>,
+}
+
+impl Found {
+    /// The places of the row `T<id>`.
+    pub fn of(&self, id: u64) -> &[Place] {
+        self.rows
+            .iter()
+            .find(|(row, _)| *row == id)
+            .map_or(&[], |(_, places)| places.as_slice())
+    }
+}
+
+/// Search the files under `dir` (relative to `root`, when there is one) and every file a
+/// row's `test` cell names, for the titles of `ticket`'s rows.
+pub fn search(root: &Path, dir: Option<&str>, ticket: &str, rows: &[Row]) -> Found {
+    let mut files: Vec<String> = Vec::new();
+    if let Some(dir) = dir {
+        walk(root, &root.join(dir), &mut files);
+    }
+    for row in rows {
+        if let Some(path) = row.extends()
+            && !files.iter().any(|known| known == path)
+            && is_plain_file(&root.join(path))
+        {
+            files.push(path.to_owned());
+        }
+    }
+    files.sort();
+    files.dedup();
+
+    let mut found = Found {
+        rows: rows
+            .iter()
+            .filter_map(|row| match row.id {
+                RowId::Test(id) => Some((id, Vec::new())),
+                _ => None,
+            })
+            .collect(),
+        notes: Vec::new(),
+    };
+    for file in &files {
+        let Some(text) = read(&root.join(file)) else {
+            continue;
+        };
+        if !text.contains(ticket) {
+            continue;
+        }
+        for (index, line) in text.split('\n').enumerate() {
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            if !names_ticket(line, ticket) {
+                continue;
+            }
+            let [id] = test_case_ids(line, ticket)[..] else {
+                continue;
+            };
+            if last_bracket(line)
+                .and_then(|inside| parse_covers(inside).ok())
+                .is_none()
+            {
+                continue;
+            }
+            let place = Place {
+                path: file.clone(),
+                line: index + 1,
+            };
+            match claim(ticket, rows, id, line) {
+                Ok(()) => {
+                    if let Some((_, places)) = found.rows.iter_mut().find(|(row, _)| *row == id) {
+                        places.push(place);
+                    }
+                }
+                Err(why) => found.notes.push(format!(
+                    "{}:{}: the title there {why}",
+                    place.path, place.line
+                )),
+            }
+        }
+    }
+    found
+}
+
+/// Every plain file under `dir`, relative to `root`, with `/`. Symbolic links are not
+/// followed, and names starting with `.` are skipped.
+fn walk(root: &Path, dir: &Path, files: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    paths.sort();
+    for path in paths {
+        let hidden = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_none_or(|name| name.starts_with('.'));
+        if hidden {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            walk(root, &path, files);
+        } else if meta.is_file()
+            && let Some(relative) = relative(root, &path)
+        {
+            files.push(relative);
+        }
+    }
+}
+
+fn relative(root: &Path, path: &Path) -> Option<String> {
+    let rest = path.strip_prefix(root).ok()?;
+    let parts: Option<Vec<&str>> = rest.iter().map(|part| part.to_str()).collect();
+    Some(parts?.join("/"))
+}
+
+fn is_plain_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+}
+
+/// The file as UTF-8 text; nothing when it is larger than [`MAX_BYTES`], cannot be read,
+/// or is not UTF-8.
+fn read(path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_BYTES {
+        return None;
+    }
+    String::from_utf8(fs::read(path).ok()?).ok()
+}

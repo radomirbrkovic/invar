@@ -10,6 +10,8 @@ pub mod approve;
 pub mod check;
 mod coverage;
 pub mod diff;
+pub mod found;
+pub mod render;
 pub mod results;
 pub mod source;
 mod stored;
@@ -101,6 +103,13 @@ impl Problems {
 
     pub fn len(&self) -> usize {
         self.files.iter().map(|(_, problems)| problems.len()).sum()
+    }
+
+    /// Every problem with the file it is in, file by file, each file's in reading order.
+    pub fn iter(&self) -> impl Iterator<Item = (&Path, &crate::diagnostics::Diagnostic)> {
+        self.files
+            .iter()
+            .flat_map(|(path, problems)| problems.iter().map(move |d| (path.as_path(), d)))
     }
 
     /// `path:line: problem`, one per line, file by file, each path as `shown` gives it.

@@ -8,6 +8,22 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **Test plans** (#235). In a test repository, the Plans view shows a **Test
+  plans** group: each test plan under `.invar/tests/` with its state, as
+  `invar test-plan check` classifies it, from `invar test-plan list --json`.
+  **Plan Tests for a PR…** asks for the ticket and the pull request's link and
+  types `/invar:test-plan <TICKET> <link>`; on a test plan, by its state,
+  **Approve** (`/invar:test-approve`, `--reapprove` for an approval that no
+  longer holds), **Write tests** (`/invar:test-write`) and **Refresh from PR**
+  (`/invar:test-plan <TICKET> <link> --refresh`, the link built from the test
+  plan's `Source-` values). Each is typed and not sent. The test plan preview,
+  from `invar test-plan render --json`, shows the state, the problems, the
+  table with retired and excluded rows, the file and line of each test case's
+  title, the notes and the test plan as written. The new setting
+  `invar.testResults` names the end-to-end reports, shown per test case as
+  `invar test-plan results` reads them. Test plans need `invar` 1.2.0 or later;
+  Plans keep working with an older one.
+
 - **Review** asks "Review this working tree, or a pull request?" (#234). For a
   pull request it takes the link, refuses a number alone, a host other than
   github.com and a repository none of the folder's remotes is, and puts

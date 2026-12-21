@@ -1,22 +1,23 @@
-// Refreshing when a file under `.invar/`, a context file, a locked test an
-// open preview lists, or a report changes. A burst of changes, such as a save
-// that writes several files, refreshes once. Only a change under
-// `.invar/plans/` or of `invar.yaml` renders the Plans again; any other change
-// under `.invar/` only lists the files again.
+// Refreshing when a file under `.invar/`, a context file, a file an open preview
+// lists, or a report changes. A burst of changes, such as a save that writes
+// several files, refreshes once. Only a change under `.invar/plans/` or
+// `.invar/tests/`, or of `invar.yaml`, renders the Plans and lists the test plans
+// again; any other change under `.invar/` only lists the files again.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { CONTEXT } from "./entries";
 import { PLANS } from "./plans";
 import type { Previews } from "./preview";
-import { globEscape, watchedFiles } from "./watched";
-import { results, type Workspace } from "./workspace";
+import { globEscape, watchedDirs, watchedFiles, type Shown } from "./watched";
+import { results, testResults, TESTS, type Workspace } from "./workspace";
 
 const SETTLE_MS = 300;
 
 export class Watcher implements vscode.Disposable {
   private plans: vscode.FileSystemWatcher[] = [];
   private readonly files = new Map<string, vscode.FileSystemWatcher>();
+  private readonly dirs = new Map<string, vscode.FileSystemWatcher>();
   private readonly subscriptions: vscode.Disposable[];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private plansChanged = false;
@@ -37,6 +38,7 @@ export class Watcher implements vscode.Disposable {
   private watchPlans(): void {
     for (const w of this.plans) w.dispose();
     const plans = `${PLANS}/`;
+    const tests = `${TESTS}/`;
     const patterns = [".invar/**", `{${CONTEXT.filter((f) => !f.startsWith(".invar/")).join(",")}}`];
     this.plans = (vscode.workspace.workspaceFolders ?? []).flatMap((folder) =>
       patterns.map((pattern) => {
@@ -44,7 +46,13 @@ export class Watcher implements vscode.Disposable {
         const changed = (uri: vscode.Uri) => {
           const file = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join("/");
           // `.invar/` itself appearing or going can add or remove the folder.
-          const rendered = file.startsWith(plans) || file === PLANS || file === ".invar" || file === "invar.yaml";
+          const rendered =
+            file.startsWith(plans) ||
+            file === PLANS ||
+            file.startsWith(tests) ||
+            file === TESTS ||
+            file === ".invar" ||
+            file === "invar.yaml";
           if (rendered) this.schedule(true);
           else this.scheduleFiles();
         };
@@ -58,15 +66,14 @@ export class Watcher implements vscode.Disposable {
 
   /** Watches what the open previews list now, and stops watching what they no longer do. */
   private watchFiles(): void {
-    const wanted = new Set(
-      watchedFiles(
-        this.previews.all().map((p) => ({
-          folder: p.folder.uri.fsPath,
-          render: p.outcome?.kind === "render" ? p.outcome.render : undefined,
-          reports: results(p.folder),
-        })),
-      ),
-    );
+    const shown: Shown[] = this.previews.all().map((p) => ({
+      folder: p.folder.uri.fsPath,
+      render: p.outcome?.kind === "render" ? p.outcome.render : undefined,
+      testPlan: p.testPlan?.kind === "read" ? p.testPlan.value : undefined,
+      reports: p.target.kind === "testPlan" ? testResults(p.folder) : results(p.folder),
+    }));
+    this.watchDirs(new Set(watchedDirs(shown)));
+    const wanted = new Set(watchedFiles(shown));
     for (const [file, watcher] of this.files) {
       if (!wanted.has(file)) {
         watcher.dispose();
@@ -82,6 +89,25 @@ export class Watcher implements vscode.Disposable {
       watcher.onDidChange(changed);
       watcher.onDidDelete(changed);
       this.files.set(file, watcher);
+    }
+  }
+
+  /** A test plan's `tests_dir`, whole: a test written there renders its previews again. */
+  private watchDirs(wanted: Set<string>): void {
+    for (const [dir, watcher] of this.dirs) {
+      if (!wanted.has(dir)) {
+        watcher.dispose();
+        this.dirs.delete(dir);
+      }
+    }
+    for (const dir of wanted) {
+      if (this.dirs.has(dir)) continue;
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), "**"));
+      const changed = () => this.schedule(false);
+      watcher.onDidCreate(changed);
+      watcher.onDidChange(changed);
+      watcher.onDidDelete(changed);
+      this.dirs.set(dir, watcher);
     }
   }
 
@@ -116,6 +142,6 @@ export class Watcher implements vscode.Disposable {
 
   dispose(): void {
     if (this.timer !== undefined) clearTimeout(this.timer);
-    for (const w of [...this.plans, ...this.files.values(), ...this.subscriptions]) w.dispose();
+    for (const w of [...this.plans, ...this.files.values(), ...this.dirs.values(), ...this.subscriptions]) w.dispose();
   }
 }

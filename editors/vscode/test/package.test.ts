@@ -14,6 +14,12 @@ test("invar.path is a machine setting, so a workspace cannot choose the binary",
   assert.equal(manifest.contributes.configuration.properties["invar.path"].scope, "machine");
 });
 
+test("invar.testResults is a list of paths per folder, apart from invar.results", () => {
+  const props = manifest.contributes.configuration.properties;
+  assert.equal(props["invar.testResults"].scope, "resource");
+  assert.equal(props["invar.results"].scope, "resource");
+});
+
 test("the API types are those of the oldest VS Code the extension accepts", () => {
   assert.equal(manifest.engines.vscode, `^${manifest.devDependencies["@types/vscode"]}`);
 });

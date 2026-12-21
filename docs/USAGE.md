@@ -1064,6 +1064,30 @@ link restores a stored Plan that was deleted or damaged. After `/invar:done` the
 request's head has no Plan, so `--refresh` stops there too: refresh before the cycle is
 closed.
 
+### In VS Code
+
+The [VS Code extension](../editors/vscode/README.md) shows the test plans of a test
+repository in its Plans view, in a **Test plans** group, each with its state as
+`invar test-plan check` classifies it. Every value comes from `invar test-plan list
+--json` and `invar test-plan render --json` ([`test-plan-render.md`](../contracts/formats/test-plan-render.md));
+it needs `invar` 1.2.0 or later.
+
+- **Plan Tests for a PR…** asks for the ticket and the application's pull request, and
+  types `/invar:test-plan SHOP-214 https://github.com/example/shop/pull/88` into Claude
+  Code. Nothing is sent: you press Enter.
+- On a test plan, by its state: **Approve** (`/invar:test-approve SHOP-214`, with
+  `--reapprove` when the approval no longer holds), **Write tests**
+  (`/invar:test-write SHOP-214`, once approved) and **Refresh from PR**
+  (`/invar:test-plan SHOP-214 <link> --refresh`, the link built from the test plan's
+  `Source-repository` and `Source-pr`).
+- Click a test plan for its preview: the state (for a stale source, both checksums and
+  the next step), the problems at their lines, the table, and for each test case the
+  file and line of its test, found where its title `SHOP-214 T3: … [AC1.R4, AC2.T3]`
+  is written, under `tests.dir` or in the file the row extends.
+- Set `invar.testResults` to your reports, such as `["results/junit.xml"]`, and each test
+  case of an approved test plan shows `passed`, `failed`, `not run` or `several`, as
+  `invar test-plan results` reads them.
+
 Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`,
 `check`, `results` and `diff` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
 The format is [`contracts/formats/test-plan.md`](../contracts/formats/test-plan.md).
