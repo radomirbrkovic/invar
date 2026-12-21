@@ -111,6 +111,8 @@ pub struct Checked {
     pub source: Option<Source>,
     /// The test plan, when there is no problem.
     pub plan: Option<TestPlan>,
+    /// The body as written (§4.3), when the delimiters can be read, problems or not.
+    pub body: Option<String>,
 }
 
 impl TestPlan {
@@ -249,12 +251,14 @@ fn analyze(text: &str) -> Checked {
             approval_values: Vec::new(),
             source: None,
             plan: None,
+            body: None,
         };
     };
     let lines = document::parse_lines(&split.header, 2, DIALECT, &mut found);
     let header = read_header(&lines, &mut found);
 
     let (body_start, table, rows) = read_body(&split.rest, split.rest_first_line, &mut found);
+    let body = split.rest.get(body_start..).map(str::to_owned);
 
     let plan = match (&header.header, found.is_empty()) {
         (Some(fields), true) => Some(TestPlan {
@@ -278,6 +282,7 @@ fn analyze(text: &str) -> Checked {
         approval_values: header.approval_values,
         source: header.source,
         plan,
+        body,
     }
 }
 

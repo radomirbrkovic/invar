@@ -1,0 +1,21 @@
+{
+  "list": "1.0.0",
+  "tests_section": {
+    "state": "ok",
+    "problems": []
+  },
+  "test_plans": [
+    {
+      "ticket": "SHOP-214",
+      "path": ".invar/tests/SHOP-214/test-plan.md",
+      "state": "approved",
+      "problem_count": 0
+    },
+    {
+      "ticket": "SHOP-300",
+      "path": ".invar/tests/SHOP-300/test-plan.md",
+      "state": "invalid",
+      "problem_count": 3
+    }
+  ]
+}

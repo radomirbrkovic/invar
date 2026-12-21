@@ -15,6 +15,8 @@ use super::plan::target;
 mod approve;
 mod check;
 mod diff;
+mod list;
+mod render;
 mod results;
 mod source;
 mod validate;
@@ -89,6 +91,20 @@ pub enum Command {
     /// `.invar/tests/<TICKET>/changes.txt`. Exits 0 whatever changed; a refusal is an
     /// `error:` on stderr.
     Diff(diff::Args),
+
+    /// List the test plans under `.invar/tests/` as JSON, each with its ticket, path, state
+    /// and number of problems, and whether invar.yaml has a usable `tests` section
+    /// (test-plan-render.md §8). For viewers, such as the VS Code extension.
+    List(list::Args),
+
+    /// Describe a test plan as JSON, for viewers such as the VS Code extension
+    /// (test-plan-render.md): its state as `check` classifies it, its rows, its source, the
+    /// problems `validate` reports, the file and line of each test case's title, and, with
+    /// `--results`, each test case's result as `results` reads it.
+    ///
+    /// Exits 0 whatever the state and the results; refuses only a ticket that is not one, a
+    /// missing or unreadable test plan, and a report that cannot be read.
+    Render(render::Args),
 }
 
 pub fn run(command: Command) -> Result<ExitCode> {
@@ -99,6 +115,8 @@ pub fn run(command: Command) -> Result<ExitCode> {
         Command::Check(args) => check::run(args).map(|()| ExitCode::SUCCESS),
         Command::Results(args) => results::run(args),
         Command::Diff(args) => diff::run(args).map(|()| ExitCode::SUCCESS),
+        Command::List(args) => list::run(args).map(|()| ExitCode::SUCCESS),
+        Command::Render(args) => render::run(args).map(|()| ExitCode::SUCCESS),
     }
 }
 

@@ -737,6 +737,45 @@ test case: `passed`, `failed`, `not run (skipped)`, `not run (no test)` or `seve
 - **Reads**: `test-plan.md`, `source.md`, `source.ref`, and the reports.
 - **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §15).
 
+### `invar test-plan list`
+
+The test plans of a test repository as JSON, for a viewer such as the VS Code extension:
+each with its ticket, path, state (as `check` classifies it) and number of problems, and
+whether `invar.yaml` has a usable `tests` section (`test-plan-render.md` §8). Searches no
+file and reads no report.
+
+- **Usage**: `invar test-plan list --json`
+- **Who runs it**: the VS Code extension; you, to script around test plans.
+- **When**: whenever; it changes nothing.
+- **Flags**: `--json`: required, the only form.
+- **Exit code**: 0; non-zero only when there is no project root or `invar.yaml` cannot be
+  read.
+- **Reads**: `invar.yaml`, and each `.invar/tests/<TICKET>/` with its test plan and source
+  pair.
+- **Writes**: nothing.
+
+### `invar test-plan render`
+
+One test plan as JSON, for a viewer (`test-plan-render.md`): its state as `check`
+classifies it and its `Status`, its approval and source values, `validate`'s problems and
+warnings, its body, its rows, the file and line of each test case's title, found by a text
+search under `tests.dir` and in the files rows extend, and with `--results` each test
+case's result as `results` reads it.
+
+- **Usage**: `invar test-plan render <TICKET> --json [--results <REPORT>... [--report-root <DIR>]]`
+- **Who runs it**: the VS Code extension's Test plans; you, to script around a test plan.
+- **When**: whenever; it changes nothing.
+- **Flags**:
+  - `--json`: required, the only form.
+  - `--results <REPORT>...`: JUnit XML reports, read only for an approved test plan.
+  - `--report-root <DIR>`: as for `results`; needs `--results`.
+- **Exit code**: 0 whatever the state, the problems and the results. A refusal (a ticket
+  that is not one, no test plan, a file that cannot be read, a report that cannot be read)
+  is an `error: …` on stderr, with no JSON, and exits 1.
+- **Reads**: `invar.yaml`, `test-plan.md`, `source.md`, `source.ref`, the files under
+  `tests.dir` and those rows extend (each up to 1 MiB), and the reports.
+- **Writes**: nothing ([`test-plan-render.md`](../contracts/formats/test-plan-render.md)).
+
 ---
 
 ## Commands for CI

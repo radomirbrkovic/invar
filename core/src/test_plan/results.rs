@@ -108,8 +108,75 @@ impl Test<'_> {
     }
 }
 
+/// The state of one test case row (§15 step 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowState {
+    Passed,
+    Failed,
+    Skipped,
+    NoTest,
+    Several,
+}
+
+impl RowState {
+    /// The words `results` prints, and the render writes (§15 step 5).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Skipped => "not run (skipped)",
+            Self::NoTest => "not run (no test)",
+            Self::Several => "several",
+        }
+    }
+}
+
+/// A test the reports hold for a row: its name, and its `file`, else its `classname`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub name: String,
+    pub place: Option<String>,
+}
+
+/// One test case row, read against the reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowOutcome {
+    pub id: u64,
+    pub state: RowState,
+    /// The line `results` prints for the row.
+    pub line: String,
+    /// The tests counted for it, in the order the reports hold them.
+    pub tests: Vec<Named>,
+}
+
+/// Every test case row of a test plan, read against the reports: what `results`
+/// prints and the render writes, computed once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rows {
+    pub rows: Vec<RowOutcome>,
+    /// Each once, without the `note: ` prefix.
+    pub notes: Vec<String>,
+    pub passed: usize,
+    pub total: usize,
+    /// The summary line.
+    pub summary: String,
+}
+
 /// The report of `ticket`'s test case rows against the test cases of `reports` reports.
 pub fn report(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) -> Report {
+    let outcome = outcome(ticket, rows, cases, reports);
+    let mut lines = vec![outcome.summary];
+    lines.extend(outcome.rows.into_iter().map(|row| row.line));
+    Report {
+        lines,
+        notes: outcome.notes,
+        passed: outcome.passed == outcome.total,
+    }
+}
+
+/// Each test case row of `rows` against the test cases of `reports` reports (§15 steps
+/// 3 and 4).
+pub fn outcome(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) -> Rows {
     let mut tests: Vec<Test<'_>> = Vec::new();
     for case in cases {
         let classname = case.classname.as_deref();
@@ -156,60 +223,35 @@ pub fn report(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) 
                 continue;
             }
         };
-        if rows.iter().any(|row| row.id == RowId::Retired(id)) {
-            notes.push(format!(
-                "{shown} names {ticket} T{id}, which the test plan has retired; it is counted \
-                 for none"
-            ));
-            continue;
-        }
-        let Some(row) = rows.iter().find(|row| row.id == RowId::Test(id)) else {
-            notes.push(format!(
-                "{shown} names {ticket} T{id}, which is not a test case of the test plan; it \
-                 is counted for none"
-            ));
-            continue;
-        };
-        match last_bracket(test.name).and_then(|inside| parse_covers(inside).ok()) {
-            None => notes.push(format!(
-                "{shown} names {ticket} T{id}, and its name has no last bracket of covers such \
-                 as [{}]; it is counted for none",
-                covers(&row.covers)
-            )),
-            Some(found) if found != row.covers => notes.push(format!(
-                "{shown} names {ticket} T{id} with the covers [{}], and T{id} covers [{}]; it is \
-                 counted for none",
-                covers(&found),
-                covers(&row.covers)
-            )),
-            Some(_) => claims.push((id, test)),
+        match claim(ticket, rows, id, test.name) {
+            Ok(()) => claims.push((id, test)),
+            Err(why) => notes.push(format!("{shown} {why}")),
         }
     }
 
-    let mut lines = Vec::new();
+    let mut out = Vec::new();
     let mut passed = 0;
-    let mut total = 0;
     for row in rows {
         let RowId::Test(id) = row.id else {
             continue;
         };
-        total += 1;
         let found: Vec<&Test<'_>> = claims
             .iter()
             .filter(|(claimed, _)| *claimed == id)
             .map(|(_, test)| *test)
             .collect();
-        let (line, ok) = match found.as_slice() {
+        let (state, line) = match found.as_slice() {
             [] => (
+                RowState::NoTest,
                 format!(
                     "T{id} not run (no test): no test in the reports names {ticket} T{id} with \
                      the covers [{}]",
                     covers(&row.covers)
                 ),
-                false,
             ),
             [test] => state(id, test),
             several => (
+                RowState::Several,
                 format!(
                     "T{id} several: {} tests name {ticket} T{id} with its covers: {}",
                     several.len(),
@@ -219,28 +261,70 @@ pub fn report(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) 
                         .collect::<Vec<_>>()
                         .join("; ")
                 ),
-                false,
             ),
         };
-        if ok {
+        if state == RowState::Passed {
             passed += 1;
         }
-        lines.push(line);
+        out.push(RowOutcome {
+            id,
+            state,
+            line,
+            tests: found
+                .iter()
+                .map(|test| Named {
+                    name: test.name.to_owned(),
+                    place: test.file.or(test.classname).map(str::to_owned),
+                })
+                .collect(),
+        });
     }
+    let total = out.len();
     let noun = if reports == 1 { "report" } else { "reports" };
-    lines.insert(
-        0,
-        format!("results: {ticket} — {passed} of {total} test cases passed, from {reports} {noun}"),
-    );
-    Report {
-        lines,
+    Rows {
+        summary: format!(
+            "results: {ticket} — {passed} of {total} test cases passed, from {reports} {noun}"
+        ),
+        rows: out,
         notes,
-        passed: passed == total,
+        passed,
+        total,
+    }
+}
+
+/// Whether a title that names `ticket` and the one test case id `id` is the test of the
+/// row `T<id>` (§15 step 3): the row exists, is not retired, and the title's last bracket
+/// holds its covers. Otherwise what to say of it, after the test's name.
+pub fn claim(ticket: &str, rows: &[Row], id: u64, title: &str) -> Result<(), String> {
+    if rows.iter().any(|row| row.id == RowId::Retired(id)) {
+        return Err(format!(
+            "names {ticket} T{id}, which the test plan has retired; it is counted for none"
+        ));
+    }
+    let Some(row) = rows.iter().find(|row| row.id == RowId::Test(id)) else {
+        return Err(format!(
+            "names {ticket} T{id}, which is not a test case of the test plan; it is counted \
+             for none"
+        ));
+    };
+    match last_bracket(title).and_then(|inside| parse_covers(inside).ok()) {
+        None => Err(format!(
+            "names {ticket} T{id}, and its name has no last bracket of covers such as [{}]; it \
+             is counted for none",
+            covers(&row.covers)
+        )),
+        Some(found) if found != row.covers => Err(format!(
+            "names {ticket} T{id} with the covers [{}], and T{id} covers [{}]; it is counted \
+             for none",
+            covers(&found),
+            covers(&row.covers)
+        )),
+        Some(_) => Ok(()),
     }
 }
 
 /// The line of a row with one test, and whether it passed (§15 step 4, D-14, D-15).
-fn state(id: u64, test: &Test<'_>) -> (String, bool) {
+fn state(id: u64, test: &Test<'_>) -> (RowState, String) {
     let shown = test.shown();
     let runs = test.runs.len();
     let failing: Vec<&TitledCase> = test
@@ -274,13 +358,13 @@ fn state(id: u64, test: &Test<'_>) -> (String, bool) {
             .map(|line| format!(": {line}"))
             .unwrap_or_default();
         return (
+            RowState::Failed,
             format!(
                 "T{id} failed: {shown}, {kind} in {} of {runs} {}{}{message}",
                 failing.len(),
                 plural(runs),
                 projects(&failing)
             ),
-            false,
         );
     }
     if skipped.len() < runs {
@@ -295,16 +379,16 @@ fn state(id: u64, test: &Test<'_>) -> (String, bool) {
             )
         };
         return (
+            RowState::Passed,
             format!("T{id} passed: {shown}, {runs} {}{skips}", plural(runs)),
-            true,
         );
     }
     (
+        RowState::Skipped,
         format!(
             "T{id} not run (skipped): {shown}, skipped in {runs} of {runs} {}",
             plural(runs)
         ),
-        false,
     )
 }
 

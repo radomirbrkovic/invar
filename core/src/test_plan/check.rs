@@ -48,6 +48,44 @@ pub enum Refusal {
     },
 }
 
+/// How `check` classifies a test plan: the state a viewer shows (`test-plan-render.md`
+/// §4.1). One classification, `check`'s, never a second one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Approved,
+    Draft,
+    Unrecorded,
+    Changed,
+    Stale,
+    Invalid,
+}
+
+impl State {
+    /// What `check` says of `result`.
+    pub fn of(result: &Result<Passed, Refusal>) -> Self {
+        match result {
+            Ok(_) => Self::Approved,
+            Err(Refusal::Draft { .. }) => Self::Draft,
+            Err(Refusal::Unrecorded { .. }) => Self::Unrecorded,
+            Err(Refusal::Changed { .. }) => Self::Changed,
+            Err(Refusal::Stale { .. }) => Self::Stale,
+            Err(Refusal::Invalid(_)) => Self::Invalid,
+        }
+    }
+
+    /// The words of `test-plan-render.md` §4.1.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::Draft => "draft",
+            Self::Unrecorded => "approved without its values",
+            Self::Changed => "changed after approval",
+            Self::Stale => "stale source",
+            Self::Invalid => "invalid",
+        }
+    }
+}
+
 /// Check the test plan of `paths` (§5.4). It does not apply §8 again (D-12).
 pub fn check(paths: &Paths) -> Result<Passed, Refusal> {
     let mut problems = Problems::default();
