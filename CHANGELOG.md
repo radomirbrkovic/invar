@@ -83,9 +83,12 @@
   repository's own history. What changed is kept in
   `.invar/tests/<TICKET>/changes.txt`. The test-designer updates only the rows
   and notes it touches, and the tester approves again. `invar test-plan check`
-  names a stale source. The e2e-writer updates a test already written for a
-  row instead of adding a second one, and lists tests of removed rows as
-  `Stale:`. Without `--refresh`, a different Plan under an approved test plan
+  names a stale source. A test case left covering nothing is retired, not
+  deleted: `| T4 | - |  |  |  | <reason> |  |` keeps its id, so no other id
+  moves and a new row takes the next one; it covers nothing, `results` does not
+  list it, and deleting it is refused as a gap. The e2e-writer updates a test
+  already written for a row instead of adding a second one, and lists tests of
+  retired or removed rows as `Stale:`. Without `--refresh`, a different Plan under an approved test plan
   is still refused. Contract `test-plan.md` 1.3.0.
 
 ## 1.0.0 — 2026-12-13

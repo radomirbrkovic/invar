@@ -3423,6 +3423,16 @@ revised and approved again. The order, and why:
 4. The e2e-writer, after the re-approval, updates a test already titled `<TICKET> T<n>:`
    instead of adding a second one (which `results` would report as `several`), and lists
    tests whose `T<n>` the table no longer has as `Stale:`, never deleting them.
+5. A test case row left covering nothing is **retired**, not deleted: it keeps its id,
+   with `-` in `covers` and the reason in `test` (`test-plan.md` §6.6, D-24). The first
+   draft of the designer removed the row and moved the later ids down; the e2e-writer then
+   found the removed row's `SHOP-214 T4:` test, rewrote it into the new `T4` (the old
+   `T5`), and called the old `T5` test, which already tested that row, stale, with nothing
+   reporting it. Since a retired row stays, the ids stay contiguous, deleting one is the
+   gap `validate` already refuses, and a new row takes the next id. A retired row is never
+   a test case again, even when the Plan brings back its id. What `validate` cannot see:
+   the **last** row, retired and then deleted, leaves no gap, and its id given again to a
+   new row is not refused; only the prompt and the tester's review stand there.
 
 `--refresh` is an agent's to run: it can only take an approval away, never give one, and
 it stores only an approved Plan whose checksum holds. After `/invar:done` the head has no
@@ -3463,10 +3473,13 @@ with SHOP-214's Plan approved:
    plan names is gone, with the approved test plan committed in `shop-e2e`; `--refresh`:
    expect "could not be fetched", then a `diff` read from this repository's history.
 10. `/invar:test-approve SHOP-214`, then `/invar:test-write SHOP-214`: expect T2's test
-    updated in place (no second `SHOP-214 T2:`), T5 written, and a test of a removed row
-    listed as `Stale:`, not deleted.
+    updated in place (no second `SHOP-214 T2:`) and T5 written.
 11. After `/invar:done` in the application: `/invar:test-plan` with the same link,
     expect "No Plan of SHOP-214 at <SHA>"; with `--refresh`, the same.
+12. Before step 11: revise the Plan once more, removing `R5`, which only T5 covers, and
+    `--refresh`: expect `DRAFTED` naming T5 retired, `| T5 | - | … |` with a reason, no
+    other id moved. Approve, then `/invar:test-write SHOP-214`: expect `Stale: T5 <file>`,
+    the test unchanged and not deleted, and no test written for T5.
 
 | Step | Expected | Result |
 |---|---|---|
@@ -3481,3 +3494,4 @@ with SHOP-214's Plan approved:
 | 9 | "could not be fetched"; `diff` from this repository's history | not exercised |
 | 10 | T2's test updated in place; T5 added; `Stale:` listed, nothing deleted | not exercised |
 | 11 | "No Plan of SHOP-214 at …", with and without `--refresh` | not exercised |
+| 12 | T5 retired, no id moved; `Stale: T5 <file>`, nothing deleted or written for it | not exercised |

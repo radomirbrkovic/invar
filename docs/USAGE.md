@@ -991,12 +991,23 @@ prevents:
    the previous Plan is not available, and the whole test plan is to be reviewed.
 3. The **test-designer** changes only the rows those ids touch, and the notes that
    describe them, copies the new `Source-` lines, and leaves everything else as it was.
+   A test case left covering nothing is **retired**, not deleted: it keeps its id, with
+   `-` in `covers` and the reason in `test`, so that no other test case's id moves and
+   no test is matched to the wrong row:
+
+   ```markdown
+   | T4 | - |  |  |  | removed: AC3 is no longer in the Plan |  |
+   ```
+
+   A retired row stays retired; a new row takes the next id after the last row. Deleting
+   a retired row is refused by `validate` as a gap in the ids.
    What `diff` printed is kept in `.invar/tests/SHOP-214/changes.txt`, so
    `invar test-plan diff SHOP-214` shows it again while you read the draft.
 4. **Approve it again** with `/invar:test-approve SHOP-214`, and run
    `/invar:test-write SHOP-214`: the e2e-writer updates the tests already written for a
-   row instead of adding a second one, and lists the tests of rows that no longer exist as
-   `Stale:` for you to remove or keep.
+   row instead of adding a second one, and lists the tests of retired rows, and of rows
+   that no longer exist, as `Stale:` for you to remove or keep. `results` does not list a
+   retired row, and notes a test titled with its id.
 
 Until you approve again, `invar test-plan check` and `results` refuse the test plan, and
 name a **stale source** if the stored Plan is not the one it was approved for. Without
