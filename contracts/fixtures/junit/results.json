@@ -1,6 +1,6 @@
 {
   "schema": "invar.junit-fixtures/v1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "contract": "contracts/formats/test-results.md. Every report must read as listed here, with the root given. This table is written by hand, never from a reader's output.",
   "reports": [
     {
@@ -66,6 +66,38 @@
     { "report": "real/pest-3.8.7-one-file.xml", "root": "/project", "same_cases_as": "real/pest-4.7.8-one-file.xml" },
     { "report": "real/pest-3.8.7-load-failure.xml", "root": "/project", "error": { "kind": "empty" } },
     { "report": "real/pest-3.8.7-no-tests.xml", "root": "/project", "cases": [] },
+
+    { "report": "real/playwright-1.66.1.xml", "root": "/project", "error": { "kind": "no-file", "name": "SHOP-300 T1: another ticket's first test case [AC1]", "line": 3 } },
+    {
+      "report": "real/playwright-1.66.1-file.xml",
+      "root": "/project",
+      "cases": [
+        {"name": "SHOP-300 T1: another ticket's first test case [AC1]", "file": "tests/checkout/pay.spec.ts", "outcome": "passed", "criterion": "AC1"},
+        {"name": "T1: a title with no ticket [AC1.R1, AC2.T1]", "file": "tests/checkout/pay.spec.ts", "outcome": "passed", "criterion": ["AC1.R1", "AC2.T1"]},
+        {"name": "SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1]", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": ["AC1.R1", "AC2.T1"]},
+        {"name": "orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": ["AC1.R2", "AC2.T2"]},
+        {"name": "SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]", "file": "tests/orders/cancel.spec.ts", "outcome": "failure", "criterion": ["AC1.R4", "AC2.T3"]},
+        {"name": "SHOP-214 T5: an error thrown, not an assertion [AC2]", "file": "tests/orders/cancel.spec.ts", "outcome": "error", "criterion": "AC2"},
+        {"name": "SHOP-214 T9: skipped on purpose [AC1]", "file": "tests/orders/cancel.spec.ts", "outcome": "skipped", "criterion": "AC1"},
+        {"name": "SHOP-214 T6: fixme [AC1]", "file": "tests/orders/cancel.spec.ts", "outcome": "skipped", "criterion": "AC1"},
+        {"name": "SHOP-214 T7: expected to fail [AC2]", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": "AC2"},
+        {"name": "a test with no id", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": null},
+        {"name": "SHOP-214 › T4: the history shows the cancel [AC3]", "file": "tests/orders/history.spec.ts", "outcome": "passed", "criterion": "AC3"},
+        {"name": "SHOP-214 T2: the same id with other covers [AC1.R2]", "file": "tests/orders/history.spec.ts", "outcome": "passed", "criterion": "AC1.R2"},
+        {"name": "SHOP-300 T1: another ticket's first test case [AC1]", "file": "tests/checkout/pay.spec.ts", "outcome": "passed", "criterion": "AC1"},
+        {"name": "T1: a title with no ticket [AC1.R1, AC2.T1]", "file": "tests/checkout/pay.spec.ts", "outcome": "passed", "criterion": ["AC1.R1", "AC2.T1"]},
+        {"name": "SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1]", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": ["AC1.R1", "AC2.T1"]},
+        {"name": "orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]", "file": "tests/orders/cancel.spec.ts", "outcome": "failure", "criterion": ["AC1.R2", "AC2.T2"]},
+        {"name": "SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]", "file": "tests/orders/cancel.spec.ts", "outcome": "failure", "criterion": ["AC1.R4", "AC2.T3"]},
+        {"name": "SHOP-214 T5: an error thrown, not an assertion [AC2]", "file": "tests/orders/cancel.spec.ts", "outcome": "error", "criterion": "AC2"},
+        {"name": "SHOP-214 T9: skipped on purpose [AC1]", "file": "tests/orders/cancel.spec.ts", "outcome": "skipped", "criterion": "AC1"},
+        {"name": "SHOP-214 T6: fixme [AC1]", "file": "tests/orders/cancel.spec.ts", "outcome": "skipped", "criterion": "AC1"},
+        {"name": "SHOP-214 T7: expected to fail [AC2]", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": "AC2"},
+        {"name": "a test with no id", "file": "tests/orders/cancel.spec.ts", "outcome": "passed", "criterion": null},
+        {"name": "SHOP-214 › T4: the history shows the cancel [AC3]", "file": "tests/orders/history.spec.ts", "outcome": "passed", "criterion": "AC3"},
+        {"name": "SHOP-214 T2: the same id with other covers [AC1.R2]", "file": "tests/orders/history.spec.ts", "outcome": "passed", "criterion": "AC1.R2"}
+      ]
+    },
 
     { "report": "synthetic/missing-file.xml", "root": "/project", "error": { "kind": "no-file", "name": "AC1 has no file", "line": 5 } },
     { "report": "synthetic/empty-file-attribute.xml", "root": "/project", "error": { "kind": "no-file", "name": "AC1 empty file", "line": 2 } },

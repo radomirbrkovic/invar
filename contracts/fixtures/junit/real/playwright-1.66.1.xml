@@ -1,0 +1,339 @@
+<testsuites id="" name="" tests="24" failures="3" skipped="4" errors="2" time="2.5265459999999997">
+<testsuite name="checkout/pay.spec.ts" timestamp="2026-12-21T09:50:17.117Z" hostname="desktop" tests="2" failures="0" skipped="0" time="0.005" errors="0">
+<testcase name="SHOP-300 T1: another ticket&apos;s first test case [AC1]" classname="checkout/pay.spec.ts" time="0.004">
+</testcase>
+<testcase name="T1: a title with no ticket [AC1.R1, AC2.T1]" classname="checkout/pay.spec.ts" time="0.001">
+</testcase>
+</testsuite>
+<testsuite name="orders/cancel.spec.ts" timestamp="2026-12-21T09:50:17.117Z" hostname="desktop" tests="8" failures="1" skipped="2" time="0.038" errors="1">
+<testcase name="SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1]" classname="orders/cancel.spec.ts" time="0.006">
+</testcase>
+<testcase name="orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts" time="0.002">
+</testcase>
+<testcase name="SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]" classname="orders/cancel.spec.ts" time="0.014">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--desktop/error-context.md]]
+
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--desktop-retry1/error-context.md]]
+]]>
+</system-out>
+<failure message="the cancel of a shipped order" type="expect.toBe">
+<![CDATA[  [desktop] › orders/cancel.spec.ts:15:1 › SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] 
+
+    Error: the cancel of a shipped order
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 409
+    Received: 200
+
+      14 |
+      15 | test('SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]', async () => {
+    > 16 |   expect(200, 'the cancel of a shipped order').toBe(409);
+         |                                                ^
+      17 | });
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+        at /project/tests/orders/cancel.spec.ts:16:48
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--desktop/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: the cancel of a shipped order
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 409
+    Received: 200
+
+      14 |
+      15 | test('SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]', async () => {
+    > 16 |   expect(200, 'the cancel of a shipped order').toBe(409);
+         |                                                ^
+      17 | });
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+        at /project/tests/orders/cancel.spec.ts:16:48
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--desktop-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="SHOP-214 T5: an error thrown, not an assertion [AC2]" classname="orders/cancel.spec.ts" time="0.006">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--desktop/error-context.md]]
+
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--desktop-retry1/error-context.md]]
+]]>
+</system-out>
+<error message="the order page did not load" type="Error">
+<![CDATA[  [desktop] › orders/cancel.spec.ts:19:1 › SHOP-214 T5: an error thrown, not an assertion [AC2] ────
+
+    Error: the order page did not load
+
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+    > 20 |   throw new Error('the order page did not load');
+         |         ^
+      21 | });
+      22 |
+      23 | test.skip('SHOP-214 T9: skipped on purpose [AC1]', async () => {});
+        at /project/tests/orders/cancel.spec.ts:20:9
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--desktop/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: the order page did not load
+
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+    > 20 |   throw new Error('the order page did not load');
+         |         ^
+      21 | });
+      22 |
+      23 | test.skip('SHOP-214 T9: skipped on purpose [AC1]', async () => {});
+        at /project/tests/orders/cancel.spec.ts:20:9
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--desktop-retry1/error-context.md
+]]>
+</error>
+</testcase>
+<testcase name="SHOP-214 T9: skipped on purpose [AC1]" classname="orders/cancel.spec.ts">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="SHOP-214 T6: fixme [AC1]" classname="orders/cancel.spec.ts">
+<properties>
+<property name="fixme" value="not written yet">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="SHOP-214 T7: expected to fail [AC2]" classname="orders/cancel.spec.ts" time="0.006">
+<properties>
+<property name="fail" value="">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T7-expected-to-fail-AC2--desktop/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="a test with no id" classname="orders/cancel.spec.ts" time="0.002">
+</testcase>
+</testsuite>
+<testsuite name="orders/history.spec.ts" timestamp="2026-12-21T09:50:17.117Z" hostname="desktop" tests="2" failures="0" skipped="0" time="0.013" errors="0">
+<testcase name="SHOP-214 › T4: the history shows the cancel [AC3]" classname="orders/history.spec.ts" time="0.012">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-history-SHOP-214-T4-the-history-shows-the-cancel-AC3--desktop/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="SHOP-214 T2: the same id with other covers [AC1.R2]" classname="orders/history.spec.ts" time="0.001">
+</testcase>
+</testsuite>
+<testsuite name="checkout/pay.spec.ts" timestamp="2026-12-21T09:50:17.117Z" hostname="mobile" tests="2" failures="0" skipped="0" time="0.004" errors="0">
+<testcase name="SHOP-300 T1: another ticket&apos;s first test case [AC1]" classname="checkout/pay.spec.ts" time="0.003">
+</testcase>
+<testcase name="T1: a title with no ticket [AC1.R1, AC2.T1]" classname="checkout/pay.spec.ts" time="0.001">
+</testcase>
+</testsuite>
+<testsuite name="orders/cancel.spec.ts" timestamp="2026-12-21T09:50:17.117Z" hostname="mobile" tests="8" failures="2" skipped="2" time="0.039" errors="1">
+<testcase name="SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1]" classname="orders/cancel.spec.ts" time="0.003">
+</testcase>
+<testcase name="orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts" time="0.009">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-orders-cance-872a2-be-cancelled-AC1-R2-AC2-T2--mobile/error-context.md]]
+
+[[ATTACHMENT|../project/test-results/orders-cancel-orders-cance-872a2-be-cancelled-AC1-R2-AC2-T2--mobile-retry1/error-context.md]]
+]]>
+</system-out>
+<failure message="the 403 on a small screen" type="expect.toBe">
+<![CDATA[  [mobile] › orders/cancel.spec.ts:9:5 › orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2] @api @orders @regression @ci 
+
+    Error: the 403 on a small screen
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "desktop"
+    Received: "mobile"
+
+       8 |   test.describe('cancel', () => {
+       9 |     test('SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]', { tag: ['@api', '@orders', '@regression', '@ci'] }, async ({}, testInfo) => {
+    > 10 |       expect(testInfo.project.name, 'the 403 on a small screen').toBe('desktop');
+         |                                                                  ^
+      11 |     });
+      12 |   });
+      13 | });
+        at /project/tests/orders/cancel.spec.ts:10:66
+
+    Error Context: ../test-results/orders-cancel-orders-cance-872a2-be-cancelled-AC1-R2-AC2-T2--mobile/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: the 403 on a small screen
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "desktop"
+    Received: "mobile"
+
+       8 |   test.describe('cancel', () => {
+       9 |     test('SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]', { tag: ['@api', '@orders', '@regression', '@ci'] }, async ({}, testInfo) => {
+    > 10 |       expect(testInfo.project.name, 'the 403 on a small screen').toBe('desktop');
+         |                                                                  ^
+      11 |     });
+      12 |   });
+      13 | });
+        at /project/tests/orders/cancel.spec.ts:10:66
+
+    Error Context: ../test-results/orders-cancel-orders-cance-872a2-be-cancelled-AC1-R2-AC2-T2--mobile-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]" classname="orders/cancel.spec.ts" time="0.012">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--mobile/error-context.md]]
+
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--mobile-retry1/error-context.md]]
+]]>
+</system-out>
+<failure message="the cancel of a shipped order" type="expect.toBe">
+<![CDATA[  [mobile] › orders/cancel.spec.ts:15:1 › SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] 
+
+    Error: the cancel of a shipped order
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 409
+    Received: 200
+
+      14 |
+      15 | test('SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]', async () => {
+    > 16 |   expect(200, 'the cancel of a shipped order').toBe(409);
+         |                                                ^
+      17 | });
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+        at /project/tests/orders/cancel.spec.ts:16:48
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--mobile/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: the cancel of a shipped order
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 409
+    Received: 200
+
+      14 |
+      15 | test('SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]', async () => {
+    > 16 |   expect(200, 'the cancel of a shipped order').toBe(409);
+         |                                                ^
+      17 | });
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+        at /project/tests/orders/cancel.spec.ts:16:48
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T3--71300-be-cancelled-AC1-R4-AC2-T3--mobile-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="SHOP-214 T5: an error thrown, not an assertion [AC2]" classname="orders/cancel.spec.ts" time="0.006">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--mobile/error-context.md]]
+
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--mobile-retry1/error-context.md]]
+]]>
+</system-out>
+<error message="the order page did not load" type="Error">
+<![CDATA[  [mobile] › orders/cancel.spec.ts:19:1 › SHOP-214 T5: an error thrown, not an assertion [AC2] ─────
+
+    Error: the order page did not load
+
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+    > 20 |   throw new Error('the order page did not load');
+         |         ^
+      21 | });
+      22 |
+      23 | test.skip('SHOP-214 T9: skipped on purpose [AC1]', async () => {});
+        at /project/tests/orders/cancel.spec.ts:20:9
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--mobile/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: the order page did not load
+
+      18 |
+      19 | test('SHOP-214 T5: an error thrown, not an assertion [AC2]', async () => {
+    > 20 |   throw new Error('the order page did not load');
+         |         ^
+      21 | });
+      22 |
+      23 | test.skip('SHOP-214 T9: skipped on purpose [AC1]', async () => {});
+        at /project/tests/orders/cancel.spec.ts:20:9
+
+    Error Context: ../test-results/orders-cancel-SHOP-214-T5--ba5db-hrown-not-an-assertion-AC2--mobile-retry1/error-context.md
+]]>
+</error>
+</testcase>
+<testcase name="SHOP-214 T9: skipped on purpose [AC1]" classname="orders/cancel.spec.ts">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="SHOP-214 T6: fixme [AC1]" classname="orders/cancel.spec.ts">
+<properties>
+<property name="fixme" value="not written yet">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="SHOP-214 T7: expected to fail [AC2]" classname="orders/cancel.spec.ts" time="0.006">
+<properties>
+<property name="fail" value="">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-cancel-SHOP-214-T7-expected-to-fail-AC2--mobile/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="a test with no id" classname="orders/cancel.spec.ts" time="0.001">
+</testcase>
+</testsuite>
+<testsuite name="orders/history.spec.ts" timestamp="2026-12-21T09:50:17.117Z" hostname="mobile" tests="2" failures="0" skipped="0" time="0.016" errors="0">
+<testcase name="SHOP-214 › T4: the history shows the cancel [AC3]" classname="orders/history.spec.ts" time="0.014">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../project/test-results/orders-history-SHOP-214-T4-the-history-shows-the-cancel-AC3--mobile/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="SHOP-214 T2: the same id with other covers [AC1.R2]" classname="orders/history.spec.ts" time="0.002">
+</testcase>
+</testsuite>
+</testsuites>

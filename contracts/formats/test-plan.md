@@ -1,6 +1,6 @@
 # Contract: the test plan
 
-**Version:** 1.1.0 — the source files, the commands and the guard; see §11
+**Version:** 1.2.0 — results per test case from a JUnit report; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
@@ -8,8 +8,8 @@
 criteria, cases and transitions, what counts as content, the placeholders) and
 `invar-yaml.md` §3.11 (the closed lists a test plan's values come from)
 **Read by:** the core (`invar test-plan source`, `validate`, `approve` and `check`, and
-`invar plan guard`, #230; the refresh of a changed Plan, #241; results per test case,
-#232), the agents that write a test plan and its tests (as prose, #231), any later
+`invar plan guard`, #230; `invar test-plan results`, §15, #232; the refresh of a changed
+Plan, #241), the agents that write a test plan and its tests (as prose, #231), any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made deliberately, in
@@ -284,8 +284,9 @@ Read as a case table is in `plan-header.md` §6.7, rules 1, 2 and 4:
 
 **The ids** are unique, contiguous from `T1`, and in table order, counting test case rows
 only: a row with id `-` between `T2` and `T3` neither takes a number nor leaves a gap.
-`T0`, `T01`, `t1`, `T 1` and `T1.` are not ids. A test case is referred to by its id,
-alone: `T3` is unique within the ticket's test plan, and a JUnit test names it so (#232).
+`T0`, `T01`, `t1`, `T 1` and `T1.` are not ids. `T3` is unique within the ticket's test plan,
+and not across tickets, so a test names its ticket and its id, and the row's `covers` in its
+last bracket: `SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]` (§15, *from 1.2.0*).
 
 **`covers`** names ids of the source Plan: a criterion, a case or a transition, as
 `plan-header.md` §6.7 writes them.
@@ -499,6 +500,28 @@ team's decision, as `BUSINESS_CONTEXT.md` changed after a Plan's approval is
 is ever needed. Protecting them only once a test plan is approved would leave the draft
 stage, when the test plan is written from them, without a guard.
 
+**D-14 — A flaky test, and an expected failure, are `passed`** (1.2.0). Playwright writes one
+`<testcase>` per test and project, from its last attempt: by default a test that failed and then
+passed on a retry is a plain pass, and the earlier attempts are seen only with `includeRetries`.
+Reading it as anything else under one reporter option would make the same run read two ways, and
+Playwright's own exit code passes it. A team that wants a flaky test to count as a failure runs
+without retries. A test marked `test.fail()` that failed passed as written.
+
+**D-15 — Skipped in some runs is not a failure** (1.2.0). `test.skip(isMobile, …)` is how a
+Playwright suite leaves out a project a test does not apply to. Counting a skipped occurrence
+against the row would make such a row fail on every run, so a row passes when one occurrence
+passed and none failed, and its line says where it was skipped. Only a row whose every
+occurrence was skipped is `not run`.
+
+**D-16 — Two tests for one test case are reported, never chosen between** (1.2.0). A copied
+title, or a test left behind by an earlier test plan, gives one row two tests. Choosing one
+would attach a result to a test case on a guess, as `test-results.md` D-4 says of tokens.
+
+**D-17 — What no row counts is a note, and changes no exit code** (1.2.0). A test of the ticket
+with an id the table does not have is most often one an earlier test plan asked for. The test
+plan is what was approved, so the exit code says whether its test cases passed, and the note
+says what else is there.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -520,6 +543,20 @@ changed after the test plan was approved is still #241's. The header has what it
 `Source-checksum` against the stored Plan's `Approved-checksum`.
 
 ## 11. Version history
+
+**1.2.0 — results per test case from a JUnit report (#232).**
+
+- New §15: what `invar test-plan results` reads, how a test is matched to a test case (the
+  ticket, one test case id, the row's covers in the last bracket), the five states, what it
+  prints, and its exit code. D-14 to D-17. Example 12.15.
+- §6.4: a test names its ticket as well as its id, since ids restart at `T1` for every ticket.
+
+**Why:** the tester needs to know which approved test cases passed, and a suite's report holds
+every ticket's `T1` (#232).
+
+**Compatibility:** every test plan that was valid stays valid, and no command reads one
+differently. A test titled before 1.2.0 without its ticket is not read by `results`; the title
+convention of the e2e-writer changes in the same release.
 
 **1.1.0 — the source files, the commands and the guard (#230).**
 
@@ -559,6 +596,25 @@ explicit and checkable as the Plan itself: which ids each test case covers, whic
 deliberately left out and why, and an approval that freezes it (#229).
 
 **Compatibility:** a new file in a new place. Nothing that exists changes meaning.
+
+### 12.15 `results` — the real Playwright report, against 12.2
+
+The test plan of 12.2, with its source files, and
+`contracts/fixtures/junit/real/playwright-1.66.1-file.xml`:
+
+```
+results: SHOP-214 — 2 of 4 test cases passed, from 1 report
+T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] (tests/orders/cancel.spec.ts), 2 runs
+T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2] (tests/orders/cancel.spec.ts), failure in 1 of 2 runs (mobile): the 403 on a small screen
+T3 failed: SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] (tests/orders/cancel.spec.ts), failure in 2 of 2 runs (desktop, mobile): the cancel of a shipped order
+T4 passed: SHOP-214 › T4: the history shows the cancel [AC3] (tests/orders/history.spec.ts), 2 runs
+```
+
+It exits 1. T4 failed on its first attempt in both projects and passed on the retry (D-14).
+On stderr, a note each for `SHOP-214 T5`, `T9`, `T6` and `T7`, which the table does not have,
+and for the second `SHOP-214 T2`, whose bracket covers `AC1.R2` only. `SHOP-300 T1` and the `T1`
+with no ticket are not read. With `playwright-1.66.1.xml` as well, the same test cases read the
+same, each from 4 runs, and `<where>` is still the `file` the second report has.
 
 ## 13. The source Plan: `source.md` and `source.ref`
 
@@ -662,6 +718,65 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
 - **A shell command that runs `invar test-plan approve`**: approving a test plan is the
   tester's decision, made from their own terminal. The command is developer-only, as
   `invar plan approve` is.
+
+## 15. What `invar test-plan results` reports
+
+*New in 1.2.0.* `invar test-plan results <TICKET> --results <REPORT>... [--report-root <DIR>]`
+says, for each test case of an approved test plan, whether its test passed in the team's own
+JUnit reports. It is the tester's report: nothing in the application repository reads it or
+waits for it.
+
+**1. The test plan.** Everything `check` passes (§5.4), or it refuses as `check` does, and
+reads no report.
+
+**2. The reports.** Every report is read by `test-results.md` §2.4, without `file` required,
+with `--report-root` as §3.1 says. A report that cannot be read is refused, every one named,
+and nothing is reported.
+
+**3. A test of a test case.** A test is the same `classname` and `name` (`test-results.md`
+§2.4), with every occurrence of it across the reports. It is the test of the row `T<n>` when its
+name:
+
+- names the test plan's ticket (`test-results.md` §4.4);
+- names exactly one test case id, `T<n>` (§4.3);
+- and its last bracket holds the row's `covers`: the same ids, in the same order (§4.4).
+
+A test that names the ticket and fails one of the other two is a **note**, and counts for no
+row: a test case id the table does not have, several ids or none, a bracket with other covers,
+or no bracket of valid ids. A test that does not name the ticket is not read.
+
+**4. Each test case.** Rows with id `-` are not listed. For each test case row, in table order:
+
+| State | When |
+|---|---|
+| `passed` | One test, and at least one of its occurrences passed and none had a `failure` or an `error`. Skipped occurrences are said on its line |
+| `failed` | One test, and an occurrence had a `failure` or an `error` |
+| `not run (skipped)` | One test, and every occurrence was skipped |
+| `not run (no test)` | No test |
+| `several` | Two or more tests: none is chosen, and each is named |
+
+A test that failed and passed on a retry is as the report says: Playwright writes the last
+attempt, so it is `passed` (D-14). So is a test marked as expected to fail, which failed (D-14).
+
+**5. What it prints.** On stdout, the summary, then a line per test case:
+
+```
+results: <TICKET> — <k> of <n> test cases passed, from <r> report(s)
+T<n> passed: <name> (<where>), <runs> run(s)[, skipped in <s> of <runs> runs (<projects>)]
+T<n> failed: <name> (<where>), <failure|error> in <f> of <runs> runs (<projects>): <message>
+T<n> not run (skipped): <name> (<where>), skipped in <runs> of <runs> runs
+T<n> not run (no test): no test in the reports names <TICKET> T<n> with the covers [<covers>]
+T<n> several: <k> tests name <TICKET> T<n> with its covers: <name> (<where>); <name> (<where>)
+```
+
+`<where>` is the test's `file` when a report has it, else its `classname`. `<projects>` are the
+`hostname`s of those occurrences, for display only, and the parenthesis is left out when there
+are none. `failed` says `error` when any occurrence had one, and the message of the first such
+occurrence. Each note is a line on stderr, `note: …`, once per test.
+
+**6. Exit code.** 0 when every test case passed; 1 otherwise. A refusal of 1. or 2. is an
+`error: …` on stderr, and exits 1 as well; a report that was read exits 1 with no `error:` line.
+A test plan with no test case row passes with `0 of 0`.
 
 ## 12. Examples
 

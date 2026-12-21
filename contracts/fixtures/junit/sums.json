@@ -11,6 +11,8 @@
   "real/phpunit-13.4.5-no-tests.xml": "d57c299e3639972fcf7a3e0783a1fd0976458a8bb6f392a175e30a5556e64210",
   "real/phpunit-13.4.5-one-file.xml": "4e0e6aab6e7cc6ff96f61313b46d56159eeadf75b1e8571af4d4fac287518861",
   "real/phpunit-13.4.5.xml": "4f666483d57848203699c21a7351268dd57a751f45b444abe9cd6671e6d36951",
+  "real/playwright-1.66.1-file.xml": "2873cdaabe2b8dde5568b4e845b22a7d172c08a35fb8c88ee4c84a1343bf6580",
+  "real/playwright-1.66.1.xml": "996ab72abc8a8d481822d34a5f6f16c7ccec589eec9ff0b7c529c608a84b3326",
   "synthetic/bom-only.xml": "f1945cd6c19e56b3c1c78943ef5ec18116907a4ca1efc40a57d48ab1db7adfc5",
   "synthetic/bom.xml": "e04561f04bf27c8ca8409478ccd7d9e643fc9d60ed4314368404e298fc33383e",
   "synthetic/case-tokens.xml": "aa10f609ca3db6e7c62c631114ad92418b71eb88b2febb0ae38f3227a59e8920",

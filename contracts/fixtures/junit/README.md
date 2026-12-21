@@ -14,7 +14,7 @@ junit/
 ├── sums.json        SHA-256 of every report, so that nothing rewrites one unnoticed
 ├── .gitattributes   keeps git from rewriting a single byte
 ├── tools/check.py   verifies all of it
-├── real/            reports written by Pest and PHPUnit, unedited
+├── real/            reports written by Pest, PHPUnit and Playwright, unedited
 └── synthetic/       edge cases written by hand
 ```
 
@@ -57,6 +57,50 @@ What they show, and the contract relies on:
 - `markTestIncomplete`, `->todo()` and `->skip()` all write `<skipped/>`. A PHPUnit test with no
   assertions is reported as a plain pass.
 - The Pest 3 and Pest 4 reports are the same except for timings.
+
+### Playwright
+
+| Report | Tool |
+|---|---|
+| `playwright-1.66.1*.xml` | `@playwright/test` 1.66.1, on Node 22.24.0 |
+
+Run in the official image `node:22-slim`, with the project mounted at `/project`, so no
+machine path had to be replaced. The project was a throwaway end-to-end suite outside this
+repository, `shop-e2e`, with tests that need no browser, two projects (`desktop`, `mobile`),
+`retries: 1`, and the JUnit reporter writing to the file `JUNIT_OUT` names:
+
+```bash
+docker run --rm -v "$PWD:/project" -v "$OUT:/out" -w /project node:22-slim sh -c '<command>'
+```
+
+| Suffix | Command | Exit code |
+|---|---|---|
+| none | `npm install && JUNIT_OUT=/out/playwright-1.66.1.xml npx playwright test` | 1 |
+| `-file` | The same, with `PLAYWRIGHT_JUNIT_ADD_FILE_ATTRIBUTE=1 PLAYWRIGHT_JUNIT_INCLUDE_RETRIES=1` | 1 |
+
+The tests are titled as a test plan's test cases are (`test-results.md` §4.3, §4.4), for
+the test plan of `test-plan.md` example 12.1: `SHOP-214 T1` to `T4`, one in a describe chain,
+one with the ticket as a describe block; a failure on one project only; a failure on both;
+an error; `test.skip`, `test.fixme` and `test.fail()`; a flaky test; another ticket's `T1`;
+a `T1` with no ticket; a test with no id; and a second `SHOP-214 T2` with other covers.
+
+What they show, and the contract relies on:
+
+- **No `file` by default.** `addFileAttribute` (or `PLAYWRIGHT_JUNIT_ADD_FILE_ATTRIBUTE`) writes
+  it, relative to the config's directory, from 1.66.0 only: 1.65.2 has no such option. Read by
+  §2.1, the default report is **No file**; `invar test-plan results` reads it by §2.4.
+- `classname` and the `<testsuite>`'s `name` are the file relative to the project's `testDir`,
+  with or without `file`.
+- `name` is the describe chain and the title joined with ` › `. Tags given with the `tag`
+  option are not in it.
+- Each project writes every `<testsuite>` again, with the project's name only in `hostname`:
+  the same `classname` and `name` twice, a repeat (§2.3).
+- One `<testcase>` per test and project, whatever the retries: the last attempt decides. A
+  test that failed and then passed reads as a plain pass. With `includeRetries` the earlier
+  attempts are `<flakyFailure>`, `<rerunFailure>` and `<rerunError>` children, which §2.1
+  reads as nothing.
+- `test.skip` and `test.fixme` write `<skipped>`; `test.fail()` that failed as expected is a
+  plain pass; an exception is `<error>`, a failed `expect` is `<failure>`.
 
 ## The contract
 
