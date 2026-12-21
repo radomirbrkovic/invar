@@ -1,5 +1,5 @@
-//! End-to-end tests for `invar test-plan source`, `validate`, `approve` and `check`
-//! (`contracts/formats/test-plan.md` §5.3, §5.4, §8, §13): the real binary in a test
+//! End-to-end tests for `invar test-plan source`, `validate`, `approve`, `check` and
+//! `results` (`contracts/formats/test-plan.md` §5.3, §5.4, §8, §13, §15): the real binary in a test
 //! repository, with the examples of §12 read from the contract.
 
 mod common;
@@ -7,6 +7,7 @@ mod common;
 use std::fs;
 
 use common::{Project, stdout};
+use predicates::prelude::*;
 use predicates::str::contains;
 
 const TEST_PLAN: &str = ".invar/tests/SHOP-214/test-plan.md";
@@ -916,4 +917,249 @@ fn check_does_not_apply_section_8_again() {
         .invar(&["test-plan", "validate", "SHOP-214"])
         .failure();
     project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
+// --- results --------------------------------------------------------------------
+
+/// A real report of `contracts/fixtures/junit/real/`, copied into `project` as `name`.
+fn real_report(project: &Project, report: &str, name: &str) {
+    let path = format!(
+        "{}/../contracts/fixtures/junit/real/{report}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    project.write(name, &fs::read_to_string(&path).unwrap());
+}
+
+#[test]
+fn results_reads_the_real_playwright_report_as_example_12_15_says() {
+    let project = with_test_plan(&example("12.2"));
+    real_report(&project, "playwright-1.66.1-file.xml", "results/junit.xml");
+    let out = project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "results/junit.xml",
+        ])
+        .code(1);
+    let expected = block(&contract("test-plan.md"), "12.15", "```");
+    assert_eq!(stdout(&out), expected);
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    // A note each for T5, T9, T6, T7 and the second T2; nothing for SHOP-300 or a `T1`
+    // with no ticket, and no `error:`.
+    let notes: Vec<&str> = stderr.lines().collect();
+    assert_eq!(notes.len(), 5, "{stderr}");
+    assert!(
+        notes
+            .iter()
+            .all(|line| line.starts_with("note: SHOP-214 T"))
+    );
+    for id in ["T5", "T9", "T6", "T7"] {
+        assert!(
+            stderr.contains(&format!(
+                "names SHOP-214 {id}, which is not a test case of the test plan"
+            )),
+            "{stderr}"
+        );
+    }
+    assert!(
+        stderr
+            .contains("names SHOP-214 T2 with the covers [AC1.R2], and T2 covers [AC1.R2, AC2.T2]")
+    );
+    assert!(!stderr.contains("SHOP-300") && !stderr.contains("error:"));
+}
+
+#[test]
+fn results_reads_the_report_without_file_and_with_it_as_one_suite() {
+    // One run with `addFileAttribute` and one without: the same tests, by `classname` and
+    // `name`, each with four runs, and never `several`.
+    let project = with_test_plan(&example("12.2"));
+    real_report(&project, "playwright-1.66.1.xml", "a.xml");
+    real_report(&project, "playwright-1.66.1-file.xml", "b.xml");
+    let out = project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "a.xml",
+            "b.xml",
+        ])
+        .code(1);
+    let out = stdout(&out);
+    assert_eq!(
+        out.lines().collect::<Vec<_>>(),
+        [
+            "results: SHOP-214 — 2 of 4 test cases passed, from 2 reports",
+            "T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] \
+             (tests/orders/cancel.spec.ts), 4 runs",
+            "T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be \
+             cancelled [AC1.R2, AC2.T2] (tests/orders/cancel.spec.ts), failure in 2 of 4 runs \
+             (mobile): the 403 on a small screen",
+            "T3 failed: SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] \
+             (tests/orders/cancel.spec.ts), failure in 4 of 4 runs (desktop, mobile): the \
+             cancel of a shipped order",
+            "T4 passed: SHOP-214 › T4: the history shows the cancel [AC3] \
+             (tests/orders/history.spec.ts), 4 runs",
+        ]
+    );
+}
+
+#[test]
+fn results_without_file_shows_the_classname() {
+    let project = with_test_plan(&example("12.2"));
+    real_report(&project, "playwright-1.66.1.xml", "a.xml");
+    let out = project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "a.xml"])
+        .code(1);
+    assert!(
+        stdout(&out).contains(
+            "T4 passed: SHOP-214 › T4: the history shows the cancel [AC3] \
+             (orders/history.spec.ts), 2 runs"
+        ),
+        "{}",
+        stdout(&out)
+    );
+}
+
+/// A report in which every test case of 12.2 passed, T2 skipped on one project.
+const ALL_PASSED: &str = r#"<testsuites>
+<testsuite name="orders/cancel.spec.ts" hostname="desktop">
+<testcase name="SHOP-214 T1: cancels [AC1.R1, AC2.T1]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T2: refuses [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T3: refuses [AC1.R4, AC2.T3]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T4: shows [AC3]" classname="orders/history.spec.ts"/>
+</testsuite>
+<testsuite name="orders/cancel.spec.ts" hostname="mobile">
+<testcase name="SHOP-214 T2: refuses [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts"><skipped/></testcase>
+</testsuite>
+</testsuites>
+"#;
+
+#[test]
+fn results_exits_0_when_every_test_case_passed() {
+    let project = with_test_plan(&example("12.2"));
+    project.write("junit.xml", ALL_PASSED);
+    let out = project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
+        .success();
+    let out = stdout(&out);
+    assert!(out.starts_with("results: SHOP-214 — 4 of 4 test cases passed, from 1 report\n"));
+    assert!(out.contains(
+        "T2 passed: SHOP-214 T2: refuses [AC1.R2, AC2.T2] (orders/cancel.spec.ts), 2 runs, \
+         skipped in 1 of 2 runs (mobile)"
+    ));
+}
+
+#[test]
+fn results_refuses_what_check_refuses_and_reads_no_report() {
+    let project = with_test_plan(&example("12.1"));
+    project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "missing.xml",
+        ])
+        .code(1)
+        .stdout("")
+        .stderr(contains("error: ").and(contains("the test plan is a draft")));
+    let project = with_test_plan(&format!("{}- One more note.\n", example("12.2")));
+    project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "missing.xml",
+        ])
+        .code(1)
+        .stderr(contains("the test plan changed after rade approved it"));
+}
+
+#[test]
+fn results_refuses_every_report_it_cannot_read_and_reports_nothing() {
+    let project = with_test_plan(&example("12.2"));
+    project.write("empty.xml", "");
+    project.write("bad.xml", "this is not xml");
+    project.write("good.xml", ALL_PASSED);
+    let out = project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "good.xml",
+            "missing.xml",
+            "empty.xml",
+            "bad.xml",
+        ])
+        .code(1)
+        .stdout("");
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    assert!(stderr.starts_with("error: cannot read the test results, and nothing was reported:"));
+    for (file, says) in [
+        ("missing.xml", "there is no such file"),
+        ("empty.xml", "the report is empty"),
+        ("bad.xml", "not well-formed XML"),
+    ] {
+        assert!(
+            stderr
+                .lines()
+                .any(|line| line.contains(file) && line.contains(says)),
+            "{stderr}"
+        );
+    }
+    assert!(!stderr.contains("good.xml"));
+}
+
+#[test]
+fn results_maps_an_absolute_file_with_the_report_root_and_refuses_one_outside() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(
+        "junit.xml",
+        &ALL_PASSED.replace(
+            r#"classname="orders/history.spec.ts""#,
+            r#"classname="orders/history.spec.ts" file="/project/tests/orders/history.spec.ts""#,
+        ),
+    );
+    project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
+        .code(1)
+        .stderr(contains("give that path with `--report-root`"));
+    let out = project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "junit.xml",
+            "--report-root",
+            "/project",
+        ])
+        .success();
+    assert!(stdout(&out).contains("(tests/orders/history.spec.ts), 1 run"));
+    project
+        .invar(&[
+            "test-plan",
+            "results",
+            "SHOP-214",
+            "--results",
+            "junit.xml",
+            "--report-root",
+            "project",
+        ])
+        .code(1)
+        .stderr(contains("`--report-root project` is not an absolute path"));
+}
+
+#[test]
+fn results_needs_a_report() {
+    let project = with_test_plan(&example("12.2"));
+    project
+        .invar(&["test-plan", "results", "SHOP-214"])
+        .code(1)
+        .stderr(contains("--results <REPORT>"));
 }

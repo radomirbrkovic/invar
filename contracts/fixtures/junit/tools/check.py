@@ -27,7 +27,7 @@ RESULTS = ROOT / "results.json"
 SUMS = ROOT / "sums.json"
 
 SCHEMA = "invar.junit-fixtures/v1"
-FIXTURES_VERSION = "1.0.0"
+FIXTURES_VERSION = "1.1.0"
 
 MACHINE_PATH = re.compile(rb"/home/|/Users/|/work/|/tmp/|[A-Za-z]:\\Users")
 

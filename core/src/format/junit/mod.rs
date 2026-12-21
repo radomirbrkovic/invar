@@ -1,6 +1,6 @@
 //! The subset of JUnit XML the core reads.
 //!
-//! Implements `contracts/formats/test-results.md` v1.3.1. The contract is the
+//! Implements `contracts/formats/test-results.md` v1.4.0. The contract is the
 //! authority; section numbers below (`§3`, `D-5`) point into it.
 //!
 //! Bytes and the project root come in, and a list of test cases comes out. No
@@ -55,6 +55,23 @@ pub struct TestCase {
     /// The `type` of the child that decided the outcome (§2.2).
     pub failure_type: Option<String>,
     /// What that child says, trimmed and bounded (§2.2).
+    pub message: Option<String>,
+}
+
+/// One `<testcase>` read by §2.4, for a test plan's results: `file` is optional, and a
+/// test is its `classname` and its `name` (D-15).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitledCase {
+    pub name: String,
+    /// Relative to the project root (§3), when the report has it.
+    pub file: Option<String>,
+    pub classname: Option<String>,
+    /// The `hostname` of the nearest enclosing `<testsuite>` that has one: Playwright's
+    /// project. For display only.
+    pub project: Option<String>,
+    pub outcome: Outcome,
+    pub failure_type: Option<String>,
+    /// The `message` attribute when not blank, else the text (§2.4).
     pub message: Option<String>,
 }
 
@@ -128,6 +145,37 @@ pub fn read_mapped(
     root: &Path,
     report_root: Option<&Path>,
 ) -> Result<Vec<TestCase>, JunitError> {
+    Ok(parse(bytes, root, report_root, false)?
+        .into_iter()
+        .map(|case| TestCase {
+            criterion: criterion(&case.name),
+            // `parse` refuses a test case without one when `file` is required.
+            file: case.file.unwrap_or_default(),
+            name: case.name,
+            outcome: case.outcome,
+            failure_type: case.failure_type,
+            message: case.message,
+        })
+        .collect())
+}
+
+/// Read a report by §2.4: `file` optional, `classname` and the project read, and a
+/// failure's `message` attribute before its text. Every other rule is [`read_mapped`]'s.
+pub fn read_titled(
+    bytes: &[u8],
+    root: &Path,
+    report_root: Option<&Path>,
+) -> Result<Vec<TitledCase>, JunitError> {
+    parse(bytes, root, report_root, true)
+}
+
+/// The test cases of a report. `titled` is a reading by §2.4.
+fn parse(
+    bytes: &[u8],
+    root: &Path,
+    report_root: Option<&Path>,
+    titled: bool,
+) -> Result<Vec<TitledCase>, JunitError> {
     let text = std::str::from_utf8(bytes).map_err(|err| JunitError::NotXml {
         reason: format!(
             "not valid UTF-8 (first invalid byte at offset {})",
@@ -156,8 +204,10 @@ pub fn read_mapped(
     };
 
     let mut reader = Reader::from_str(text);
-    let mut cases: Vec<TestCase> = Vec::new();
+    let mut cases: Vec<TitledCase> = Vec::new();
     let mut open: Vec<Open> = Vec::new();
+    // The `hostname` of each open suite, innermost last (§2.4).
+    let mut hosts: Vec<Option<String>> = Vec::new();
     let mut root_seen = false;
     // Of the `Open::Message` that is open.
     let mut text = String::new();
@@ -172,12 +222,20 @@ pub fn read_mapped(
             Event::Start(element) => (element, false),
             Event::Empty(element) => (element, true),
             Event::End(_) => {
-                if open.pop() == Some(Open::Message) {
-                    let said = text.trim();
-                    if let (false, Some(case)) = (said.is_empty(), cases.last_mut()) {
-                        case.message = Some(said.to_owned());
+                match open.pop() {
+                    Some(Open::Message) => {
+                        let said = text.trim();
+                        if let (false, Some(case)) = (said.is_empty(), cases.last_mut())
+                            && !(titled && case.message.is_some())
+                        {
+                            case.message = Some(said.to_owned());
+                        }
+                        text.clear();
                     }
-                    text.clear();
+                    Some(Open::Suite) => {
+                        hosts.pop();
+                    }
+                    _ => {}
                 }
                 continue;
             }
@@ -243,7 +301,14 @@ pub fn read_mapped(
             Some(Open::Suite) => match tag {
                 "testsuites" | "testsuite" => Open::Suite,
                 "testcase" => {
-                    cases.push(test_case(&attributes, &roots, line_of(start))?);
+                    let project = hosts.iter().rev().find_map(Clone::clone);
+                    cases.push(test_case(
+                        &attributes,
+                        &roots,
+                        line_of(start),
+                        titled,
+                        project,
+                    )?);
                     Open::Case
                 }
                 _ => Open::Ignored,
@@ -278,6 +343,14 @@ pub fn read_mapped(
             Some(Open::Message | Open::Ignored) => Open::Ignored,
         };
         if !closes_at_once {
+            if frame == Open::Suite {
+                hosts.push(
+                    attributes
+                        .iter()
+                        .find(|(key, value)| key == "hostname" && !value.trim().is_empty())
+                        .map(|(_, value)| value.clone()),
+                );
+            }
             open.push(frame);
         }
     }
@@ -300,11 +373,14 @@ fn attributes_of(element: &BytesStart<'_>) -> Result<Vec<(String, String)>, Stri
 }
 
 /// A `<testcase>` from its attributes, with the outcome its children have yet to set.
+/// `file` is required unless `titled` (§2.4).
 fn test_case(
     attributes: &[(String, String)],
     roots: &Roots<'_>,
     line: usize,
-) -> Result<TestCase, JunitError> {
+    titled: bool,
+    project: Option<String>,
+) -> Result<TitledCase, JunitError> {
     let value = |key: &str| {
         attributes
             .iter()
@@ -316,19 +392,35 @@ fn test_case(
         name: name.to_owned(),
         line,
     };
-    let raw = value("file").ok_or_else(no_file)?;
-    let file = without_suffix(raw, name);
-    if file.is_empty() {
-        return Err(no_file());
-    }
-    Ok(TestCase {
+    let file = match value("file") {
+        None if titled => None,
+        None => return Err(no_file()),
+        Some(raw) => {
+            let file = without_suffix(raw, name);
+            if file.is_empty() {
+                if titled {
+                    None
+                } else {
+                    return Err(no_file());
+                }
+            } else {
+                Some(
+                    normalise(file, roots).ok_or_else(|| JunitError::OutsideRoot {
+                        name: name.to_owned(),
+                        file: raw.to_owned(),
+                    })?,
+                )
+            }
+        }
+    };
+    Ok(TitledCase {
         name: name.to_owned(),
-        file: normalise(file, roots).ok_or_else(|| JunitError::OutsideRoot {
-            name: name.to_owned(),
-            file: raw.to_owned(),
-        })?,
+        file,
+        classname: titled
+            .then(|| value("classname").map(str::to_owned))
+            .flatten(),
+        project: if titled { project } else { None },
         outcome: Outcome::Passed,
-        criterion: criterion(name),
         failure_type: None,
         message: None,
     })
@@ -426,13 +518,78 @@ pub fn ids(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let chars: Vec<char> = text.chars().collect();
     for start in 0..chars.len() {
-        if let Some(id) = token_at(&chars, start)
+        if let Some((id, _)) = token_at(&chars, start)
             && !found.contains(&id)
         {
             found.push(id);
         }
     }
     found
+}
+
+/// Every distinct test case id of a test plan in `name`, `T<n>` as its number, in the
+/// order first found (§4.3). The characters of a criterion, case or transition token
+/// hold none (D-12): `AC2.T3` names no test case. Neither do those of `ticket` where
+/// it is a token (§4.4): the ticket `T2-5` names no `T2`.
+pub fn test_case_ids(name: &str, ticket: &str) -> Vec<u64> {
+    let chars: Vec<char> = name.chars().collect();
+    let ticket: Vec<char> = ticket.chars().collect();
+    let mut found = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        if let Some((_, end)) = token_at(&chars, start) {
+            start = end;
+            continue;
+        }
+        let end = start + ticket.len();
+        if !ticket.is_empty()
+            && chars[start..].starts_with(&ticket)
+            && boundary(start.checked_sub(1).and_then(|before| chars.get(before)))
+            && boundary(chars.get(end))
+        {
+            start = end;
+            continue;
+        }
+        if chars[start] == 'T'
+            && boundary(start.checked_sub(1).and_then(|before| chars.get(before)))
+            && let Some((digits, rest)) = number(&chars[start + 1..])
+            && boundary(rest.first())
+            && let Ok(id) = digits.parse::<u64>()
+        {
+            if !found.contains(&id) {
+                found.push(id);
+            }
+            start += 1 + digits.len();
+            continue;
+        }
+        start += 1;
+    }
+    found
+}
+
+/// Whether `name` names `ticket`, exactly and case-sensitively, as a whole token (§4.4).
+pub fn names_ticket(name: &str, ticket: &str) -> bool {
+    if ticket.is_empty() {
+        return false;
+    }
+    name.match_indices(ticket).any(|(at, _)| {
+        boundary(name[..at].chars().next_back().as_ref())
+            && boundary(name[at + ticket.len()..].chars().next().as_ref())
+    })
+}
+
+/// What the last bracket of `name` holds: from its last `[` to the first `]` after it
+/// (§4.4). `None` when there is no such bracket.
+pub fn last_bracket(name: &str) -> Option<&str> {
+    let open = name.rfind('[')?;
+    let inside = &name[open + 1..];
+    inside.find(']').map(|close| &inside[..close])
+}
+
+/// Whether a character, or the start or end of the text, separates tokens (§4): not a
+/// letter or a digit.
+fn boundary(c: Option<&char>) -> bool {
+    c.is_none_or(|c| !c.is_alphanumeric())
 }
 
 /// Every distinct criterion the token rule finds in `text`, written `AC<n>`, in the
@@ -455,10 +612,9 @@ pub fn criterion_of(id: &str) -> &str {
     id.split_once('.').map_or(id, |(criterion, _)| criterion)
 }
 
-/// The id of the token starting at `start`, if there is one: a case or a transition
-/// when one starts there (§4.1), else a criterion (§4).
-fn token_at(chars: &[char], start: usize) -> Option<String> {
-    let boundary = |c: Option<&char>| c.is_none_or(|c| !c.is_alphanumeric());
+/// The id of the token starting at `start`, if there is one, and where it ends: a case
+/// or a transition when one starts there (§4.1), else a criterion (§4).
+fn token_at(chars: &[char], start: usize) -> Option<(String, usize)> {
     if !boundary(start.checked_sub(1).and_then(|before| chars.get(before))) {
         return None;
     }
@@ -479,9 +635,12 @@ fn token_at(chars: &[char], start: usize) -> Option<String> {
         && boundary(after.first())
     {
         let kind = kind.to_ascii_uppercase();
-        return Some(format!("AC{criterion}.{kind}{case}"));
+        return Some((
+            format!("AC{criterion}.{kind}{case}"),
+            chars.len() - after.len(),
+        ));
     }
-    boundary(rest.first()).then(|| format!("AC{criterion}"))
+    boundary(rest.first()).then(|| (format!("AC{criterion}"), chars.len() - rest.len()))
 }
 
 /// The digits `chars` starts with, when they are a number with no leading zero, and

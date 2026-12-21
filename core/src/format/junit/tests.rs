@@ -646,3 +646,157 @@ fn text_elsewhere_stays_unread_so_an_unknown_entity_there_is_still_fine() {
     assert_eq!(case.outcome, Outcome::Passed);
     assert_eq!(case.message, None);
 }
+
+// --- §2.4, §4.3, §4.4: a test plan's results ------------------------------------
+
+use super::{TitledCase, last_bracket, names_ticket, read_titled, test_case_ids};
+
+fn titled(xml: &str) -> Vec<TitledCase> {
+    read_titled(xml.as_bytes(), Path::new(ROOT), None).unwrap()
+}
+
+#[test]
+fn read_titled_needs_no_file_and_reads_classname_and_project() {
+    let cases = titled(
+        r#"<testsuites>
+<testsuite name="orders/cancel.spec.ts" hostname="mobile">
+<testsuite name="inner">
+<testcase name="SHOP-214 T2: a [AC1]" classname="orders/cancel.spec.ts"><failure message="the 403">  [mobile] › header line
+the rest</failure></testcase>
+</testsuite>
+<testcase name="no class" file="tests/A.spec.ts"/>
+</testsuite>
+<testsuite name="x"><testcase name="no project" classname="c"/></testsuite>
+</testsuites>"#,
+    );
+    assert_eq!(cases.len(), 3);
+    assert_eq!(cases[0].file, None);
+    assert_eq!(cases[0].classname.as_deref(), Some("orders/cancel.spec.ts"));
+    // The nearest enclosing suite with a `hostname`.
+    assert_eq!(cases[0].project.as_deref(), Some("mobile"));
+    assert_eq!(cases[0].outcome, Outcome::Failure);
+    // The attribute before the text (§2.4).
+    assert_eq!(cases[0].message.as_deref(), Some("the 403"));
+    assert_eq!(cases[1].file.as_deref(), Some("tests/A.spec.ts"));
+    assert_eq!(cases[1].classname, None);
+    assert_eq!(cases[1].project.as_deref(), Some("mobile"));
+    assert_eq!(cases[2].project, None);
+}
+
+#[test]
+fn read_titled_keeps_every_other_error_and_the_text_without_an_attribute() {
+    let cases = titled(
+        r#"<testsuite><testcase name="a" file=""><error>boom</error></testcase></testsuite>"#,
+    );
+    assert_eq!(cases[0].file, None);
+    assert_eq!(cases[0].message.as_deref(), Some("boom"));
+    let outside = |xml: &str| read_titled(xml.as_bytes(), Path::new(ROOT), None).unwrap_err();
+    assert!(matches!(
+        outside(r#"<testsuite><testcase name="a" file="/other/A.ts"/></testsuite>"#),
+        JunitError::OutsideRoot { .. }
+    ));
+    assert!(matches!(
+        outside(r#"<testsuite><testcase classname="c"/></testsuite>"#),
+        JunitError::NoName { .. }
+    ));
+    assert_eq!(outside(""), JunitError::Empty);
+    // Read by §2.1, the same report is still `No file`.
+    assert!(matches!(
+        error(r#"<testsuite><testcase name="a" classname="c"/></testsuite>"#),
+        JunitError::NoFile { .. }
+    ));
+}
+
+#[test]
+fn the_real_playwright_report_without_file_reads_by_section_2_4() {
+    let bytes = fs::read(fixtures_dir().join("real/playwright-1.66.1.xml")).unwrap();
+    let cases = read_titled(&bytes, Path::new(ROOT), None).unwrap();
+    assert_eq!(cases.len(), 24);
+    assert!(cases.iter().all(|case| case.file.is_none()));
+    let t2: Vec<&TitledCase> = cases
+        .iter()
+        .filter(|case| case.name.starts_with("orders › cancel › SHOP-214 T2"))
+        .collect();
+    assert_eq!(t2.len(), 2);
+    assert_eq!(t2[1].classname.as_deref(), Some("orders/cancel.spec.ts"));
+    assert_eq!(t2[1].project.as_deref(), Some("mobile"));
+    assert_eq!(t2[1].message.as_deref(), Some("the 403 on a small screen"));
+}
+
+#[test]
+fn a_test_case_id_is_a_capital_t_and_a_number_as_a_whole_token() {
+    for (name, expected) in [
+        (
+            "SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]",
+            vec![3],
+        ),
+        ("orders › cancel › SHOP-214 T2: …", vec![2]),
+        ("SHOP-214 › T4: …", vec![4]),
+        ("test_T5_cancels", vec![5]),
+        ("T3 and T3 again", vec![3]),
+        ("T2: covers what T3 covers", vec![2, 3]),
+        ("T12", vec![12]),
+        ("AC2 T3", vec![3]),
+    ] {
+        assert_eq!(test_case_ids(name, "SHOP-214"), expected, "{name}");
+    }
+    for name in [
+        "T03", "T0", "t3", "T3x", "AT3", "AC2.T3", "ac2_t3", "AC-2-T3", "AC2T3", "T", "T 3",
+    ] {
+        assert_eq!(test_case_ids(name, "SHOP-214"), Vec::<u64>::new(), "{name}");
+    }
+    // A case part that is not a token leaves `AC2`, and what follows is read on its own.
+    assert_eq!(test_case_ids("AC2.T03 T4", "SHOP-214"), vec![4]);
+}
+
+#[test]
+fn a_ticket_token_holds_no_test_case_id() {
+    // The ticket grammar allows `T2-5`: where it is a token, its `T2` is not read.
+    for (name, expected) in [
+        ("T2-5 T1: x [AC1]", vec![1]),
+        ("T2-5 › T1: x [AC1]", vec![1]),
+        ("T2-5: no test case id [AC1]", vec![]),
+        ("T2-5 T2: the id the ticket starts with [AC1]", vec![2]),
+        // Not the ticket's token: `T2-50` is another ticket, and holds `T2`.
+        ("T2-50 T1", vec![2, 1]),
+    ] {
+        assert_eq!(test_case_ids(name, "T2-5"), expected, "{name}");
+    }
+    // Under another ticket, `T2-5` holds `T2` as before.
+    assert_eq!(test_case_ids("T2-5 T1", "SHOP-214"), vec![2, 1]);
+}
+
+#[test]
+fn a_ticket_is_named_exactly_as_a_whole_token() {
+    for name in [
+        "SHOP-214 T3: …",
+        "SHOP-214 › T3: …",
+        "[SHOP-214] T3",
+        "x_SHOP-214_T3",
+    ] {
+        assert!(names_ticket(name, "SHOP-214"), "{name}");
+    }
+    for name in ["SHOP-2140 T3", "XSHOP-214", "shop-214 T3", "SHOP-21 T3", ""] {
+        assert!(!names_ticket(name, "SHOP-214"), "{name}");
+    }
+    // Found later in the name, after a match that is not a token.
+    assert!(names_ticket("SHOP-2140 and SHOP-214", "SHOP-214"));
+    assert!(!names_ticket("anything", ""));
+}
+
+#[test]
+fn the_covers_are_in_the_last_bracket() {
+    assert_eq!(
+        last_bracket("SHOP-214 T3: cancels [AC1.R4, AC2.T3]"),
+        Some("AC1.R4, AC2.T3")
+    );
+    assert_eq!(
+        last_bracket("AC1 cancel › SHOP-214 T3: … [AC2.T3]"),
+        Some("AC2.T3")
+    );
+    assert_eq!(last_bracket("SHOP-214 T2: … [AC2] @nightly"), Some("AC2"));
+    assert_eq!(last_bracket("… [AC1.R4] [flaky]"), Some("flaky"));
+    assert_eq!(last_bracket("… (AC1)"), None);
+    assert_eq!(last_bracket("… [AC1"), None);
+    assert_eq!(last_bracket("[AC1] … ["), None);
+}

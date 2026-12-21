@@ -49,12 +49,27 @@
   `validate` passes. `/invar:test-approve`, the tester's alone, records the
   approval. `/invar:test-write` checks the approved test plan and has the new
   **e2e-writer** agent, which has no shell, write the tests as `AI_CONTEXT.md`
-  says, each titled `T<n>: <what it shows> [<the row's covers>]`; it answers
+  says, each titled `<TICKET> T<n>: <what it shows> [<the row's covers>]`; it answers
   with the file of each test case and how to run them, and runs nothing.
   `invar test-plan approve` takes `--skill`. The guard's reasons point at
   `/invar:test-approve`. Both agents get `AI_CONTEXT.md` through a
   `SubagentStart` hook. Plan the tests before `/invar:done`, which removes the
   Plan from the pull request.
+
+- **`invar test-plan results`** (#232). Says, for each test case of an approved
+  test plan, whether its test passed in your own JUnit reports: `passed`,
+  `failed` (with the failure, the runs and the projects), `not run (skipped)`,
+  `not run (no test)`, or `several` when two tests claim one test case, which
+  is never guessed between. A test belongs to a row when its name names the
+  ticket, exactly one test case id, and the row's covers in its last bracket.
+  A test skipped on some projects and passed on the others passes; a test that
+  passed on a retry passes. Exits 0 when every test case passed, 1 otherwise.
+  Reads Playwright's report with or without `file` (written with
+  `addFileAttribute`, from Playwright 1.66). The e2e-writer's titles start
+  with the ticket, `SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]`,
+  since every test plan counts from `T1`. `/invar:test-write` names
+  the command for after the run. Contracts `test-results.md` 1.4.0 and
+  `test-plan.md` 1.2.0; real Playwright 1.66.1 reports in the JUnit fixtures.
 
 ## 1.0.0 — 2026-12-13
 

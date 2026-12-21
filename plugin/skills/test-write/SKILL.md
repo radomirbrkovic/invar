@@ -26,14 +26,19 @@ repository's conventions itself.
 
 When it answers:
 
-- **`WRITTEN`** — run `invar test-plan check <TICKET>` again. If its first line starts
-  with `ok:`, show the e2e-writer's answer as it is: the file of each test case, and under
-  `Run:` how to run them in each place. Otherwise show the check's output and say the test
-  plan changed while the tests were written: the tests may not be the approved ones.
+- **`WRITTEN`** — run `invar test-plan check <TICKET>` again.
+  - If its first line starts with `ok:`, show the e2e-writer's answer as it is: the file
+    of each test case, and under `Run:` how to run them in each place. Then say: *"Once
+    they have run, `invar test-plan results <TICKET> --results <the JUnit report of the
+    run>` says which test cases passed."*
+  - Otherwise, show the check's output and say the test plan changed while the tests were
+    written: the tests may not be the approved ones.
+
   Then stop.
 - **`BLOCKED <reason>`** — show its answer as it is, and stop.
 
-- **Run no test.** The tester runs them, with the commands the answer gives.
+- **Run no test**, and do not run `invar test-plan results` yourself. The tester runs the
+  tests, with the commands the answer gives, and reads their results.
 - Do not write or change a test yourself, and never edit the test plan, `source.md` or
   `source.ref`.
 - Do not start the e2e-writer again on your own; the tester asks for it.

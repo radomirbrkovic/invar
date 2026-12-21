@@ -883,6 +883,19 @@ about your conventions, so write there, in your own words:
   answer, and writes "not stated in AI_CONTEXT.md" for a place you did not describe;
 - any other file with test rules, such as a `TAGGING.md`, by name.
 
+**The tests write a JUnit report.** `invar test-plan results` reads it. With Playwright, in
+`playwright.config.ts`:
+
+```ts
+reporter: [['junit', { outputFile: 'results/junit.xml', addFileAttribute: true }]],
+```
+
+or, without changing the config, `PLAYWRIGHT_JUNIT_OUTPUT_NAME=results/junit.xml npx
+playwright test --reporter=junit`. `addFileAttribute` (or
+`PLAYWRIGHT_JUNIT_ADD_FILE_ATTRIBUTE=1`) needs Playwright 1.66 or later, and is recommended:
+the report then names each test's file, as the test plan does. Without it, each test is
+shown by the path Playwright writes relative to its `testDir`, and the results are the same.
+
 ### The flow
 
 1. **`/invar:test-plan SHOP-214 https://github.com/example/shop/pull/88`**, once the Plan
@@ -912,25 +925,48 @@ about your conventions, so write there, in your own words:
    new file under `tests.dir`, a row with a path by extending that file. It has no shell:
    it cannot run the tests, or change the test plan or the stored Plan. Its answer names
    the file of each test case, and how to run them in each `run` place.
-5. **Run the tests** with those commands.
+5. **Run the tests** with those commands, or let CI run them.
+6. **`invar test-plan results SHOP-214 --results results/junit.xml`**, with the report of
+   the run: one or more files, such as one per CI job. It checks the test plan as `check`
+   does, then prints a line per test case:
 
-**How a test is titled.** Every test is titled with its test case id, what it shows, and
-exactly the row's `covers`, in the same order:
+   ```
+   results: SHOP-214 — 2 of 4 test cases passed, from 1 report
+   T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] (tests/orders/cancel.spec.ts), 2 runs
+   T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2] (tests/orders/cancel.spec.ts), failure in 1 of 2 runs (mobile): the 403 on a small screen
+   T3 not run (skipped): SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] (tests/orders/cancel.spec.ts), skipped in 2 of 2 runs
+   T4 not run (no test): no test in the reports names SHOP-214 T4 with the covers [AC3]
+   ```
+
+   A test case **passed** when at least one run passed and none failed: a test skipped on
+   one project (`test.skip(isMobile, …)`) still passes, and its line says where it was
+   skipped. A test that failed and passed on a retry passed, as Playwright reports it. Two
+   different tests that claim one test case are `several`, and neither is counted. A test
+   of the ticket that no row counts, such as one for an id the table no longer has, is a
+   `note:` on stderr. The command exits 0 when every test case passed, and 1 otherwise; a
+   refusal is an `error:` line. It is your report: nothing in the application repository
+   waits for it.
+
+**How a test is titled.** Every test is titled with the ticket, its test case id, what it
+shows, and exactly the row's `covers`, in the same order, in the last bracket of the title:
 
 ```
-T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]
+SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3]
 ```
 
-The results are read from the title, so the ids in brackets have to agree with the test
-plan: a title that disagrees with its row is reported.
+The results are read from the title. Every test plan counts from `T1`, so the ticket is
+what tells SHOP-214's `T1` from another ticket's in a report of the whole suite. The ids in
+brackets have to agree with the row: a test whose bracket differs is not counted for it,
+and is reported. A describe block may add to the name (`orders › cancel › SHOP-214 T3: …`),
+and the ticket may be the describe block itself (`SHOP-214 › T3: …`).
 
 **After the Plan changed.** Under a draft test plan, `/invar:test-plan` again stores the
-new Plan, and the test-designer revises the draft, keeping the rows that still fit. Under an approved one, a different Plan is refused, naming both
-checksums; refreshing an approved test plan comes later. Running it again with the same
+new Plan, and the test-designer revises the draft, keeping the rows that still fit. Under
+an approved one, a different Plan is refused, naming both checksums; refreshing an approved test plan comes later. Running it again with the same
 link restores a stored Plan that was deleted or damaged.
 
-Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`
-and `check` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
+Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`,
+`check` and `results` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
 The format is [`contracts/formats/test-plan.md`](../contracts/formats/test-plan.md).
 
 ## Commands you may run in a terminal
