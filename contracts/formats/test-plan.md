@@ -277,8 +277,8 @@ Read as a case table is in `plan-header.md` §6.7, rules 1, 2 and 4:
    line (D-3).
 3. The second row is the **delimiter row**: seven cells, each one or more `-`, with an
    optional `:` at either end.
-4. At least one more row follows. Each is a **test case row** (§6.4) or a **row with id
-   `-`** (§6.5), and has exactly seven cells.
+4. At least one more row follows. Each is a **test case row** (§6.4), a **row with id
+   `-`** (§6.5) or a **retired row** (§6.6, *from 1.3.0*), and has exactly seven cells.
 
 ### 6.4 A test case row
 
@@ -293,7 +293,8 @@ Read as a case table is in `plan-header.md` §6.7, rules 1, 2 and 4:
 | `run` | One value of `tests.run`: where the test runs |
 
 **The ids** are unique, contiguous from `T1`, and in table order, counting test case rows
-only: a row with id `-` between `T2` and `T3` neither takes a number nor leaves a gap.
+and retired rows (§6.6): a row with id `-` between `T2` and `T3` neither takes a number nor
+leaves a gap, and a retired row keeps the number it had.
 `T0`, `T01`, `t1`, `T 1` and `T1.` are not ids. `T3` is unique within the ticket's test plan,
 and not across tickets, so a test names its ticket and its id, and the row's `covers` in its
 last bracket: `SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]` (§15, *from 1.2.0*).
@@ -367,7 +368,35 @@ says the criterion is tested, case by case, and that one of its cases is left to
 kind of test. Naming `AC1` alone in `T1` would not do: it covers the criterion, not its
 cases (§8, D-7).
 
-### 6.6 `## Notes for the writer` and `## Open questions`
+### 6.6 A retired row
+
+*New in 1.3.0.* A row whose `id` is a test case id and whose `covers` cell is exactly `-`
+says that the test case **is one no longer**: the Plan changed, and what it tested is gone.
+It keeps the id, so that no other row's id moves and no test is matched to the wrong row
+(D-24).
+
+| Column | Holds |
+|---|---|
+| `id` | `T<n>`, the id the test case had |
+| `covers` | `-` |
+| `type`, `area`, `level`, `run` | Empty |
+| `test` | **The reason** it was retired |
+
+```markdown
+| T4 | - |  |  |  | removed: AC1.R3 is no longer in the Plan |  |
+```
+
+The reason is held to §6.5's rule: content, and not a placeholder.
+
+**It is not a test case.** It covers and excludes nothing (§8), `results` does not list it,
+and a test titled with its id is a note (§15). Its id counts for §6.4 as a test case's
+does, so a retired row is never deleted: deleting one leaves a gap, which is an error.
+
+**It is permanent.** A retired row never becomes a test case again, even when the Plan
+brings back the id it covered: that id gets a new row, with the next id after the last
+row of the table, retired rows included (D-24).
+
+### 6.7 `## Notes for the writer` and `## Open questions`
 
 Optional, after the table, in this order. Free prose for whoever writes the tests: setup the
 tests share, data they need, what the tester still has to settle. The core does not read
@@ -388,14 +417,15 @@ Each at its line, every one in one run, as `plan validate` reports a Plan's (`pl
 - text in `## Test cases` other than the one table, an indented table line, no table;
 - a header row that is not the seven columns in order, a missing or malformed delimiter
   row, no row after it, a row with another number of cells;
-- an `id` that is neither a test case id nor `-`; test case ids that repeat, leave a gap or
-  are out of order;
+- an `id` that is neither a test case id nor `-`; test case ids, a retired row's included,
+  that repeat, leave a gap or are out of order;
 - a `covers` cell that is empty or breaks the grammar;
 - in a test case row: an empty `type`, `area`, `level` or `run`, or one with a comma or
   whitespace; a `test` cell that is neither `new` nor a valid path; an excluded id named
   (§6.5);
 - in a row with id `-`: a non-empty `type`, `area`, `level` or `run`; a reason that is not
-  content or is a placeholder.
+  content or is a placeholder;
+- in a retired row (§6.6): the same as in a row with id `-`.
 
 ## 8. Against the source Plan and `invar.yaml`
 
@@ -407,6 +437,8 @@ The rule `invar test-plan validate` applies, after §7, with the source Plan sto
 not is a problem at its header line, and a `Source-checksum` that does not names
 `invar test-plan diff` (§16, *from 1.3.0*). Without the source files, the problem names
 `invar test-plan source`.
+
+A retired row (§6.6) is not read here: it names no id, and has no values.
 
 **The values are on their lists.** `type`, `area`, `level` and `run` of every test case row
 are values of `tests.types`, `tests.areas`, `tests.levels` and `tests.run`, compared exactly.
@@ -580,6 +612,17 @@ anything: `--refresh` takes an approval away, for the tester to give again, and 
 an approved Plan whose checksum holds (§13.3 step 2); `diff` reads and writes a record. The
 skill runs both, so the tester does not have to.
 
+**D-24 — A test case that is one no longer is retired, not deleted, and its id is never
+used again** (1.3.0). A test is matched to its row by the ticket and the id (§15), and the
+e2e-writer updates the test that already carries a row's id. Deleting a row and moving the
+later ids down would match the removed row's test to the row after it, and call the test of
+that row stale. A retired row keeps the id in the table, where `validate` sees it, so
+deleting one is the gap §6.4 already refuses, and a new row takes the next id after it.
+Retired is permanent: bringing a retired row back would match it to a test the e2e-writer
+reported as stale, written for what the Plan said before. Allowing gaps in the ids was the
+alternative, but the highest id ever used would then be known only from history, not from
+the file.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -612,7 +655,9 @@ sets `Status: draft` again when the source Plan changed after the test plan was 
   test repository's history, checked by its checksum; what "changed" means; the output; the
   exit code. New file `changes.txt` (§2, §14).
 - §5.4: `check` names a stale source. §8: a `Source-checksum` that differs names `diff`.
-- D-18 to D-23. OQ-3 closed. Examples 12.16 to 12.18. #241, a duplicate of #233, is no
+- New §6.6: a retired row, `T<n>` with `covers` `-` and a reason, which keeps its id and is
+  not a test case; §6.3, §6.4, §7, §8 and §15 name it. The prose sections are now §6.7.
+- D-18 to D-24. OQ-3 closed. Examples 12.16 to 12.20. #241, a duplicate of #233, is no
   longer named.
 
 **Why:** the Plan in the application can return to draft after review comments, be revised
@@ -621,7 +666,8 @@ and approved again, and the tester must not test the old version without knowing
 **Compatibility:** without `--refresh`, `source` behaves as before, but for the `previous:`
 line it may print after its first two. Every test plan that was valid stays valid. A test
 plan whose stored Plan is not the one it names was refused by `check` before, and still is,
-in other words. Absent `changes.txt` means no refresh was compared.
+in other words. Absent `changes.txt` means no refresh was compared. A retired row was an
+error before, as `-` is not a `covers`; a test plan without one reads as it did.
 
 **1.2.0 — results per test case from a JUnit report (#232).**
 
@@ -851,9 +897,10 @@ name:
 
 A test that names the ticket and fails one of the other two is a **note**, and counts for no
 row: a test case id the table does not have, several ids or none, a bracket with other covers,
-or no bracket of valid ids. A test that does not name the ticket is not read.
+or no bracket of valid ids. A test whose id is a retired row's (§6.6) is a note that says so
+(*from 1.3.0*). A test that does not name the ticket is not read.
 
-**4. Each test case.** Rows with id `-` are not listed. For each test case row, in table order:
+**4. Each test case.** Rows with id `-` and retired rows are not listed. For each test case row, in table order:
 
 | State | When |
 |---|---|
@@ -1317,3 +1364,35 @@ Approved-checksum:
 `invar test-plan validate` passes it; `invar test-plan diff SHOP-214` still prints
 `changes.txt` of 12.17, since its arrow names the stored Plan, and the tester approves the
 test plan with `invar test-plan approve SHOP-214`.
+
+### 12.19 Valid — a retired row
+
+A later revision of the Plan removed `AC1.R5`, which `T5` of 12.18 covered alone. `T5`
+stays, retired, and every other id is where it was.
+
+```markdown
+| id | covers         | type | area   | level      | test                                     | run |
+|----|----------------|------|--------|------------|------------------------------------------|-----|
+| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                                      | ci  |
+| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                                      | ci  |
+| T3 | -              |      |        |            | removed: AC1.R5 is no longer in the Plan |     |
+| T4 | AC3            | ui   | orders | regression | new                                      | ci  |
+```
+
+Read alone (§7), the table is valid: `T3` keeps its number, and `T4` follows it. `T3`
+covers nothing, `results` does not list it, and a test titled `SHOP-214 T3: …` is a note.
+A row added later is `T5`.
+
+### 12.20 Invalid — a retired row deleted, and one with a type and a placeholder
+
+```markdown
+| id | covers | type | area   | level | test | run |
+|----|--------|------|--------|-------|------|-----|
+| T1 | AC1.R1 | ui   | orders | smoke | new  | ci  |
+| T3 | AC3    | ui   | orders | smoke | new  | ci  |
+| T4 | -      | api  |        |       | TBD  |     |
+```
+
+**Why invalid:** three problems, each at its line: `T2`, a retired row, was deleted, so `T3`
+is out of sequence (§6.4, §6.6); `T4` is retired and has a `type`; and its reason is a
+placeholder (§6.6).
