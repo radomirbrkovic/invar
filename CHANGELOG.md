@@ -4,6 +4,17 @@
 
 ### Added
 
+- **Test plans in VS Code** (#235). `invar test-plan list --json` lists a test
+  repository's test plans, each with its state, and says whether `invar.yaml`
+  has a usable `tests` section; `invar test-plan render <TICKET> --json
+  [--results <REPORT>...]` describes one test plan for a viewer: its state as
+  `check` classifies it, its source, `validate`'s problems, its rows, the file
+  and line where each test case's title is written (a text search of
+  `tests.dir` and of the files rows extend, by `results`' own matching rule,
+  files over 1 MiB skipped), and its results as `results` reads them. New
+  contract `test-plan-render.md` 1.0.0. The VS Code extension shows a Test
+  plans group with Plan Tests for a PR…, Approve, Write tests and Refresh from
+  PR, a test plan preview, and the setting `invar.testResults`.
 - **Review a pull request, and post the report on it** (#234).
   `/invar:review <TICKET> --pr <link>` reviews a pull request at its head
   commit, yours or a teammate's, in a worktree under `.git/invar/review/` that
