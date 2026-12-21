@@ -2,6 +2,7 @@
 //! (`contracts/formats/test-plan.md`).
 
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
 use clap::Subcommand;
@@ -13,6 +14,7 @@ use super::plan::target;
 
 mod approve;
 mod check;
+mod results;
 mod source;
 mod validate;
 
@@ -61,14 +63,26 @@ pub enum Command {
     /// test-plan approve` recorded, and a source pair that does not hold. Exits non-zero
     /// on refusal.
     Check(check::Args),
+
+    /// Say, for each test case of an approved test plan, whether its test passed in your
+    /// own JUnit reports (test-plan.md §15).
+    ///
+    /// First everything `check` requires. Then a test is matched to the row `T<n>` by its
+    /// name: it names the ticket, exactly one test case id, and the row's `covers` in its
+    /// last bracket, as in `SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]`. Prints
+    /// a line per test case: `passed`, `failed`, `not run (skipped)`, `not run (no test)`
+    /// or `several`. Tests of the ticket that no row counts are notes on stderr. Exits 0
+    /// when every test case passed, 1 otherwise; a refusal is an `error:` on stderr.
+    Results(results::Args),
 }
 
-pub fn run(command: Command) -> Result<()> {
+pub fn run(command: Command) -> Result<ExitCode> {
     match command {
-        Command::Source(args) => source::run(args),
-        Command::Validate(args) => validate::run(args),
-        Command::Approve(args) => approve::run(args),
-        Command::Check(args) => check::run(args),
+        Command::Source(args) => source::run(args).map(|()| ExitCode::SUCCESS),
+        Command::Validate(args) => validate::run(args).map(|()| ExitCode::SUCCESS),
+        Command::Approve(args) => approve::run(args).map(|()| ExitCode::SUCCESS),
+        Command::Check(args) => check::run(args).map(|()| ExitCode::SUCCESS),
+        Command::Results(args) => results::run(args),
     }
 }
 

@@ -9,6 +9,7 @@
 pub mod approve;
 pub mod check;
 mod coverage;
+pub mod results;
 pub mod source;
 mod stored;
 pub mod validate;

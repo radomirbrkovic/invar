@@ -167,7 +167,7 @@ impl Cli {
         match self.command {
             Command::Hash(args) => hash::run(args).map(|()| ExitCode::SUCCESS),
             Command::Plan(command) => plan::run(command),
-            Command::TestPlan(command) => test_plan::run(command).map(|()| ExitCode::SUCCESS),
+            Command::TestPlan(command) => test_plan::run(command),
             Command::Decision(command) => decision::run(command).map(|()| ExitCode::SUCCESS),
             Command::Acceptance(command) => acceptance::run(command).map(|()| ExitCode::SUCCESS),
             Command::PrBody(args) => pr_body::run(args).map(|()| ExitCode::SUCCESS),

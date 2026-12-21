@@ -22,7 +22,7 @@ pub use source::{
     COMMIT as SOURCE_COMMIT, KEYS as SOURCE_KEYS, PR as SOURCE_PR, REPOSITORY as SOURCE_REPOSITORY,
     Source, parse_ref, value_problem,
 };
-pub use table::{Part, PlanRef, Row, RowId, list_of};
+pub use table::{Part, PlanRef, Row, RowId, list_of, parse_covers};
 
 use crate::diagnostics::Diagnostics;
 use crate::digest;
