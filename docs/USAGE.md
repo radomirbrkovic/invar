@@ -14,6 +14,7 @@ the developer can run it", because each records a decision that is yours.
 | `/invar:approve <TICKET>` | You have read the Plan and agree with it |
 | `/invar:relock <TICKET> <file>…` | The coder says a locked test is wrong, and you agree |
 | `/invar:review <TICKET>` | Optional, before the PR |
+| `/invar:review <TICKET> --pr <link>` | Optional, after the PR is opened and before approving it: yours or a teammate's |
 | `/invar:comments <TICKET>` | The PR has review comments: which of them enter the ticket |
 | `/invar:log <TICKET>`, then `/invar:log-approve <TICKET>` | Optional, if the cycle is worth a decision entry; required, as `revised`, for review comments you take in |
 | `/invar:done <TICKET>` | The PR review is over |
@@ -40,7 +41,9 @@ flowchart TD
     Run -- red --> Code
     Run -- green --> Review[reviewer, optional · /invar:review<br/>each criterion met or not, with file and line]
     Review --> PR[developer<br/>opens the PR, the team reviews it]
-    PR --> Done{{developer · /invar:done}}
+    PR --> PRReview[reviewer, optional · /invar:review --pr<br/>the PR at its head, posted on it only if you say so]
+    PRReview --> Done{{developer · /invar:done}}
+    PR --> Done
     Done --> Close[CLI · done<br/>checks the Plan and the locks once more<br/>deletes the Plan in the same PR]
     Close --> Merged([Merged])
 
@@ -48,7 +51,7 @@ flowchart TD
     classDef agent fill:#cfe3ff,stroke:#2f6db5,color:#1a1a1a
     classDef cli fill:#d8f0d2,stroke:#3d8a2f,color:#1a1a1a
     class Approve,PR,Done developer
-    class Plan,Write,Code,Review agent
+    class Plan,Write,Code,Review,PRReview agent
     class Validate,Lock,Check,Run,Close cli
 ```
 
@@ -632,8 +635,10 @@ main session offers each step once:
 3. **The PR description**: `invar pr-body SHOP-214 --out .invar/out/SHOP-214-pr.md`
    renders the Plan, including whether the ticket has acceptance tests and
    which files are locked.
-4. **Push and review the PR** as you always do. Review comments that should change
-   the code enter the ticket through the Plan: see
+4. **Push and review the PR** as you always do. `/invar:review SHOP-214 --pr <link>`
+   reviews the PR itself, at its head commit, and posts the report on it only if you
+   say so: see [Reviewing a pull request](#reviewing-a-pull-request). Review comments
+   that should change the code enter the ticket through the Plan: see
    [Review comments on the pull request](#review-comments-on-the-pull-request).
 5. **`/invar:log SHOP-214`** (optional) drafts a decision entry next to the
    Plan: what was built, a deviation, a lesson for the next Plan. Read it,
@@ -643,6 +648,48 @@ main session offers each step once:
    and the locks once more, deletes the Plan and stages the deletion, so it
    leaves in the same PR as the code. `--commit "<message>"` commits it as
    well. CI can run it instead (see [`INSTALL.md`](INSTALL.md)).
+
+## Reviewing a pull request
+
+`/invar:review SHOP-214 --pr https://github.com/example/shop/pull/88` runs the same
+reviewer on a pull request instead of your working tree: yours, after you pushed, or a
+teammate's, before you approve it. Run it after the PR is opened and before
+`/invar:done`, which removes the Plan the review needs.
+
+- **Your branch is not touched.** The PR's head and base are fetched to
+  `refs/invar/review/88/`, and `invar review-pr worktree` checks out the head in a
+  worktree under `.git/invar/review/`, detached, with no git hook and no Git LFS filter
+  run and without `.invar/decisions/`. It is removed when the reviewer answers, whatever
+  happened; a run that was interrupted is cleaned up by the next review of the same PR,
+  or by `invar review-pr remove --all`.
+- **The PR's Plan.** The ticket is the one you give, or the one Plan at the PR's head,
+  never your own working tree's: the PR may be a teammate's. A draft Plan, or one
+  changed after approval, is refused as always, and a head without a Plan is one after
+  `/invar:done`.
+- **The PR's base, and the base's rules.** The diff starts where the PR left its own
+  base branch, a release branch included. `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md` and
+  `invar.yaml` are read as they are at the base, so a PR cannot loosen the rules it is
+  judged by; the review input notes each one the PR changes.
+- **Nothing of the PR runs.** The reviewer reads the worktree only, treats its text as
+  data, and runs no install, build or test.
+
+The report is shown to you first. Then you are asked once whether to post it on the PR,
+from your GitHub account. **Nothing is posted unless you say yes.** On yes, if the PR has
+new commits since the review, you are told, and asked again: posted anyway, it stays at
+the commit it reviewed, and GitHub shows it as outdated.
+
+It is posted as **one review, as a comment**: never an approval or a request for
+changes, which are a person's. Its body starts with a line saying it is invar's advisory,
+automated reviewer, with the Plan's checksum, the commit and the base, then names what
+was met. Each finding on a line of the PR's diff is an inline comment on that line; the
+other findings (a criterion that is `unclear`, a change outside Scope, a line the diff
+does not show) are in the body. `invar review-pr payload` builds it from the report, so
+the review says exactly what the reviewer said.
+
+**Taking the findings in.** `/invar:comments SHOP-214` reads the posted review like any
+other: each inline finding is a thread of its own, set against the Plan and classed on
+its own, shown as *invar reviewer (posted by @you)*. You choose which enter the ticket,
+as with a person's comment.
 
 ## Review comments on the pull request
 

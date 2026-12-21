@@ -4,6 +4,24 @@
 
 ### Added
 
+- **Review a pull request, and post the report on it** (#234).
+  `/invar:review <TICKET> --pr <link>` reviews a pull request at its head
+  commit, yours or a teammate's, in a worktree under `.git/invar/review/` that
+  leaves your branch and working tree alone, runs no git hook and no Git LFS
+  filter, and has no `.invar/decisions/`; it is removed whatever happens. The
+  ticket is the one given or the one Plan at the head. The diff starts from
+  the PR's own base, and `invar review-input --base <rev>` reads
+  `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md` and `invar.yaml` at the base, noting
+  each one the PR changes. The report is shown first and posted only on your
+  yes, as one review with `event: COMMENT`, its first line saying it is invar's
+  advisory reviewer with the Plan's checksum and the commit, and an inline
+  comment per finding on a line of the diff; if the head moved, you are asked
+  again. New CLI: `invar review-pr remote`, `worktree`, `payload` and
+  `remove`. `/invar:comments` sets each posted finding against the Plan like a
+  person's comment. Every review input now names the commit reviewed and the
+  Plan's checksum, and the reviewer's report starts with them. The VS Code
+  Review button asks for this working tree or a pull request.
+
 - **Invar for VS Code: Initialize Invar** (#224). In a folder that does not use
   Invar yet, the Plans view offers **Initialize Invar**, which runs
   `invar init --no-acceptance`, and **Initialize with locked acceptance
