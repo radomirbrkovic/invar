@@ -71,6 +71,26 @@
   the command for after the run. Contracts `test-results.md` 1.4.0 and
   `test-plan.md` 1.2.0; real Playwright 1.66.1 reports in the JUnit fixtures.
 
+- **A Plan that changed after the test plan was made** (#233).
+  `/invar:test-plan <TICKET> <PR link> --refresh` fetches the Plan from the pull
+  request's current head; if it changed, `invar test-plan source --refresh`
+  stores it and returns the approved test plan to draft, keeping its `Source-`
+  lines and body. The skill fetches the Plan the test plan was approved for at
+  its old commit, and the new `invar test-plan diff` lists by id the criteria,
+  case rows and transitions added, removed or changed, with the test cases that
+  cover them; the previous Plan is used only when its checksum is the approved
+  one, and when the old commit is gone it is looked for in the test
+  repository's own history. What changed is kept in
+  `.invar/tests/<TICKET>/changes.txt`. The test-designer updates only the rows
+  and notes it touches, and the tester approves again. `invar test-plan check`
+  names a stale source. A test case left covering nothing is retired, not
+  deleted: `| T4 | - |  |  |  | <reason> |  |` keeps its id, so no other id
+  moves and a new row takes the next one; it covers nothing, `results` does not
+  list it, and deleting it is refused as a gap. The e2e-writer updates a test
+  already written for a row instead of adding a second one, and lists tests of
+  retired or removed rows as `Stale:`. Without `--refresh`, a different Plan under an approved test plan
+  is still refused. Contract `test-plan.md` 1.3.0.
+
 ## 1.0.0 — 2026-12-13
 
 Invar 1.0. The on-disk formats are frozen: from now on a contract only adds,

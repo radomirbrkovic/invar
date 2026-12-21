@@ -35,10 +35,31 @@ pub enum Outcome {
     /// Under an approved test plan, the pair it names was missing, damaged or partly
     /// there, and is stored again.
     Restored { checksum: String },
+    /// With `--refresh`, under an approved test plan: it is a draft again, and the new
+    /// Plan is stored (§13.3, D-18).
+    Refreshed { old: String, new: String },
+    /// With `--refresh`, under an approved test plan that names this Plan, read at
+    /// another commit or from another pull request: nothing is written (D-19).
+    SamePlan { checksum: String, named: Source },
+}
+
+/// What `store` did, and the Plan the test plan beside the pair was written for when it
+/// is not the stored one: what `invar test-plan diff` compares with (§13.3, §16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub outcome: Outcome,
+    pub previous: Option<Source>,
 }
 
 /// Check the Plan at `plan_path` and `origin`, then store them as the pair of `paths`.
-pub fn store(paths: &Paths, plan_path: &Path, origin: &Origin) -> Result<Outcome, SourceError> {
+/// With `refresh`, a new Plan under an approved test plan returns the test plan to
+/// draft and is stored (§13.3 step 3).
+pub fn store(
+    paths: &Paths,
+    plan_path: &Path,
+    origin: &Origin,
+    refresh: bool,
+) -> Result<Stored, SourceError> {
     let bad: Vec<String> = [
         (SOURCE_REPOSITORY, "--repository", &origin.repository),
         (SOURCE_PR, "--pr", &origin.pr),
@@ -84,29 +105,79 @@ pub fn store(paths: &Paths, plan_path: &Path, origin: &Origin) -> Result<Outcome
 
     let old_md = read_bytes(&paths.source)?;
     let old_ref = read_bytes(&paths.source_ref)?;
-    if old_md.as_deref() == Some(text.as_bytes()) && old_ref.as_deref() == Some(new_ref.as_bytes())
-    {
-        return Ok(Outcome::Unchanged { checksum });
-    }
+    let found = test_plan_state(paths)?;
+    // The Plan the test plan was written for, when it is not this one (§13.3).
+    let previous = found
+        .as_ref()
+        .and_then(|found| found.source.clone())
+        .filter(|named| named.checksum != checksum);
+    let done = |outcome| {
+        Ok(Stored {
+            outcome,
+            previous: previous.clone(),
+        })
+    };
+    let unchanged = old_md.as_deref() == Some(text.as_bytes())
+        && old_ref.as_deref() == Some(new_ref.as_bytes());
     let old = stored_checksum(old_md.as_deref(), old_ref.as_deref());
     // Under an approved test plan, only the pair it names: restoring it is not replacing
-    // it (§13.3 step 3, D-10).
+    // it (§13.3 step 3, D-10). With `--refresh`, a new Plan returns it to draft first.
     let mut restoring = false;
-    if let Some(found) = test_plan_state(paths)?
+    if let Some(found) = found
         && found.status != Some(Status::Draft)
     {
-        if found.source.as_ref() != Some(&source) {
+        let named = found.source.clone();
+        if named.as_ref() == Some(&source) {
+            restoring = true;
+        } else if refresh
+            && let Some(named) = named.filter(|_| found.status.is_some())
+            && let Some(plan) = found.plan
+        {
+            if named.checksum == checksum {
+                return done(Outcome::SamePlan { checksum, named });
+            }
+            // The test plan first: a draft approves nothing, so if the pair cannot be
+            // written after it, what is left is consistent (D-18).
+            let mut draft = plan;
+            draft.reset_to_draft();
+            draft
+                .write(&paths.test_plan)
+                .map_err(|source| SourceError::Write {
+                    dir: paths.dir.clone(),
+                    source,
+                })?;
+            write_pair(
+                paths,
+                text.as_bytes(),
+                new_ref.as_bytes(),
+                old_md.as_deref(),
+            )
+            .map_err(|source| SourceError::Write {
+                dir: paths.dir.clone(),
+                source,
+            })?;
+            return done(Outcome::Refreshed {
+                old: named.checksum,
+                new: checksum,
+            });
+        } else if unchanged {
+            // The pair is already this one: nothing would change (§13.3 step 3).
+            return done(Outcome::Unchanged { checksum });
+        } else {
             return Err(SourceError::UnderApproved {
                 path: paths.test_plan.clone(),
                 old,
                 named: found.source.map(Box::new),
                 new: Box::new(source),
                 unreadable: found.status.is_none(),
+                refresh,
             });
         }
-        restoring = true;
     }
 
+    if unchanged {
+        return done(Outcome::Unchanged { checksum });
+    }
     write_pair(
         paths,
         text.as_bytes(),
@@ -117,7 +188,7 @@ pub fn store(paths: &Paths, plan_path: &Path, origin: &Origin) -> Result<Outcome
         dir: paths.dir.clone(),
         source,
     })?;
-    Ok(match (old_md, old_ref) {
+    done(match (old_md, old_ref) {
         _ if restoring => Outcome::Restored { checksum },
         (None, None) => Outcome::Stored { checksum },
         _ => Outcome::Replaced {
@@ -159,6 +230,9 @@ struct State {
     status: Option<Status>,
     /// Its four `Source-` values, when each can be read.
     source: Option<Source>,
+    /// The test plan, when it breaks no rule of §4 to §7: what `--refresh` returns to
+    /// draft.
+    plan: Option<TestPlan>,
 }
 
 /// `None` when there is no test plan.
@@ -169,12 +243,14 @@ fn test_plan_state(paths: &Paths) -> Result<Option<State>, SourceError> {
             Ok(Some(State {
                 status: checked.status,
                 source: checked.source,
+                plan: checked.plan,
             }))
         }
         Err(ReadError::Missing { .. }) => Ok(None),
         Err(ReadError::NotUtf8 { .. }) => Ok(Some(State {
             status: None,
             source: None,
+            plan: None,
         })),
         Err(ReadError::Unreadable { path, source }) => Err(SourceError::Read { path, source }),
     }
@@ -241,6 +317,8 @@ pub enum SourceError {
         named: Option<Box<Source>>,
         new: Box<Source>,
         unreadable: bool,
+        /// `--refresh` was given, and the test plan cannot be returned to draft.
+        refresh: bool,
     },
     Read {
         path: PathBuf,
@@ -311,6 +389,7 @@ impl fmt::Display for SourceError {
                 named,
                 new,
                 unreadable,
+                refresh,
             } => {
                 let pair = |source: &Source| {
                     format!(
@@ -335,13 +414,23 @@ impl fmt::Display for SourceError {
                 if let Some(old) = old {
                     write!(f, ", the Plan stored now is {old},")?;
                 }
-                write!(
-                    f,
-                    " and this one is {}. The Plan under an approved test plan is not \
-                     replaced: refreshing an approved test plan after its Plan changed is \
-                     #241's (test-plan.md §13.3, D-10)",
-                    pair(new)
-                )
+                write!(f, " and this one is {}. ", pair(new))?;
+                if *refresh {
+                    write!(
+                        f,
+                        "It cannot be refreshed: a test plan returns to draft only when its \
+                         header and body can be read, so the tester fixes it first \
+                         (test-plan.md §13.3)"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "The Plan under an approved test plan is not replaced without \
+                         `--refresh`, which returns the test plan to draft for the tester to \
+                         approve again: `/invar:test-plan <TICKET> <PR link> --refresh` \
+                         (test-plan.md §13.3, D-10)"
+                    )
+                }
             }
             Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
             Self::Write { dir, source } => write!(

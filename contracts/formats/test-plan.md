@@ -1,6 +1,6 @@
 # Contract: the test plan
 
-**Version:** 1.2.0 — results per test case from a JUnit report; see §11
+**Version:** 1.3.0 — a Plan that changed after the test plan was made; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
@@ -8,8 +8,8 @@
 criteria, cases and transitions, what counts as content, the placeholders) and
 `invar-yaml.md` §3.11 (the closed lists a test plan's values come from)
 **Read by:** the core (`invar test-plan source`, `validate`, `approve` and `check`, and
-`invar plan guard`, #230; `invar test-plan results`, §15, #232; the refresh of a changed
-Plan, #241), the agents that write a test plan and its tests (as prose, #231), any later
+`invar plan guard`, #230; `invar test-plan results`, §15, #232; `invar test-plan source
+--refresh` and `invar test-plan diff`, §13.3 and §16, #233), the agents that write a test plan and its tests (as prose, #231), any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made deliberately, in
@@ -50,7 +50,7 @@ plan read both, and `invar plan guard` keeps an agent's tools away from them (§
 
 - `<TICKET>` matches `^[A-Z][A-Z0-9]*-[0-9]+$`, as in `plan-header.md` §2.
 - The file is always named `test-plan.md`. Other files may sit beside it: `source.md`
-  and `source.ref` (§13) first among them.
+  and `source.ref` (§13) first among them, and `changes.txt` (§16, *from 1.3.0*).
 - The directory name is the ticket id and nothing else: there is no slug. `Ticket` in the
   header must equal it (§5.1).
 
@@ -183,8 +183,8 @@ In order (*new in 1.1.0*):
 Nothing else changes: not the other header lines, not their comments, not the line endings,
 not one byte of the body. A test plan approval writes **no `Approval-id` and no signature**,
 even when `approval.signed` is on in the test repository's `invar.yaml` (OQ-1). It commits
-nothing. What returns an approved test plan to draft after the Plan changed is #241's
-(OQ-3).
+nothing. What returns an approved test plan to draft after the Plan changed is
+`invar test-plan source --refresh` (§13.3, D-18, *from 1.3.0*).
 
 ### 5.4 What `check` passes
 
@@ -197,6 +197,16 @@ first. It passes exactly one state, and refuses every other, each in its own wor
 - `source.md` is approved and unchanged since, and its `Approved-checksum` equals
   `Source-checksum` in the test plan and in `source.ref`;
 - the test plan's other three `Source-` values equal those of `source.ref`.
+
+**A stale source** (*new in 1.3.0*): when the source pair holds on its own (§13.1, §13.2) and
+its `Source-checksum` is not the test plan's, the stored Plan is another Plan than the one
+the test plan was approved for, or, for a draft, written for. `check` says so in its own
+words, `stale source`, before anything else it would refuse: both checksums, each with
+where it was read, and the next step, `invar test-plan diff <TICKET>` and, under an
+approved test plan, `/invar:test-plan <TICKET> <PR link> --refresh`. A pair that does not
+hold on its own is not stale but damaged, and is refused as before: `source` restores it
+(D-10). A pair with the same checksum and another repository, pull request or commit is
+the same Plan, and is refused as a `Source-` value that differs (§8).
 
 It does **not** apply §8 again (D-12). On success it prints `ok: <path> — approved by <name>
 on <date>, unchanged since (<checksum>); source <repository>#<pr> at <commit>`, then the
@@ -267,8 +277,8 @@ Read as a case table is in `plan-header.md` §6.7, rules 1, 2 and 4:
    line (D-3).
 3. The second row is the **delimiter row**: seven cells, each one or more `-`, with an
    optional `:` at either end.
-4. At least one more row follows. Each is a **test case row** (§6.4) or a **row with id
-   `-`** (§6.5), and has exactly seven cells.
+4. At least one more row follows. Each is a **test case row** (§6.4), a **row with id
+   `-`** (§6.5) or a **retired row** (§6.6, *from 1.3.0*), and has exactly seven cells.
 
 ### 6.4 A test case row
 
@@ -283,7 +293,8 @@ Read as a case table is in `plan-header.md` §6.7, rules 1, 2 and 4:
 | `run` | One value of `tests.run`: where the test runs |
 
 **The ids** are unique, contiguous from `T1`, and in table order, counting test case rows
-only: a row with id `-` between `T2` and `T3` neither takes a number nor leaves a gap.
+and retired rows (§6.6): a row with id `-` between `T2` and `T3` neither takes a number nor
+leaves a gap, and a retired row keeps the number it had.
 `T0`, `T01`, `t1`, `T 1` and `T1.` are not ids. `T3` is unique within the ticket's test plan,
 and not across tickets, so a test names its ticket and its id, and the row's `covers` in its
 last bracket: `SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]` (§15, *from 1.2.0*).
@@ -357,7 +368,35 @@ says the criterion is tested, case by case, and that one of its cases is left to
 kind of test. Naming `AC1` alone in `T1` would not do: it covers the criterion, not its
 cases (§8, D-7).
 
-### 6.6 `## Notes for the writer` and `## Open questions`
+### 6.6 A retired row
+
+*New in 1.3.0.* A row whose `id` is a test case id and whose `covers` cell is exactly `-`
+says that the test case **is one no longer**: the Plan changed, and what it tested is gone.
+It keeps the id, so that no other row's id moves and no test is matched to the wrong row
+(D-24).
+
+| Column | Holds |
+|---|---|
+| `id` | `T<n>`, the id the test case had |
+| `covers` | `-` |
+| `type`, `area`, `level`, `run` | Empty |
+| `test` | **The reason** it was retired |
+
+```markdown
+| T4 | - |  |  |  | removed: AC1.R3 is no longer in the Plan |  |
+```
+
+The reason is held to §6.5's rule: content, and not a placeholder.
+
+**It is not a test case.** It covers and excludes nothing (§8), `results` does not list it,
+and a test titled with its id is a note (§15). Its id counts for §6.4 as a test case's
+does, so a retired row is never deleted: deleting one leaves a gap, which is an error.
+
+**It is permanent.** A retired row never becomes a test case again, even when the Plan
+brings back the id it covered: that id gets a new row, with the next id after the last
+row of the table, retired rows included (D-24).
+
+### 6.7 `## Notes for the writer` and `## Open questions`
 
 Optional, after the table, in this order. Free prose for whoever writes the tests: setup the
 tests share, data they need, what the tester still has to settle. The core does not read
@@ -378,14 +417,15 @@ Each at its line, every one in one run, as `plan validate` reports a Plan's (`pl
 - text in `## Test cases` other than the one table, an indented table line, no table;
 - a header row that is not the seven columns in order, a missing or malformed delimiter
   row, no row after it, a row with another number of cells;
-- an `id` that is neither a test case id nor `-`; test case ids that repeat, leave a gap or
-  are out of order;
+- an `id` that is neither a test case id nor `-`; test case ids, a retired row's included,
+  that repeat, leave a gap or are out of order;
 - a `covers` cell that is empty or breaks the grammar;
 - in a test case row: an empty `type`, `area`, `level` or `run`, or one with a comma or
   whitespace; a `test` cell that is neither `new` nor a valid path; an excluded id named
   (§6.5);
 - in a row with id `-`: a non-empty `type`, `area`, `level` or `run`; a reason that is not
-  content or is a placeholder.
+  content or is a placeholder;
+- in a retired row (§6.6): the same as in a row with id `-`.
 
 ## 8. Against the source Plan and `invar.yaml`
 
@@ -394,8 +434,11 @@ The rule `invar test-plan validate` applies, after §7, with the source Plan sto
 
 **The source files hold** (*new in 1.1.0*). `source.md` and `source.ref` exist and follow
 §13, and the test plan's four `Source-` values equal those of `source.ref`; each that does
-not is a problem at its header line. Without the source files, the problem names
+not is a problem at its header line, and a `Source-checksum` that does not names
+`invar test-plan diff` (§16, *from 1.3.0*). Without the source files, the problem names
 `invar test-plan source`.
+
+A retired row (§6.6) is not read here: it names no id, and has no values.
 
 **The values are on their lists.** `type`, `area`, `level` and `run` of every test case row
 are values of `tests.types`, `tests.areas`, `tests.levels` and `tests.run`, compared exactly.
@@ -475,7 +518,7 @@ values and can compare them with the pull request.
 **D-10 — The Plan under an approved test plan is not replaced** (1.1.0). An approved test
 plan was approved for one Plan. Replacing `source.md` under it would leave `check` refusing
 for a reason nobody chose, and lose the Plan the approval was given for. So `source`
-refuses, naming both checksums; refreshing an approved test plan is #241's. Under a draft,
+refuses, naming both checksums, unless `--refresh` is given (D-18). Under a draft,
 or with no test plan, the Plan is replaced, and the command says so: a draft has approved
 nothing yet. What D-10 guards is the Plan the approval was given for, so the pair the
 approved test plan's own `Source-` lines name is written under it: a `source.md` deleted or
@@ -522,6 +565,64 @@ with an id the table does not have is most often one an earlier test plan asked 
 plan is what was approved, so the exit code says whether its test cases passed, and the note
 says what else is there.
 
+**D-18 — A refresh returns the test plan to draft, and keeps its `Source-` lines** (1.3.0).
+A test plan approved for one Plan approves nothing about another, so a new Plan is stored
+under it only by making it a draft again, in the same command: there is never a new Plan
+under an approval. `Status` and the three approval values are what the CLI writes, as the
+guard denies an agent both (§14), and nothing else changes, not one byte of the body. The
+`Source-` lines are kept on purpose: they say which Plan the draft was written for, which is
+what `diff` compares with (§16), and `validate` refuses the draft until whoever updates it
+copies the new values from `source.ref`, a deliberate step. The test plan is written
+first, then the pair: if the pair cannot be written, a draft with the pair it was approved
+for is left, which approves nothing, and `--refresh` run again under the draft stores the
+new Plan.
+
+**D-19 — The same Plan is not a refresh** (1.3.0). A refresh is for a Plan that changed.
+When the Plan of the pull request has the checksum the approved test plan names, it is the
+same Plan, read at a later commit or from another pull request: nothing is written, and the
+approval stands. The pull request's head moving on for code says nothing about the tests.
+
+**D-20 — The previous Plan comes from history, checked by its checksum** (1.3.0). The test
+plan already names where its Plan was read, and the application's history holds it at that
+commit, so no second copy is kept in the test repository. `diff` uses a previous Plan only
+when its `Approved-checksum` is the test plan's `Source-checksum` and holds, so the
+comparison is always with exactly the Plan the test plan was written for. When the skill
+cannot fetch it (the commit was rebased away, the branch deleted), the core looks in the
+test repository's own history for a `source.md` with that checksum: choosing a revision is
+a check, not the skill's judgement. If neither has it, `diff` says the previous Plan is not
+available and the whole test plan is to be reviewed: never a guess.
+
+**D-21 — "Changed" is by id and by text** (1.3.0). The id is the join key between the Plan
+and the test plan, so the comparison is by id, with each id's text read by the Plan's own
+parsers, whitespace runs read as one space. Renumbering, `AC3` becoming `AC2` after `AC2`
+was removed, shows as `AC2` changed and `AC3` removed: guessing that an id moved would
+attach the test cases of one criterion to another on a resemblance. A diagram's lines
+without an id are not compared: no test case can name them.
+
+**D-22 — What changed is kept beside the test plan, in `changes.txt`** (1.3.0). The
+test-designer is started with the ticket line only and cannot fetch from GitHub, and the
+tester needs what changed until the test plan is approved again. So `diff` writes what it
+printed to `.invar/tests/<TICKET>/changes.txt`, only the CLI writes it, and `diff` without
+`--previous` prints it whenever its arrow names the stored Plan, whatever the test plan's
+header says by then. It is a record, not a boundary: what the tester approves is the test
+plan, against the stored Plan.
+
+**D-23 — `--refresh` and `diff` are an agent's to run** (1.3.0). Neither can approve
+anything: `--refresh` takes an approval away, for the tester to give again, and stores only
+an approved Plan whose checksum holds (§13.3 step 2); `diff` reads and writes a record. The
+skill runs both, so the tester does not have to.
+
+**D-24 — A test case that is one no longer is retired, not deleted, and its id is never
+used again** (1.3.0). A test is matched to its row by the ticket and the id (§15), and the
+e2e-writer updates the test that already carries a row's id. Deleting a row and moving the
+later ids down would match the removed row's test to the row after it, and call the test of
+that row stale. A retired row keeps the id in the table, where `validate` sees it, so
+deleting one is the gap §6.4 already refuses, and a new row takes the next id after it.
+Retired is permanent: bringing a retired row back would match it to a test the e2e-writer
+reported as stale, written for what the Plan said before. Allowing gaps in the ids was the
+alternative, but the highest id ever used would then be known only from history, not from
+the file.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -538,11 +639,35 @@ that names no file is a warning from `validate`, never a refusal (§6.4).
 **OQ-3 — Re-approval, and back to draft.** *Partly closed in 1.1.0:* `invar test-plan
 approve` refuses an approved test plan that changed, or whose approval values are missing,
 unless `--reapprove` is given, as `plan approve` does (`plan-header.md` D-12); one that is
-unchanged is left as it is (§5.3). What sets `Status: draft` again when the source Plan
-changed after the test plan was approved is still #241's. The header has what it needs:
-`Source-checksum` against the stored Plan's `Approved-checksum`.
+unchanged is left as it is (§5.3). *Closed in 1.3.0:* `invar test-plan source --refresh`
+sets `Status: draft` again when the source Plan changed after the test plan was approved
+(§13.3, D-18), and `invar test-plan diff` says what changed (§16).
 
 ## 11. Version history
+
+**1.3.0 — a Plan that changed after the test plan was made (#233).**
+
+- §13.3: `invar test-plan source --refresh` returns an approved test plan to draft, keeping
+  its `Source-` lines and body, then stores the new Plan; with the same Plan it writes
+  nothing. A line `previous: …` names the Plan the test plan was written for when it is not
+  the stored one. D-10 now names `--refresh`; refusing without it stays the default.
+- New §16: `invar test-plan diff`, the previous Plan from `--previous`, `changes.txt` or the
+  test repository's history, checked by its checksum; what "changed" means; the output; the
+  exit code. New file `changes.txt` (§2, §14).
+- §5.4: `check` names a stale source. §8: a `Source-checksum` that differs names `diff`.
+- New §6.6: a retired row, `T<n>` with `covers` `-` and a reason, which keeps its id and is
+  not a test case; §6.3, §6.4, §7, §8 and §15 name it. The prose sections are now §6.7.
+- D-18 to D-24. OQ-3 closed. Examples 12.16 to 12.20. #241, a duplicate of #233, is no
+  longer named.
+
+**Why:** the Plan in the application can return to draft after review comments, be revised
+and approved again, and the tester must not test the old version without knowing (#233).
+
+**Compatibility:** without `--refresh`, `source` behaves as before, but for the `previous:`
+line it may print after its first two. Every test plan that was valid stays valid. A test
+plan whose stored Plan is not the one it names was refused by `check` before, and still is,
+in other words. Absent `changes.txt` means no refresh was compared. A retired row was an
+error before, as `-` is not a `covers`; a test plan without one reads as it did.
 
 **1.2.0 — results per test case from a JUnit report (#232).**
 
@@ -666,7 +791,7 @@ Where the Plan was read. Its form is fixed, so that it can be read without judge
 ### 13.3 What `invar test-plan source` checks and writes
 
 ```
-invar test-plan source <TICKET> --plan <PATH> --repository <owner/repo> --pr <N> --commit <SHA>
+invar test-plan source <TICKET> --plan <PATH> --repository <owner/repo> --pr <N> --commit <SHA> [--refresh]
 ```
 
 The skill fetches the Plan from the application's pull request, outside the core, which
@@ -686,19 +811,46 @@ reaches no network; the command checks it and stores it. In order:
      `Source-checksum`, equal the test plan's own `Source-` values, the pair is the one the
      approval was given for, and it is written: this **restores** a `source.md` or a
      `source.ref` that was deleted or damaged;
+   - otherwise, if the pair would not change, nothing is written and the command prints
+     `unchanged`;
+   - otherwise, **with `--refresh`** (*new in 1.3.0*, D-18): if the new Plan's checksum is
+     the test plan's `Source-checksum`, it is the same Plan, and nothing is written (D-19).
+     Else the test plan is returned to draft, written atomically and first: `Status: draft`,
+     `Approved-by`, `Approved-at` and `Approved-checksum` emptied, their keys kept, and
+     nothing else, not the `Source-` lines, the comments, the line endings or one byte of
+     the body. Then the pair is written, as step 4 says;
    - otherwise the command refuses, naming the pair the test plan names, the stored Plan's
-     checksum when there is one, and the new pair: refreshing an approved test plan is
-     #241's.
+     checksum when there is one, and the new pair, and that `--refresh` returns the test
+     plan to draft.
 
    A test plan whose `Status` cannot be read is treated as approved; when its `Source-`
-   values cannot be read either, nothing matches them, and every pair is refused.
+   values cannot be read either, nothing matches them, and every pair is refused. Such a
+   test plan, or an approved one that breaks a rule of §4 to §7, cannot be returned to
+   draft byte for byte, and `--refresh` refuses it too.
+
+   Under a draft test plan, or none, `--refresh` changes nothing: the pair is stored or
+   replaced as without it.
 4. **Write** `source.md` and `source.ref` as a pair: both are written to temporary files
    first, then put in place, `source.md` first; if the second cannot be, the first is put
    back as it was. Whatever is left, a pair that disagrees is refused by its readers
    (§13.2 rule 4).
 
-It prints what it did: `stored`, `unchanged`, `restored` with the checksum, or `replaced`
-with the earlier checksum and the new one.
+If the test plan cannot be returned to draft, nothing is written. If the pair cannot be
+written after it was, the draft stays, with the pair it was approved for: consistent, since
+a draft approves nothing, and completed by running the command again (D-18).
+
+It prints what it did: `stored`, `unchanged`, `restored` with the checksum, `replaced` or
+`refreshed` with the earlier checksum and the new one, then `  source.ref: <repository>#<pr>
+at <commit>`. With the same Plan under `--refresh` it prints only `unchanged: <path>
+(<checksum>) is the Plan the test plan names, read at <commit>; nothing to refresh`.
+
+**The previous Plan** (*new in 1.3.0*). When a test plan is there and its `Source-checksum`
+is not the stored Plan's, a last line names the Plan it was written for, which is where
+`invar test-plan diff` starts (§16):
+
+```
+previous: <repository>#<pr> at <commit> (<checksum>)
+```
 
 ## 14. What `invar plan guard` denies
 
@@ -715,6 +867,8 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
   and the guard does the same, so an edit cannot turn a damaged approved test plan into a
   draft. An agent that wrote a draft with a broken `Status` line asks the tester to fix it.
 - **`source.md` and `source.ref`** beside it: every `Write` and `Edit`, always (D-13).
+- **`changes.txt`** beside it (*new in 1.3.0*): every `Write` and `Edit`, always. Only
+  `invar test-plan diff` writes it (§16, D-22).
 - **A shell command that runs `invar test-plan approve`**: approving a test plan is the
   tester's decision, made from their own terminal. The command is developer-only, as
   `invar plan approve` is.
@@ -743,9 +897,10 @@ name:
 
 A test that names the ticket and fails one of the other two is a **note**, and counts for no
 row: a test case id the table does not have, several ids or none, a bracket with other covers,
-or no bracket of valid ids. A test that does not name the ticket is not read.
+or no bracket of valid ids. A test whose id is a retired row's (§6.6) is a note that says so
+(*from 1.3.0*). A test that does not name the ticket is not read.
 
-**4. Each test case.** Rows with id `-` are not listed. For each test case row, in table order:
+**4. Each test case.** Rows with id `-` and retired rows are not listed. For each test case row, in table order:
 
 | State | When |
 |---|---|
@@ -777,6 +932,83 @@ occurrence. Each note is a line on stderr, `note: …`, once per test.
 **6. Exit code.** 0 when every test case passed; 1 otherwise. A refusal of 1. or 2. is an
 `error: …` on stderr, and exits 1 as well; a report that was read exits 1 with no `error:` line.
 A test plan with no test case row passes with `0 of 0`.
+
+## 16. What `invar test-plan diff` says
+
+*New in 1.3.0.* `invar test-plan diff <TICKET> [--previous <PATH>]` says what changed in the
+Plan between the one the test plan's `Source-` lines name and the one stored beside it. It
+reaches no network, and changes nothing but `changes.txt`.
+
+### 16.1 What it needs
+
+The source pair holds (§13.1, §13.2), or it refuses as `validate` does. Unless `changes.txt`
+answers (16.3), the test plan is valid in form (§4 to §7), or it refuses the same way; it
+may be a draft. When the test plan's `Source-checksum` is the stored Plan's, there is
+nothing to compare, and it says so.
+
+### 16.2 The previous Plan
+
+The Plan whose `Approved-checksum` is the test plan's `Source-checksum` (D-20):
+
+1. **`--previous <PATH>`**: the Plan as the skill fetched it at the test plan's
+   `Source-commit`, from a temporary file outside the repository. It is refused unless it
+   is a Plan of the ticket, approved, its checksum holding (§13.1), and its checksum the
+   test plan's `Source-checksum`: each in its own words.
+2. **Without `--previous`**, after 16.3: the newest commit reachable from `HEAD` of the test
+   repository whose `.invar/tests/<TICKET>/source.md` is such a Plan. A failure of git is
+   no Plan.
+3. **Neither**: it prints that the previous Plan is not available, with the checksum and
+   where the test plan says it was read, and that every row and note is to be reviewed
+   against `source.md`. It writes nothing, and exits 0.
+
+### 16.3 `changes.txt`
+
+What `diff` printed after comparing two Plans, written atomically, with `\n` endings, to
+`.invar/tests/<TICKET>/changes.txt`. Without `--previous`, when the file's first line names
+the stored Plan's checksum after its arrow (`→ <checksum>`), `diff` prints the file as it
+is and nothing else, whatever the test plan's header now says (D-22). A file for another
+Plan is ignored. Only `diff` writes it (§14).
+
+### 16.4 What "changed" means
+
+Each id of either Plan (`plan-header.md` §6.4, §6.7) is read as one line of text, every run
+of whitespace as one space and none at either end (D-21):
+
+| Id | Its text |
+|---|---|
+| A criterion `AC<n>` | The invariants it cites, `(INV-1, INV-2) `, then its statement, wrapped lines joined; not its tables or diagrams |
+| A case `AC<n>.R<m>` | Each cell as `<column>=<value>`, results as `→ <column>=<value>`, then `inv=<ids>` when the table has an `inv` column; joined by ` \| ` |
+| A transition `AC<n>.T<m>` | `<from> --> <to>: <label>` |
+
+An id in the new Plan only is **added**; in the previous only, **removed**; in both with
+different text, **changed**. Nothing else is compared: not the Plan's other sections, not a
+diagram's lines without an id, not the alignment of a table. Renumbering shows as changes
+by id; moves are not guessed.
+
+### 16.5 What it prints
+
+```
+diff: <TICKET> — <checksum> (<repository>#<pr> at <commit>) → <checksum> (<repository>#<pr> at <commit>): <c> changed, <a> added, <r> removed
+previous Plan: given with `--previous`, its checksum the test plan's `Source-checksum`
+changed <id>, <standing>
+  was: <text>
+  now: <text>
+added <id>, <standing>
+  now: <text>
+removed <id>, <standing>
+  was: <text>
+```
+
+The first pair is what the test plan names, the second `source.ref`. Without
+`--previous`, the second line is `previous Plan: source.md at <commit> of this repository`.
+The ids follow in id order. `<standing>` is how the test plan stands on that id as §8 reads
+it, the removed ids included: `covered by T1, T2`, ``excluded by a `-` row: <reason>``, or
+`covered by nothing`. When no id changed, a line says that only the Plan's other text did.
+
+### 16.6 Exit code
+
+0 whenever it printed what changed, `changes.txt`, nothing to compare, or not available:
+differences are what a refresh is for. A refusal is an `error: …` on stderr, and exits 1.
 
 ## 12. Examples
 
@@ -1030,8 +1262,137 @@ written by it.
 The test plan of 12.2 is approved for the Plan with checksum `sha256:a1214471…`. The Plan
 of the pull request was revised and approved again, and the skill passes it to
 `invar test-plan source`. The command refuses, naming the stored checksum and the new one:
-the approved test plan was approved for the stored Plan, and refreshing it is #241's (D-10).
+the approved test plan was approved for the stored Plan, and only `--refresh` returns it to
+draft (D-10, D-18; example 12.16).
 
 Run with the Plan of 12.12 and the values of its `source.ref`, the same command writes the
 pair even after `source.md` was deleted or damaged, and prints `restored`: those are the
 values the approved test plan names.
+
+### 12.16 `source --refresh` — the Plan revised after review
+
+The pull request of 12.12 was returned to draft by review comments: a paid pending order is
+now refused with 409, and a new case refuses to cancel an order twice. The developer
+approved the Plan again, at commit `9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b`. Its criteria
+are those of `plan-header.md` example 9.15 with `AC1`'s table replaced by this one, and,
+approved with `Acceptance: skipped`, its approval digest is
+`sha256:ca5eb81a704db227795edd817bb9b53dd74e82abdff0802887388228db62bc61`:
+
+```markdown
+  | case | status    | paid | actor      | → response | → stock   |
+  |------|-----------|------|------------|------------|-----------|
+  | R1   | pending   | no   | owner      | 200        | released  |
+  | R2   | pending   | yes  | owner      | 409        | unchanged |
+  | R3   | pending   | no   | other team | 404        | unchanged |
+  | R4   | shipped   | no   | owner      | 409        | unchanged |
+  | R5   | cancelled | no   | owner      | 409        | unchanged |
+```
+
+Under the approved test plan of 12.2, `invar test-plan source SHOP-214 --plan <PATH>
+--repository example/shop --pr 88 --commit 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b
+--refresh` prints:
+
+````text
+refreshed: .invar/tests/SHOP-214/source.md (sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3 → sha256:ca5eb81a704db227795edd817bb9b53dd74e82abdff0802887388228db62bc61); .invar/tests/SHOP-214/test-plan.md is a draft again, for the tester to approve
+  source.ref: example/shop#88 at 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b
+previous: example/shop#88 at b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3 (sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3)
+````
+
+### 12.17 `diff` — what changed, against 12.16
+
+After 12.16, with the Plan of 12.12 fetched at `b479e652…` and passed as `--previous`,
+`invar test-plan diff SHOP-214 --previous <PATH>` prints, and writes to `changes.txt`:
+
+```
+diff: SHOP-214 — sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3 (example/shop#88 at b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3) → sha256:ca5eb81a704db227795edd817bb9b53dd74e82abdff0802887388228db62bc61 (example/shop#88 at 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b): 1 changed, 1 added, 0 removed
+previous Plan: given with `--previous`, its checksum the test plan's `Source-checksum`
+changed AC1.R2, covered by T2
+  was: status=pending | paid=yes | actor=owner | → response=403 | → stock=unchanged
+  now: status=pending | paid=yes | actor=owner | → response=409 | → stock=unchanged
+added AC1.R5, covered by nothing
+  now: status=cancelled | paid=no | actor=owner | → response=409 | → stock=unchanged
+```
+
+`AC1`'s table was realigned for the longer status: its cells read the same, so only `R2`
+changed (§16.4). The test plan still names the Plan it was approved for, so `AC1.R5` is
+covered by nothing yet. Without `--previous`, and with no commit of this repository holding
+that Plan, the command says the previous Plan is not available instead, and writes nothing.
+
+### 12.18 Valid — the test plan of 12.1, updated by the test-designer from 12.17
+
+The four `Source-` lines are copied from the new `source.ref`; `T2` keeps its row, since
+its covers did not change, and its note now names the 409 the row tests; `T5` is added for
+`AC1.R5`. Every other row and note is as in 12.1, byte for byte.
+
+```markdown
+---
+Ticket: SHOP-214
+Source-repository: example/shop
+Source-pr: 88
+Source-commit: 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b
+Source-checksum: sha256:ca5eb81a704db227795edd817bb9b53dd74e82abdff0802887388228db62bc61
+Status: draft
+Approved-by:
+Approved-at:
+Approved-checksum:
+---
+
+## Test cases
+
+| id | covers         | type | area   | level      | test                          | run     |
+|----|----------------|------|--------|------------|-------------------------------|---------|
+| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |
+| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |
+| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |
+| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |
+| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |
+| T5 | AC1.R5         | api  | orders | regression | new                           | ci      |
+
+## Notes for the writer
+- T1 creates an unpaid order through the API and cancels it from the order page; the
+  stock is read back through the API, not from the page.
+- T2 pays its order first, then sends the cancel request through the API and expects 409:
+  the order page shows no Cancel button for a paid order, so there is nothing to press.
+- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`
+  fixture.
+- T5 cancels an unpaid order, then sends the cancel request again and expects 409.
+
+## Open questions
+- None.
+```
+
+`invar test-plan validate` passes it; `invar test-plan diff SHOP-214` still prints
+`changes.txt` of 12.17, since its arrow names the stored Plan, and the tester approves the
+test plan with `invar test-plan approve SHOP-214`.
+
+### 12.19 Valid — a retired row
+
+A later revision of the Plan removed `AC1.R5`, which `T5` of 12.18 covered alone. `T5`
+stays, retired, and every other id is where it was.
+
+```markdown
+| id | covers         | type | area   | level      | test                                     | run |
+|----|----------------|------|--------|------------|------------------------------------------|-----|
+| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                                      | ci  |
+| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                                      | ci  |
+| T3 | -              |      |        |            | removed: AC1.R5 is no longer in the Plan |     |
+| T4 | AC3            | ui   | orders | regression | new                                      | ci  |
+```
+
+Read alone (§7), the table is valid: `T3` keeps its number, and `T4` follows it. `T3`
+covers nothing, `results` does not list it, and a test titled `SHOP-214 T3: …` is a note.
+A row added later is `T5`.
+
+### 12.20 Invalid — a retired row deleted, and one with a type and a placeholder
+
+```markdown
+| id | covers | type | area   | level | test | run |
+|----|--------|------|--------|-------|------|-----|
+| T1 | AC1.R1 | ui   | orders | smoke | new  | ci  |
+| T3 | AC3    | ui   | orders | smoke | new  | ci  |
+| T4 | -      | api  |        |       | TBD  |     |
+```
+
+**Why invalid:** three problems, each at its line: `T2`, a retired row, was deleted, so `T3`
+is out of sequence (§6.4, §6.6); `T4` is retired and has a `type`; and its reason is a
+placeholder (§6.6).

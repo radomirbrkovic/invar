@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::diagnostics::Diagnostics;
-use crate::format::test_plan::{Source, TestPlan};
+use crate::format::test_plan::{Source, Status, TestPlan};
 
 use super::validate::{against_source, read_plan};
 use super::{Paths, Prior, Problems, classify, stored};
@@ -23,6 +23,15 @@ pub struct Passed {
 pub enum Refusal {
     /// The test plan or its source pair is not valid in form, or they disagree.
     Invalid(Problems),
+    /// The source pair holds, and is another Plan than the one the test plan names
+    /// (§5.4, *from 1.3.0*).
+    Stale {
+        path: PathBuf,
+        ticket: String,
+        approved: bool,
+        named: Box<Source>,
+        stored: Box<Source>,
+    },
     Draft {
         path: PathBuf,
     },
@@ -44,6 +53,18 @@ pub fn check(paths: &Paths) -> Result<Passed, Refusal> {
     let mut problems = Problems::default();
     let (plan, _) = read_plan(paths, &mut problems);
     let stored = stored::load(paths, &mut problems);
+    if let (Some(plan), Some(stored)) = (&plan, &stored)
+        && problems.is_empty()
+        && plan.header().source.checksum != stored.source.checksum
+    {
+        return Err(Refusal::Stale {
+            path: paths.test_plan.clone(),
+            ticket: paths.ticket.clone(),
+            approved: plan.header().status == Status::Approved,
+            named: Box::new(plan.header().source.clone()),
+            stored: Box::new(stored.source.clone()),
+        });
+    }
     if let (Some(plan), Some(stored)) = (&plan, &stored) {
         let mut found = Diagnostics::new();
         against_source(plan, stored, &mut found);
@@ -89,6 +110,43 @@ impl fmt::Display for Refusal {
                     "the test plan cannot be checked ({count} {noun}): fix every problem listed \
                      above — `invar test-plan validate` checks them"
                 )
+            }
+            Self::Stale {
+                path,
+                ticket,
+                approved,
+                named,
+                stored,
+            } => {
+                let pair = |source: &Source| {
+                    format!(
+                        "{} ({}#{} at {})",
+                        source.checksum, source.repository, source.pr, source.commit
+                    )
+                };
+                if *approved {
+                    write!(
+                        f,
+                        "{}: stale source — the test plan was approved for the Plan {}, and the \
+                         stored Plan is {}. See what changed with `invar test-plan diff \
+                         {ticket}`; to test the new Plan, run `/invar:test-plan {ticket} <PR \
+                         link> --refresh` (test-plan.md §5.4, §16)",
+                        path.display(),
+                        pair(named),
+                        pair(stored)
+                    )
+                } else {
+                    write!(
+                        f,
+                        "{}: stale source — the test plan is a draft written for the Plan {}, \
+                         and the stored Plan is {}. The test-designer updates it from `invar \
+                         test-plan diff {ticket}`, and the tester approves it again \
+                         (test-plan.md §5.4, §16)",
+                        path.display(),
+                        pair(named),
+                        pair(stored)
+                    )
+                }
             }
             Self::Draft { path } => write!(
                 f,

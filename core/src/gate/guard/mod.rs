@@ -59,6 +59,7 @@
 //!   is the auditor's, and passes (`plan-audit.md` §7.2);
 //! - the path is `.invar/tests/<TICKET>/source.md` or `source.ref`, whether or not it
 //!   exists yet. Only `invar test-plan source` writes them (`test-plan.md` §14, D-13);
+//!   likewise `changes.txt` beside them, which only `invar test-plan diff` writes;
 //! - the path is an existing `.invar/tests/<TICKET>/test-plan.md` that says `Status:
 //!   approved`, or whose `Status` cannot be read, as `invar test-plan source` treats it
 //!   as approved; or one that is a draft or not there yet, and the header the call would
@@ -207,6 +208,9 @@ fn judge(path: &Path, tool: &str, payload: &Value) -> Verdict {
     if let Some((ticket, file)) = test_plan_file(&relative) {
         return match file {
             test_plan::FILE => judge_test_plan(path, &relative, &ticket, tool, payload),
+            test_plan::CHANGES_FILE => Verdict::Deny {
+                reason: changes_file_reason(&relative, &ticket),
+            },
             _ => Verdict::Deny {
                 reason: source_file_reason(&relative, &ticket),
             },
@@ -397,6 +401,7 @@ fn test_plan_file(relative: &Path) -> Option<(String, &'static str)> {
         test_plan::FILE,
         test_plan::SOURCE_FILE,
         test_plan::SOURCE_REF_FILE,
+        test_plan::CHANGES_FILE,
     ]
     .into_iter()
     .find(|known| known == file)?;
@@ -410,6 +415,15 @@ fn source_file_reason(relative: &Path, ticket: &str) -> String {
          the Plan's approval, so it is not written through any tool (test-plan.md §14, \
          D-13). To store the Plan again, run `invar test-plan source {ticket} --plan <PATH> \
          --repository <owner/repo> --pr <N> --commit <SHA>`",
+        relative.display()
+    )
+}
+
+fn changes_file_reason(relative: &Path, ticket: &str) -> String {
+    format!(
+        "{} is what changed in the Plan at its last refresh. Only `invar test-plan diff` \
+         writes it, from the Plan the test plan was written for, so it is not written through \
+         any tool (test-plan.md §14, D-13). To read it, run `invar test-plan diff {ticket}`",
         relative.display()
     )
 }

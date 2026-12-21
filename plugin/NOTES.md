@@ -3396,6 +3396,49 @@ as its row says, titles it exactly, and copies the run commands right; and how
 
 **Not exercised.** Nothing above has been run on a real ticket yet.
 
+### The refresh of a changed Plan (#233)
+
+`/invar:test-plan <TICKET> <PR link> --refresh`, for a Plan returned to draft by review,
+revised and approved again. The order, and why:
+
+1. The head Plan is fetched as before, and `invar test-plan source --refresh` stores it.
+   Under an approved test plan it first resets the test plan to draft (`Status` and the
+   approval values; the guard denies an agent both, so the CLI writes them), then the
+   pair. It **keeps the `Source-` lines**: they name the Plan the test plan was approved
+   for, which is what the diff compares with, so nothing the skill needs is overwritten
+   before it reads it. The skill never reads the header: `source` prints
+   `previous: <repo>#<pr> at <commit> (<checksum>)`, and the skill takes the commit from
+   that line.
+2. The old Plan is fetched at that commit into the same `mktemp` directory, and
+   `invar test-plan diff --previous` checks its checksum against the test plan's
+   `Source-checksum` before comparing. When the commit is gone, the skill runs `diff`
+   without `--previous` and the **core** looks in the test repository's history for a
+   `source.md` with that checksum: choosing a revision is a check, not something a
+   prompt should do. Neither: "not available", review everything.
+3. `diff` writes what it printed to `changes.txt`, beside the test plan, which only the
+   CLI writes (the guard denies it). The test-designer, started with the ticket line
+   only, runs `invar test-plan diff <TICKET>`, which prints `changes.txt` whenever its
+   arrow names the stored Plan, also after the designer copied the new `Source-` lines,
+   when the tester reads the draft.
+4. The e2e-writer, after the re-approval, updates a test already titled `<TICKET> T<n>:`
+   instead of adding a second one (which `results` would report as `several`), and lists
+   tests whose `T<n>` the table no longer has as `Stale:`, never deleting them.
+5. A test case row left covering nothing is **retired**, not deleted: it keeps its id,
+   with `-` in `covers` and the reason in `test` (`test-plan.md` §6.6, D-24). The first
+   draft of the designer removed the row and moved the later ids down; the e2e-writer then
+   found the removed row's `SHOP-214 T4:` test, rewrote it into the new `T4` (the old
+   `T5`), and called the old `T5` test, which already tested that row, stale, with nothing
+   reporting it. Since a retired row stays, the ids stay contiguous, deleting one is the
+   gap `validate` already refuses, and a new row takes the next id. A retired row is never
+   a test case again, even when the Plan brings back its id. What `validate` cannot see:
+   the **last** row, retired and then deleted, leaves no gap, and its id given again to a
+   new row is not refused; only the prompt and the tester's review stand there.
+
+`--refresh` is an agent's to run: it can only take an approval away, never give one, and
+it stores only an approved Plan whose checksum holds. After `/invar:done` the head has no
+Plan, so `--refresh` stops on the same message as before; reading the Plan at a given
+commit is still to be done in an issue of its own.
+
 ### The walkthrough
 
 In a throwaway `shop-e2e` with a `tests` section and an `AI_CONTEXT.md` that states the
@@ -3419,8 +3462,24 @@ with SHOP-214's Plan approved:
 6. Run the tests by hand with the JUnit reporter (USAGE, "The tests write a JUnit
    report"), then `invar test-plan results SHOP-214 --results <report>`: expect a line per
    test case, the ticket's other tests as notes, and exit 1 while one has not passed.
-7. After `/invar:done` in the application: `/invar:test-plan` with the same link,
-   expect "No Plan of SHOP-214 at <SHA>".
+7. In the application, return the Plan to draft through review, change `AC1.R2`'s
+   response and add a case `R5`, approve it again. `/invar:test-plan SHOP-214 <PR link>
+   --refresh`: expect `refreshed:` and `previous:`, the old Plan fetched at the old commit,
+   `diff` naming `AC1.R2` changed and `AC1.R5` added, then `DRAFTED` naming them, with only
+   T2's row or note and a new row changed, and the `Source-` lines copied.
+8. `--refresh` again with no change to the Plan, after the re-approval: expect "nothing
+   to refresh" and the approval kept.
+9. Revise the Plan once more and force-push the application branch so the commit the test
+   plan names is gone, with the approved test plan committed in `shop-e2e`; `--refresh`:
+   expect "could not be fetched", then a `diff` read from this repository's history.
+10. `/invar:test-approve SHOP-214`, then `/invar:test-write SHOP-214`: expect T2's test
+    updated in place (no second `SHOP-214 T2:`) and T5 written.
+11. After `/invar:done` in the application: `/invar:test-plan` with the same link,
+    expect "No Plan of SHOP-214 at <SHA>"; with `--refresh`, the same.
+12. Before step 11: revise the Plan once more, removing `R5`, which only T5 covers, and
+    `--refresh`: expect `DRAFTED` naming T5 retired, `| T5 | - | … |` with a reason, no
+    other id moved. Approve, then `/invar:test-write SHOP-214`: expect `Stale: T5 <file>`,
+    the test unchanged and not deleted, and no test written for T5.
 
 | Step | Expected | Result |
 |---|---|---|
@@ -3430,4 +3489,9 @@ with SHOP-214's Plan approved:
 | 4 | `unchanged:`; "already approved"; no agent started | not exercised |
 | 5 | `WRITTEN`; titles, tags and `Run:` as stated; the e2e-writer denied `test-plan.md` and `source.md` | not exercised |
 | 6 | the tests run; `results` a line per test case | not exercised |
-| 7 | "No Plan of SHOP-214 at …" | not exercised |
+| 7 | `refreshed:`, `previous:`; `diff` names AC1.R2 and AC1.R5; only those rows and notes changed | not exercised |
+| 8 | "nothing to refresh"; the approval kept | not exercised |
+| 9 | "could not be fetched"; `diff` from this repository's history | not exercised |
+| 10 | T2's test updated in place; T5 added; `Stale:` listed, nothing deleted | not exercised |
+| 11 | "No Plan of SHOP-214 at …", with and without `--refresh` | not exercised |
+| 12 | T5 retired, no id moved; `Stale: T5 <file>`, nothing deleted or written for it | not exercised |

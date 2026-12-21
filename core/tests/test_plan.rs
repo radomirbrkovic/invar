@@ -1,5 +1,5 @@
-//! End-to-end tests for `invar test-plan source`, `validate`, `approve`, `check` and
-//! `results` (`contracts/formats/test-plan.md` §5.3, §5.4, §8, §13, §15): the real binary in a test
+//! End-to-end tests for `invar test-plan source`, `validate`, `approve`, `check`,
+//! `results` and `diff` (`contracts/formats/test-plan.md` §5.3, §5.4, §8, §13, §15, §16): the real binary in a test
 //! repository, with the examples of §12 read from the contract.
 
 mod common;
@@ -377,7 +377,7 @@ fn source_refuses_a_new_plan_under_an_approved_test_plan() {
         .stderr(contains("the test plan is approved"))
         .stderr(contains(SOURCE_CHECKSUM))
         .stderr(contains(checksum.as_str()))
-        .stderr(contains("#241"));
+        .stderr(contains("--refresh"));
     assert_eq!(project.read(SOURCE).unwrap(), source_plan());
     assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
 }
@@ -1162,4 +1162,641 @@ fn results_needs_a_report() {
         .invar(&["test-plan", "results", "SHOP-214"])
         .code(1)
         .stderr(contains("--results <REPORT>"));
+}
+
+// --- refresh and diff (§13.3, §16) ------------------------------------------------
+
+const NEW_COMMIT: &str = "9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b";
+/// The approval digest of the revised Plan of 12.16, with `Acceptance: skipped`.
+const REVISED_CHECKSUM: &str =
+    "sha256:ca5eb81a704db227795edd817bb9b53dd74e82abdff0802887388228db62bc61";
+const PREVIOUS_FILE: &str = "previous/spec.md";
+const CHANGES: &str = ".invar/tests/SHOP-214/changes.txt";
+
+/// The revised Plan of example 12.16: 9.15 with the case table of 12.16, approved.
+fn revised_9_15() -> String {
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let start = draft.find("  | case |").unwrap();
+    let end = draft[start..].find("\n\n").unwrap() + start + 1;
+    let table = block(&contract("test-plan.md"), "12.16", "```");
+    approve_plan(
+        &format!("{}{}{}", &draft[..start], table, &draft[end..]),
+        REVISED_CHECKSUM,
+    )
+}
+
+fn source_at(project: &Project, commit: &str, refresh: bool) -> assert_cmd::assert::Assert {
+    let mut args = vec![
+        "test-plan",
+        "source",
+        "SHOP-214",
+        "--plan",
+        PLAN_FILE,
+        "--repository",
+        REPOSITORY,
+        "--pr",
+        PR,
+        "--commit",
+        commit,
+    ];
+    if refresh {
+        args.push("--refresh");
+    }
+    project.invar(&args)
+}
+
+/// 12.2 approved, then the revised Plan of 12.16 stored with `--refresh`.
+fn refreshed() -> Project {
+    let project = with_test_plan(&example("12.2"));
+    project.write(PLAN_FILE, &revised_9_15());
+    source_at(&project, NEW_COMMIT, true).success();
+    project
+}
+
+fn diff(project: &Project, previous: Option<&str>) -> assert_cmd::assert::Assert {
+    let mut args = vec!["test-plan", "diff", "SHOP-214"];
+    if let Some(previous) = previous {
+        args.extend(["--previous", previous]);
+    }
+    project.invar(&args)
+}
+
+#[test]
+fn the_revised_plan_of_12_16_has_the_checksum_it_states() {
+    let project = project();
+    let plan = revised_9_15();
+    let body = &plan[plan.match_indices("---\n").nth(1).unwrap().0 + 4..];
+    project.write(
+        "scratch/digest.txt",
+        &format!("Acceptance: skipped\n{}", body.trim_start_matches('\n')),
+    );
+    let hashed = stdout(&project.invar(&["hash", "scratch/digest.txt"]).success());
+    assert_eq!(hashed.split_whitespace().next().unwrap(), REVISED_CHECKSUM);
+}
+
+/// Example 12.16: the test plan back to draft, its `Source-` lines and body kept.
+#[test]
+fn source_refresh_stores_a_new_plan_and_returns_the_test_plan_to_draft() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(PLAN_FILE, &revised_9_15());
+    let out = source_at(&project, NEW_COMMIT, true).success();
+    assert_eq!(
+        stdout(&out),
+        block(&contract("test-plan.md"), "12.16", "````")
+    );
+    assert_eq!(project.read(SOURCE).unwrap(), revised_9_15());
+    let draft = example("12.2")
+        .replacen("Status: approved", "Status: draft", 1)
+        .replacen("Approved-by: rade", "Approved-by:", 1)
+        .replacen("Approved-at: 2026-12-21", "Approved-at:", 1)
+        .replacen(
+            &format!("Approved-checksum: {APPROVED_CHECKSUM}"),
+            "Approved-checksum:",
+            1,
+        );
+    assert_eq!(project.read(TEST_PLAN).unwrap(), draft);
+    assert_eq!(draft, example("12.1"));
+}
+
+#[test]
+fn source_refresh_keeps_crlf_and_comments_of_the_test_plan() {
+    let approved = example("12.2")
+        .replacen("Status: approved", "Status: approved # the tester's", 1)
+        .replace('\n', "\r\n");
+    let project = with_test_plan(&approved);
+    project.write(PLAN_FILE, &revised_9_15());
+    source_at(&project, NEW_COMMIT, true).success();
+    let draft = project.read(TEST_PLAN).unwrap();
+    assert!(
+        draft.contains("Status: draft # the tester's\r\n"),
+        "{draft}"
+    );
+    assert!(draft.contains("Approved-by:\r\n"));
+    assert!(draft.contains(&format!("Source-checksum: {SOURCE_CHECKSUM}\r\n")));
+}
+
+#[test]
+fn source_refresh_with_the_same_plan_changes_nothing() {
+    let project = with_test_plan(&example("12.2"));
+    let before = project.read(TEST_PLAN).unwrap();
+    let out = source_at(&project, NEW_COMMIT, true).success();
+    assert!(stdout(&out).starts_with(&format!(
+        "unchanged: {SOURCE} ({SOURCE_CHECKSUM}) is the Plan the test plan names, read at {COMMIT}; nothing to refresh"
+    )));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), before);
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
+#[test]
+fn source_refresh_under_a_draft_replaces_and_names_the_previous_plan() {
+    let project = with_test_plan(&example("12.1"));
+    project.write(PLAN_FILE, &revised_9_15());
+    let out = source_at(&project, NEW_COMMIT, true).success();
+    let out = stdout(&out);
+    assert!(out.starts_with(&format!(
+        "replaced: {SOURCE} ({SOURCE_CHECKSUM} → {REVISED_CHECKSUM})"
+    )));
+    assert!(out.contains(&format!(
+        "previous: {REPOSITORY}#{PR} at {COMMIT} ({SOURCE_CHECKSUM})"
+    )));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), example("12.1"));
+}
+
+#[test]
+fn source_refresh_under_no_test_plan_stores() {
+    let project = project();
+    project.write(PLAN_FILE, &revised_9_15());
+    let out = source_at(&project, NEW_COMMIT, true).success();
+    assert!(stdout(&out).starts_with("stored:"));
+    assert!(!stdout(&out).contains("previous:"));
+}
+
+#[test]
+fn source_without_refresh_still_refuses_a_new_plan_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(PLAN_FILE, &revised_9_15());
+    source_at(&project, NEW_COMMIT, false)
+        .failure()
+        .stderr(contains("not replaced without `--refresh`"));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), example("12.2"));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+}
+
+#[test]
+fn source_refresh_refuses_a_test_plan_whose_status_cannot_be_read() {
+    let project = with_test_plan(&example("12.2").replacen("Status: approved", "Status: done", 1));
+    project.write(PLAN_FILE, &revised_9_15());
+    source_at(&project, NEW_COMMIT, true)
+        .failure()
+        .stderr(contains("It cannot be refreshed"));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+}
+
+/// The pair cannot be written after the test plan returned to draft: a draft and the
+/// pair it was approved for, which a second `--refresh` completes (§13.3 step 4, D-18).
+#[test]
+fn source_refresh_that_cannot_write_the_pair_leaves_a_draft_and_the_old_pair() {
+    let project = with_test_plan(&example("12.2"));
+    project.write(PLAN_FILE, &revised_9_15());
+    let staging = project
+        .root()
+        .join(".invar/tests/SHOP-214/.source.md.invar-tmp");
+    fs::create_dir(&staging).unwrap();
+    source_at(&project, NEW_COMMIT, true)
+        .failure()
+        .stderr(contains("cannot store the Plan"));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), example("12.1"));
+    assert_eq!(project.read(SOURCE).unwrap(), source_plan());
+    assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains("the test plan is a draft"));
+
+    fs::remove_dir(&staging).unwrap();
+    let out = source_at(&project, NEW_COMMIT, true).success();
+    assert!(stdout(&out).starts_with("replaced:"));
+    assert!(stdout(&out).contains(&format!("previous: {REPOSITORY}#{PR} at {COMMIT}")));
+    diff(&project, None).success();
+}
+
+/// Example 12.17.
+#[test]
+fn diff_with_the_previous_plan_says_what_changed_as_12_17() {
+    let project = refreshed();
+    project.write(PREVIOUS_FILE, &source_plan());
+    let out = diff(&project, Some(PREVIOUS_FILE)).success();
+    let expected = block(&contract("test-plan.md"), "12.17", "```");
+    assert_eq!(stdout(&out), expected);
+    assert_eq!(project.read(CHANGES).unwrap(), expected);
+}
+
+#[test]
+fn diff_refuses_a_previous_plan_that_is_not_the_approved_one() {
+    let project = refreshed();
+    project.write(PREVIOUS_FILE, &revised_9_15());
+    diff(&project, Some(PREVIOUS_FILE))
+        .failure()
+        .stderr(contains(format!(
+            "its `Approved-checksum` is {REVISED_CHECKSUM}, and the test plan was written for {SOURCE_CHECKSUM}"
+        )));
+    assert!(project.read(CHANGES).is_none());
+}
+
+#[test]
+fn diff_refuses_a_previous_plan_changed_after_approval() {
+    let project = refreshed();
+    project.write(PREVIOUS_FILE, &format!("{}\nEdited.\n", source_plan()));
+    diff(&project, Some(PREVIOUS_FILE))
+        .failure()
+        .stderr(contains("the Plan changed after it was approved"));
+}
+
+#[test]
+fn diff_without_a_previous_plan_says_it_is_not_available() {
+    let project = refreshed();
+    diff(&project, None)
+        .success()
+        .stdout(contains("the previous Plan is not available"))
+        .stdout(contains(SOURCE_CHECKSUM))
+        .stdout(contains("Review every row and note"));
+    assert!(project.read(CHANGES).is_none());
+}
+
+#[test]
+fn diff_finds_the_previous_plan_in_the_test_repositorys_history() {
+    let project = with_test_plan(&example("12.2"));
+    project.commit_all("the approved test plan of SHOP-214");
+    project.write(PLAN_FILE, &revised_9_15());
+    source_at(&project, NEW_COMMIT, true).success();
+    let out = stdout(&diff(&project, None).success());
+    let expected = block(&contract("test-plan.md"), "12.17", "```");
+    let rev = project.git(&["rev-parse", "HEAD"]);
+    let mut lines = out.lines();
+    assert_eq!(lines.next(), expected.lines().next());
+    assert_eq!(
+        lines.next().unwrap(),
+        format!(
+            "previous Plan: source.md at {} of this repository",
+            rev.trim()
+        )
+    );
+    assert_eq!(
+        lines.collect::<Vec<_>>(),
+        expected.lines().skip(2).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn diff_prints_changes_txt_after_the_designer_copied_source_ref() {
+    let project = refreshed();
+    project.write(PREVIOUS_FILE, &source_plan());
+    let first = stdout(&diff(&project, Some(PREVIOUS_FILE)).success());
+    // The designer copies source.ref into the header: the test plan names the new Plan.
+    let draft = project
+        .read(TEST_PLAN)
+        .unwrap()
+        .replacen(COMMIT, NEW_COMMIT, 1)
+        .replacen(SOURCE_CHECKSUM, REVISED_CHECKSUM, 1);
+    project.write(TEST_PLAN, &draft);
+    fs::remove_file(project.root().join(PREVIOUS_FILE)).unwrap();
+    assert_eq!(stdout(&diff(&project, None).success()), first);
+}
+
+#[test]
+fn diff_ignores_changes_txt_for_another_plan() {
+    let project = refreshed();
+    project.write(PREVIOUS_FILE, &source_plan());
+    diff(&project, Some(PREVIOUS_FILE)).success();
+    project.write(
+        CHANGES,
+        &project
+            .read(CHANGES)
+            .unwrap()
+            .replace(REVISED_CHECKSUM, SOURCE_CHECKSUM),
+    );
+    diff(&project, None)
+        .success()
+        .stdout(contains("the previous Plan is not available"));
+}
+
+#[test]
+fn diff_when_the_test_plan_names_the_stored_plan_compares_nothing() {
+    let project = with_test_plan(&example("12.2"));
+    diff(&project, None)
+        .success()
+        .stdout(contains("the test plan names the stored Plan"));
+}
+
+#[test]
+fn diff_of_a_renumbered_plan_reads_each_id_as_changed() {
+    // AC2 removed: AC3 becomes AC2, and AC3 is gone.
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let start = draft.find("- AC2:").unwrap();
+    let end = draft.find("- AC3:").unwrap();
+    let renumbered =
+        format!("{}{}", &draft[..start], &draft[end..]).replacen("- AC3:", "- AC2:", 1);
+    let project = with_test_plan(&example("12.2"));
+    project.write(PLAN_FILE, &approve_plan(&renumbered, SOURCE_CHECKSUM));
+    let body = renumbered[renumbered.match_indices("---\n").nth(1).unwrap().0 + 4..]
+        .trim_start_matches('\n')
+        .to_owned();
+    project.write(
+        "scratch/digest.txt",
+        &format!("Acceptance: skipped\n{body}"),
+    );
+    let hashed = stdout(&project.invar(&["hash", "scratch/digest.txt"]).success());
+    let checksum = hashed.split_whitespace().next().unwrap().to_owned();
+    project.write(PLAN_FILE, &approve_plan(&renumbered, &checksum));
+    source_at(&project, NEW_COMMIT, true).success();
+    project.write(PREVIOUS_FILE, &source_plan());
+    let out = stdout(&diff(&project, Some(PREVIOUS_FILE)).success());
+    assert!(out.contains(": 1 changed, 0 added, 4 removed\n"), "{out}");
+    assert!(
+        out.contains("changed AC2, covered by T1, T2, T3\n"),
+        "{out}"
+    );
+    assert!(out.contains("removed AC2.T1, covered by T1\n"), "{out}");
+    assert!(out.contains("removed AC3, covered by T4\n"), "{out}");
+}
+
+#[test]
+fn check_names_a_stale_source_under_an_approved_test_plan() {
+    let project = with_test_plan(&example("12.2"));
+    // The pair replaced outside `source`: it holds, and is another Plan.
+    project.write(SOURCE, &revised_9_15());
+    project.write(
+        SOURCE_REF,
+        &example("12.12").replacen(COMMIT, NEW_COMMIT, 1).replacen(
+            SOURCE_CHECKSUM,
+            REVISED_CHECKSUM,
+            1,
+        ),
+    );
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains(
+            "stale source — the test plan was approved for the Plan",
+        ))
+        .stderr(contains(SOURCE_CHECKSUM))
+        .stderr(contains(REVISED_CHECKSUM))
+        .stderr(contains("invar test-plan diff SHOP-214"))
+        .stderr(contains("--refresh"));
+    project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "none.xml"])
+        .failure()
+        .stderr(contains("stale source"));
+}
+
+#[test]
+fn check_names_a_stale_source_under_a_refreshed_draft() {
+    let project = refreshed();
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .failure()
+        .stderr(contains(
+            "stale source — the test plan is a draft written for the Plan",
+        ))
+        .stderr(contains("invar test-plan diff SHOP-214"));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains(
+            "`invar test-plan diff SHOP-214` says what changed",
+        ));
+}
+
+/// Example 12.18, and the whole round: approve, refresh, diff, the designer's edit,
+/// validate, approve again.
+#[test]
+fn the_full_refresh_round_ends_in_a_new_approval() {
+    let project = with_test_plan(&example("12.1"));
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    project.write(PLAN_FILE, &revised_9_15());
+    let out = stdout(&source_at(&project, NEW_COMMIT, true).success());
+    assert!(out.starts_with("refreshed:"));
+    project.write(PREVIOUS_FILE, &source_plan());
+    diff(&project, Some(PREVIOUS_FILE)).success();
+
+    project.write(TEST_PLAN, &example("12.18"));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+    // What changed is still there for whoever reads the test plan's PR.
+    diff(&project, None)
+        .success()
+        .stdout(contains("changed AC1.R2"));
+}
+
+// --- retired rows (test-plan.md §6.6, D-24) -------------------------------------
+
+const V2_COMMIT: &str = "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6";
+const V3_COMMIT: &str = "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607";
+
+/// `draft`, a Plan of SHOP-214, approved with `Acceptance: skipped` and its own digest.
+fn approved(project: &Project, draft: &str) -> String {
+    let body = draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..].trim_start_matches('\n');
+    project.write(
+        "scratch/digest.txt",
+        &format!("Acceptance: skipped\n{body}"),
+    );
+    let hashed = stdout(&project.invar(&["hash", "scratch/digest.txt"]).success());
+    let checksum = hashed.split_whitespace().next().unwrap().to_owned();
+    fs::remove_dir_all(project.root().join("scratch")).unwrap();
+    approve_plan(draft, &checksum)
+}
+
+/// 9.15 without its last case (`AC1.R4`), its last transition (`AC2.T3`) and its last
+/// criterion (`AC3`): no other id moves.
+fn plan_v2() -> String {
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let draft = draft.replacen(
+        "  | R4   | shipped | no   | owner      | 409        | unchanged |\n",
+        "",
+        1,
+    );
+    let draft = draft.replacen("      shipped --> shipped: T3 cancel refused\n", "", 1);
+    let start = draft.find("- AC3: ").unwrap();
+    let end = draft.find("## Implementation context").unwrap();
+    format!("{}{}", &draft[..start], &draft[end..])
+}
+
+/// `plan_v2` with `AC3` back, as 9.15 writes it.
+fn plan_v3() -> String {
+    plan_v2().replacen(
+        "## Implementation context",
+        "- AC3: Given an order I cancelled, when I open my order history, then it is\n  \
+         listed with status `cancelled`.\n\n## Implementation context",
+        1,
+    )
+}
+
+/// The table of 12.1 after `plan_v2`: `T3`, in the middle, and `T4`, the last row, are
+/// retired, and no id moves.
+const RETIRED_V2: &str = "\
+| id | covers         | type | area   | level      | test                                     | run |
+|----|----------------|------|--------|------------|------------------------------------------|-----|
+| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                                      | ci  |
+| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                                      | ci  |
+| T3 | -              |      |        |            | removed: AC1.R4 and AC2.T3 are no longer in the Plan |     |
+| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests | |
+| T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |
+";
+
+/// `RETIRED_V2` after `plan_v3`: `AC3` is back, in a new row with the next id.
+fn retired_v3() -> String {
+    format!("{RETIRED_V2}| T5 | AC3           | ui   | orders | regression | new | nightly |\n")
+}
+
+/// The test plan of 12.1 with `table`, its `Source-` lines naming `commit` and the Plan
+/// stored by `source`.
+fn test_plan_for(project: &Project, table: &str, commit: &str) -> String {
+    let stored = fs::read_to_string(project.root().join(SOURCE_REF)).unwrap();
+    let checksum = header_value(&stored, "Source-checksum");
+    with_table(table)
+        .replacen(COMMIT, commit, 1)
+        .replacen(SOURCE_CHECKSUM, &checksum, 1)
+}
+
+/// 12.2 approved under 9.15, then refreshed to `plan_v2`.
+fn refreshed_to_v2() -> Project {
+    let project = with_test_plan(&example("12.2"));
+    let v2 = approved(&project, &plan_v2());
+    project.write(PLAN_FILE, &v2);
+    source_at(&project, V2_COMMIT, true).success();
+    project
+}
+
+#[test]
+fn a_middle_row_and_the_last_row_are_retired_then_a_row_is_added_and_no_id_moves() {
+    let project = refreshed_to_v2();
+    project.write(PREVIOUS_FILE, &source_plan());
+    let out = stdout(&diff(&project, Some(PREVIOUS_FILE)).success());
+    for removed in [
+        "removed AC1.R4, covered by T3",
+        "removed AC2.T3, covered by T3",
+        "removed AC3, covered by T4",
+    ] {
+        assert!(out.contains(removed), "{out}");
+    }
+
+    // The designer retires T3 and T4; T1, T2 and the `-` row stay where they were.
+    let v2 = test_plan_for(&project, RETIRED_V2, V2_COMMIT);
+    project.write(TEST_PLAN, &v2);
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    let approve = stdout(
+        &project
+            .invar(&["test-plan", "approve", "SHOP-214"])
+            .success(),
+    );
+    // The coverage names no retired row: it covers nothing.
+    let coverage = &approve
+        [approve.find("Coverage of the source Plan:").unwrap()..approve.find("approved:").unwrap()];
+    assert!(coverage.contains("AC2.T2  T2"), "{approve}");
+    assert!(
+        !coverage.contains("T3") && !coverage.contains("T4"),
+        "{approve}"
+    );
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+
+    // AC3 comes back: a new row, T5, and T4 stays retired.
+    let v3 = approved(&project, &plan_v3());
+    project.write(PLAN_FILE, &v3);
+    source_at(&project, V3_COMMIT, true).success();
+    project.write(
+        TEST_PLAN,
+        &test_plan_for(&project, &retired_v3(), V3_COMMIT),
+    );
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    let text = fs::read_to_string(project.root().join(TEST_PLAN)).unwrap();
+    let ids: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("| T") || line.starts_with("| -"))
+        .map(|line| line.split('|').nth(1).unwrap().trim())
+        .collect();
+    assert_eq!(ids, ["T1", "T2", "T3", "-", "T4", "T5"]);
+}
+
+#[test]
+fn a_retired_id_given_to_the_new_row_is_refused() {
+    let project = refreshed_to_v2();
+    let v3 = approved(&project, &plan_v3());
+    project.write(PLAN_FILE, &v3);
+    source_at(&project, V3_COMMIT, false).success();
+    let table = RETIRED_V2.replacen(
+        "| T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |\n",
+        "| T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |\n\
+         | T4 | AC3 | ui | orders | regression | new | nightly |\n",
+        1,
+    );
+    project.write(TEST_PLAN, &test_plan_for(&project, &table, V3_COMMIT));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains("`T4` appears twice"));
+}
+
+#[test]
+fn a_deleted_retired_row_is_refused_as_a_gap() {
+    let project = refreshed_to_v2();
+    let table = RETIRED_V2.replacen(
+        "| T3 | -              |      |        |            | removed: AC1.R4 and AC2.T3 are no longer in the Plan |     |\n",
+        "",
+        1,
+    );
+    project.write(TEST_PLAN, &test_plan_for(&project, &table, V2_COMMIT));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains("`T4` is out of sequence"))
+        .stdout(contains("stays in the table as a retired row"));
+}
+
+#[test]
+fn results_does_not_list_a_retired_row_and_notes_its_test() {
+    let project = refreshed_to_v2();
+    project.write(TEST_PLAN, &test_plan_for(&project, RETIRED_V2, V2_COMMIT));
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    project.write(
+        "junit.xml",
+        r#"<testsuites>
+<testsuite name="orders">
+<testcase name="SHOP-214 T1: cancels [AC1.R1, AC2.T1]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T2: refuses [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T3: refuses a shipped order [AC1.R4, AC2.T3]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T4: shows [AC3]" classname="orders/history.spec.ts"/>
+</testsuite>
+</testsuites>
+"#,
+    );
+    let out = project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
+        .success();
+    let lines: Vec<String> = stdout(&out).lines().map(str::to_owned).collect();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(
+        lines[0],
+        "results: SHOP-214 — 2 of 2 test cases passed, from 1 report"
+    );
+    assert!(lines[1].starts_with("T1 passed") && lines[2].starts_with("T2 passed"));
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    for id in ["T3", "T4"] {
+        assert!(
+            stderr.contains(&format!(
+                "names SHOP-214 {id}, which the test plan has retired"
+            )),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn a_retired_row_covers_nothing() {
+    // An id only a retired row stood for is neither covered nor excluded.
+    let project = with_test_plan(&with_table(
+        "| id | covers | type | area | level | test | run |\n\
+         |----|--------|------|------|-------|------|-----|\n\
+         | T1 | AC1.R1, AC1.R2, AC1.R3, AC1.R4, AC2.T1, AC2.T2, AC2.T3 | ui | orders | smoke | new | ci |\n\
+         | T2 | - | | | | removed: AC3 is no longer tested | |\n",
+    ));
+    project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .failure()
+        .stdout(contains(
+            "`AC3` of the source Plan is neither covered nor excluded",
+        ));
 }

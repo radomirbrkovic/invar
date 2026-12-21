@@ -1,4 +1,4 @@
-//! The `## Test cases` table and its rows (`test-plan.md` §6.3 to §6.5).
+//! The `## Test cases` table and its rows (`test-plan.md` §6.3 to §6.6).
 
 use std::fmt;
 
@@ -11,18 +11,21 @@ pub const COLUMNS: [&str; 7] = ["id", "covers", "type", "area", "level", "test",
 /// What `test` holds for a test still to be written (§6.4).
 pub const NEW: &str = "new";
 
-/// A test case id, or the `-` of a row that excludes ids (§6.4, §6.5).
+/// A test case id, the `-` of a row that excludes ids, or the id of a retired row
+/// (§6.4 to §6.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowId {
     /// `T<n>`.
     Test(u64),
     Excluded,
+    /// `T<n>` with `covers` `-`: a test case no longer, its id kept (§6.6, *from 1.3.0*).
+    Retired(u64),
 }
 
 impl fmt::Display for RowId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Test(number) => write!(f, "T{number}"),
+            Self::Test(number) | Self::Retired(number) => write!(f, "T{number}"),
             Self::Excluded => f.write_str("-"),
         }
     }
@@ -72,7 +75,7 @@ pub struct Row {
     pub kind: String,
     pub area: String,
     pub level: String,
-    /// `new`, a path, or, in a row with id `-`, the reason.
+    /// `new`, a path, or, in a row with id `-` or a retired row, the reason.
     pub test: String,
     pub run: String,
 }
@@ -87,7 +90,7 @@ impl Row {
     }
 }
 
-/// Read the table's lines, `(line number, text)`, checking §6.3 to §6.5. Rows that
+/// Read the table's lines, `(line number, text)`, checking §6.3 to §6.6. Rows that
 /// break a rule are reported and left out.
 pub(super) fn read(lines: &[(usize, &str)], found: &mut Diagnostics) -> Vec<Row> {
     let Some(&(header_line, header)) = lines.first() else {
@@ -190,11 +193,20 @@ fn read_row(line: usize, cells: &[String], found: &mut Diagnostics) -> Option<Ro
             }
         },
     };
-    let covers = match parse_covers(&cells[1]) {
-        Ok(covers) => covers,
-        Err(problem) => {
-            found.at(line, problem);
-            Vec::new()
+    // A test case id whose `covers` is `-` is a retired row (§6.6).
+    let id = match id {
+        Some(RowId::Test(number)) if cells[1] == "-" => Some(RowId::Retired(number)),
+        id => id,
+    };
+    let covers = if matches!(id, Some(RowId::Retired(_))) {
+        Vec::new()
+    } else {
+        match parse_covers(&cells[1]) {
+            Ok(covers) => covers,
+            Err(problem) => {
+                found.at(line, problem);
+                Vec::new()
+            }
         }
     };
     let [kind, area, level, test, run] = [
@@ -204,7 +216,35 @@ fn read_row(line: usize, cells: &[String], found: &mut Diagnostics) -> Option<Ro
         cells[5].clone(),
         cells[6].clone(),
     ];
-    if id != Some(RowId::Excluded) {
+    if let Some(RowId::Retired(number)) = id {
+        let filled = filled(&[
+            ("type", &kind),
+            ("area", &area),
+            ("level", &level),
+            ("run", &run),
+        ]);
+        if !filled.is_empty() {
+            found.at(
+                line,
+                format!(
+                    "`T{number}` is retired, as its `covers` is `-`, and runs no test, so its {} \
+                     must be empty (test-plan.md §6.6)",
+                    filled
+                ),
+            );
+        }
+        if !says_something(&test) {
+            found.at(
+                line,
+                format!(
+                    "`T{number}` is retired, as its `covers` is `-`, and gives its reason in the \
+                     `test` cell: why it is a test case no longer, such as `removed: AC1.R3 is \
+                     no longer in the Plan`; a placeholder (`TBD`, `n/a`, `_none_`) is not a \
+                     reason (test-plan.md §6.6)"
+                ),
+            );
+        }
+    } else if id != Some(RowId::Excluded) {
         for (column, value) in [
             ("type", &kind),
             ("area", &area),
@@ -233,27 +273,18 @@ fn read_row(line: usize, cells: &[String], found: &mut Diagnostics) -> Option<Ro
             );
         }
     } else {
-        let filled: Vec<&str> = [
+        let filled = filled(&[
             ("type", &kind),
             ("area", &area),
             ("level", &level),
             ("run", &run),
-        ]
-        .iter()
-        .filter(|(_, value)| !value.is_empty())
-        .map(|(column, _)| *column)
-        .collect();
+        ]);
         if !filled.is_empty() {
             found.at(
                 line,
                 format!(
-                    "a row with id `-` runs no test, so its {} must be empty \
-                     (test-plan.md §6.5)",
-                    filled
-                        .iter()
-                        .map(|column| format!("`{column}`"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    "a row with id `-` runs no test, so its {filled} must be empty \
+                     (test-plan.md §6.5)"
                 ),
             );
         }
@@ -279,12 +310,23 @@ fn read_row(line: usize, cells: &[String], found: &mut Diagnostics) -> Option<Ro
     })
 }
 
-/// Test case ids are unique, contiguous from `T1`, and in order (§6.4).
+/// The cells of `columns` that are not empty, named for a message: "`type`, `run`".
+fn filled(columns: &[(&str, &String)]) -> String {
+    columns
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(column, _)| format!("`{column}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Test case ids are unique, contiguous from `T1`, and in order, a retired row's id
+/// counted as a test case's is (§6.4, §6.6).
 fn check_ids(rows: &[Row], found: &mut Diagnostics) {
     let mut expected = 1;
     let mut seen: Vec<(u64, usize)> = Vec::new();
     for row in rows {
-        let RowId::Test(number) = row.id else {
+        let (RowId::Test(number) | RowId::Retired(number)) = row.id else {
             continue;
         };
         if let Some((_, first)) = seen.iter().find(|(seen, _)| *seen == number) {
@@ -299,7 +341,9 @@ fn check_ids(rows: &[Row], found: &mut Diagnostics) {
                 row.line,
                 format!(
                     "`T{number}` is out of sequence: test case ids run from `T1` in table \
-                     order, with no gap, so this row is `T{expected}` (test-plan.md §6.4)"
+                     order, with no gap, so this row is `T{expected}`; a test case that is one \
+                     no longer stays in the table as a retired row, its `covers` `-`, so that \
+                     no id moves (test-plan.md §6.4, §6.6)"
                 ),
             );
         }

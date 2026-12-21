@@ -455,3 +455,107 @@ fn crlf_and_a_bom_round_trip() {
         valid(&example("12.1")).approval_digest()
     );
 }
+
+// --- retired rows (§6.6, D-24) ------------------------------------------------------
+
+#[test]
+fn contract_12_19_a_retired_row() {
+    let plan = valid(&with_header(&example("12.19")));
+    let ids: Vec<String> = plan.rows().iter().map(|row| row.id.to_string()).collect();
+    assert_eq!(ids, ["T1", "T2", "T3", "T4"]);
+    let retired = &plan.rows()[2];
+    assert_eq!(retired.id, RowId::Retired(3));
+    assert!(retired.covers.is_empty());
+    assert_eq!(retired.test, "removed: AC1.R5 is no longer in the Plan");
+    assert_eq!(retired.extends(), None);
+}
+
+#[test]
+fn contract_12_20_a_retired_row_deleted_and_one_with_a_type_and_a_placeholder() {
+    let found = problems(&with_header(&example("12.20")));
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(has(&found, "`T3` is out of sequence"), "{found:?}");
+    assert!(
+        has(&found, "stays in the table as a retired row"),
+        "{found:?}"
+    );
+    assert!(
+        has(
+            &found,
+            "`T4` is retired, as its `covers` is `-`, and runs no test, so its `type`"
+        ),
+        "{found:?}"
+    );
+    assert!(
+        has(
+            &found,
+            "`T4` is retired, as its `covers` is `-`, and gives its reason"
+        ),
+        "{found:?}"
+    );
+}
+
+const RETIRED_TABLE_HEAD: &str = "| id | covers | type | area | level | test | run |\n\
+                                  |----|--------|------|------|-------|------|-----|\n";
+
+#[test]
+fn a_retired_row_with_an_empty_reason_is_refused() {
+    let table = format!(
+        "{RETIRED_TABLE_HEAD}| T1 | AC1.R1 | ui | orders | smoke | new | ci |\n| T2 | - | | | | | |\n"
+    );
+    let found = problems(&with_header(&table));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(has(&found, "`T2` is retired"), "{found:?}");
+    assert!(
+        has(&found, "gives its reason in the `test` cell"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_retired_row_with_any_value_filled_is_refused() {
+    for (cells, column) in [
+        ("| ui | | |", "`type`"),
+        ("| | orders | |", "`area`"),
+        ("| | | smoke |", "`level`"),
+    ] {
+        let table = format!("{RETIRED_TABLE_HEAD}| T1 | - {cells} removed: AC1.R5 is gone | |\n");
+        let found = problems(&with_header(&table));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            has(&found, &format!("so its {column} must be empty")),
+            "{found:?}"
+        );
+    }
+    let table = format!("{RETIRED_TABLE_HEAD}| T1 | - | | | | removed: AC1.R5 is gone | ci |\n");
+    let found = problems(&with_header(&table));
+    assert!(has(&found, "so its `run` must be empty"), "{found:?}");
+}
+
+#[test]
+fn a_retired_row_counts_for_the_ids() {
+    // Its id cannot be given again, and the next row follows it.
+    let table = format!(
+        "{RETIRED_TABLE_HEAD}| T1 | - | | | | removed: AC1.R5 is gone | |\n\
+         | T1 | AC1.R1 | ui | orders | smoke | new | ci |\n"
+    );
+    let found = problems(&with_header(&table));
+    assert!(has(&found, "`T1` appears twice"), "{found:?}");
+    let table = format!(
+        "{RETIRED_TABLE_HEAD}| T1 | - | | | | removed: AC1.R5 is gone | |\n\
+         | -  | AC1.R3 | | | | covered by the locked tests | |\n\
+         | T2 | AC1.R1 | ui | orders | smoke | new | ci |\n"
+    );
+    let plan = valid(&with_header(&table));
+    assert_eq!(plan.rows()[0].id, RowId::Retired(1));
+    assert_eq!(plan.rows()[2].id, RowId::Test(2));
+}
+
+#[test]
+fn a_dash_in_covers_beside_other_ids_is_not_a_retired_row() {
+    let table =
+        format!("{RETIRED_TABLE_HEAD}| T1 | -, AC1.R1 | ui | orders | smoke | new | ci |\n");
+    let found = problems(&with_header(&table));
+    assert!(!found.is_empty());
+    assert!(!has(&found, "is retired"), "{found:?}");
+}

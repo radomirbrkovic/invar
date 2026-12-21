@@ -1641,6 +1641,23 @@ fn the_source_files_of_a_test_plan_are_denied_always() {
 }
 
 #[test]
+fn the_changes_of_a_refresh_are_denied_always() {
+    let project = with_test_plan(&test_plan_example("12.1"));
+    let path = ".invar/tests/SHOP-214/changes.txt";
+    for stdin in [
+        edit(&project.root(), &project.path(path)),
+        write(&project.root(), &project.path(path)),
+    ] {
+        guard(stdin)
+            .code(2)
+            .stderr(contains(format!(
+                "{path} is what changed in the Plan at its last refresh"
+            )))
+            .stderr(contains("invar test-plan diff SHOP-214"));
+    }
+}
+
+#[test]
 fn other_files_beside_a_test_plan_pass() {
     let project = with_test_plan(&test_plan_example("12.2"));
     passes_silently(write(
