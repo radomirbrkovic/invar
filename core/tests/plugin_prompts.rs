@@ -4268,19 +4268,36 @@ fn review_of_a_pull_request_posts_only_on_the_developers_yes() {
         "git fetch --no-tags <remote> +refs/pull/<N>/head:refs/invar/review/<N>/head +refs/heads/<BASEREF>:refs/invar/review/<N>/base",
         "invar review-pr worktree --pr <N> --head <HEAD> --base <BASE> --ticket <TICKET>",
         "**Give it exactly these three lines and nothing else**",
-        "When it answers, run `invar review-pr remove <PATH>`, then show its report",
+        "When it answers, run `invar review-pr remove <PATH> --keep-refs`, then show its report",
         "**Post nothing unless the developer answers yes to that question.**",
+        "On no, run `invar review-pr remove --pr <N>`",
         "gh api repos/<owner>/<repo>/pulls/<N> --jq .head.sha",
-        "invar review-pr payload --report - --commit <HEAD> --base <BASE> <<'INVAR_REPORT_END' | gh api repos/<owner>/<repo>/pulls/<N>/reviews --method POST --input - --jq .html_url",
+        "mktemp -d",
+        "**Write the report** to `<TMP>/report.md` **with the Write tool**",
+        "invar review-pr payload --report <TMP>/report.md --commit <HEAD> --base <BASE> > <TMP>/review.json && gh api repos/<owner>/<repo>/pulls/<N>/reviews --method POST --input <TMP>/review.json --jq .html_url",
+        "rm -rf <TMP>",
     ];
     for pair in steps.windows(2) {
         assert!(at(pair[0]) < at(pair[1]), "{} before {}", pair[0], pair[1]);
     }
-    assert!(flat.contains("`invar review-pr remove <PATH>` runs whatever happens"));
+    assert!(flat.contains("**From here, the worktree is removed whatever happens**"));
+    assert!(flat.contains(
+        "`invar review-pr remove --pr <N>` removes them, and it too runs whatever happens"
+    ));
+    // The report never passes through a shell: it quotes the pull request's code, and a
+    // line of it could end a heredoc and run on the developer's machine.
+    assert!(!body.contains("<<"), "review/SKILL.md has a heredoc");
+    assert!(!body.contains("--report -"));
+    assert!(
+        !body.contains("| gh api"),
+        "invar piped into gh posts an empty review on a refusal"
+    );
+    assert!(flat.contains("Never put the report in a shell command"));
+    assert!(flat.contains("It reaches `invar` only as the file the Write tool wrote."));
     assert!(flat.contains("A yes covers this report, on this pull request, at this commit, once"));
     // The head moved: asked again, never posted on the first yes.
     assert!(flat.contains("If it is not `<HEAD>`, post nothing yet."));
-    assert!(flat.contains("Post only on a yes to that question."));
+    assert!(flat.contains("Post only on a yes to that question; on anything else"));
     // The review is built by invar, never by hand, and is a comment only.
     assert!(flat.contains("never write the JSON yourself"));
     for event in ["APPROVE", "REQUEST_CHANGES"] {
@@ -4360,20 +4377,12 @@ fn comments_takes_in_invar_reviewers_findings_one_by_one() {
         "REVIEW SHOP-214 at {head} (Plan sha256:00)\n\n## Acceptance criteria\n\
          AC1: not met — x\n   Evidence: a.php:3 — y\n\n## Changes outside Scope\n- b.php — z\n"
     );
+    fs::write(dir.path().join("report.md"), report).unwrap();
     let out = Command::cargo_bin("invar")
         .unwrap()
         .current_dir(dir.path())
-        .args([
-            "review-pr",
-            "payload",
-            "--report",
-            "-",
-            "--commit",
-            &head,
-            "--base",
-            &base,
-        ])
-        .write_stdin(report)
+        .args(["review-pr", "payload", "--report", "report.md"])
+        .args(["--commit", &head, "--base", &base])
         .output()
         .unwrap();
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -4407,7 +4416,8 @@ fn every_invar_command_and_flag_in_the_review_skills_blocks_exists() {
         if !in_fence || !line.starts_with("invar ") {
             continue;
         }
-        let command = line.split(" <<").next().unwrap();
+        // The invar command alone, before a redirection or the next command.
+        let command = line.split(['>', '&', '|']).next().unwrap();
         let (path, flags) = command_and_flags(command);
         let assert = Command::cargo_bin("invar")
             .unwrap()

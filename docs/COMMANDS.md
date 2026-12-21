@@ -949,12 +949,14 @@ Make a worktree of a pull request's head for the reviewer: detached, under
 Print the one review a reviewer's report is posted as, as JSON for
 `gh api … --input -`.
 
-- **Usage**: `invar review-pr payload --report <file|-> --commit <sha> --base <sha>`
+- **Usage**: `invar review-pr payload --report <file> --commit <sha> --base <sha>`
 - **Who runs it**: `/invar:review --pr`, after your yes.
 - **When**: before the review is posted.
-- **Flags**: `--report`: the report, exactly as the reviewer returned it, `-` for stdin;
-  `--commit`: the commit reviewed, which the report's first line must name; `--base`:
-  the PR's base.
+- **Flags**: `--report`: the file holding the report, exactly as the reviewer returned
+  it; a file, never stdin, so that the report, which quotes the PR's code, never passes
+  through a shell. `--commit`: the commit reviewed, which the report's first line must
+  name; `--base`: the PR's base. A commit no longer in the repository is refused: review
+  the PR again.
 - **Reads**: the report and git. `event` is always `COMMENT`; the body starts with a line
   saying it is invar's advisory, automated reviewer, with the Plan's checksum, the
   commit and the base. A finding whose first `file:line` is a line of the PR's diff is
@@ -965,10 +967,14 @@ Print the one review a reviewer's report is posted as, as JSON for
 
 Remove a review worktree and the refs its pull request was fetched to.
 
-- **Usage**: `invar review-pr remove <path>`, or `invar review-pr remove --all`
+- **Usage**: `invar review-pr remove <path> [--keep-refs]`, `invar review-pr remove --pr <N>`,
+  or `invar review-pr remove --all`
 - **Who runs it**: `/invar:review --pr`, whatever happened; you, for what a run left.
-- **When**: after the reviewer answered.
-- **Flags**: `--all`: every review worktree and every ref under `refs/invar/review/`.
+- **When**: the worktree after the reviewer answered, with `--keep-refs`; the PR's refs
+  once the review is posted or declined, with `--pr`.
+- **Flags**: `--keep-refs`: keep `refs/invar/review/<N>/*`, so that `payload` can still
+  read the PR's diff. `--pr <N>`: every review worktree of that PR, and its refs.
+  `--all`: every review worktree and every ref under `refs/invar/review/`.
 - **Reads**: git.
 - **Writes**: removes the worktree (only a path under `<git dir>/invar/review/`), its
   refs, and runs `git worktree prune`.

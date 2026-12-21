@@ -16,7 +16,8 @@
   yes, as one review with `event: COMMENT`, its first line saying it is invar's
   advisory reviewer with the Plan's checksum and the commit, and an inline
   comment per finding on a line of the diff; if the head moved, you are asked
-  again. New CLI: `invar review-pr remote`, `worktree`, `payload` and
+  again. The report never passes through a shell: it is written to a temporary
+  file and `payload` reads only a file. New CLI: `invar review-pr remote`, `worktree`, `payload` and
   `remove`. `/invar:comments` sets each posted finding against the Plan like a
   person's comment. Every review input now names the commit reviewed and the
   Plan's checksum, and the reviewer's report starts with them. The VS Code

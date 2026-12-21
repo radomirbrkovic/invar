@@ -660,7 +660,7 @@ teammate's, before you approve it. Run it after the PR is opened and before
   `refs/invar/review/88/`, and `invar review-pr worktree` checks out the head in a
   worktree under `.git/invar/review/`, detached, with no git hook and no Git LFS filter
   run and without `.invar/decisions/`. It is removed when the reviewer answers, whatever
-  happened; a run that was interrupted is cleaned up by the next review of the same PR,
+  happened, and the refs once the review is posted or declined; a run that was interrupted is cleaned up by the next review of the same PR,
   or by `invar review-pr remove --all`.
 - **The PR's Plan.** The ticket is the one you give, or the one Plan at the PR's head,
   never your own working tree's: the PR may be a teammate's. A draft Plan, or one
