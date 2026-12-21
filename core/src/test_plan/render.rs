@@ -47,6 +47,7 @@ pub struct Render {
     pub problems: Vec<Problem>,
     pub warnings: Vec<Problem>,
     pub body: Option<String>,
+    pub tests_dir: Option<String>,
     pub rows: Vec<RenderedRow>,
     pub found_notes: Vec<String>,
     pub results: Option<RenderedResults>,
@@ -292,6 +293,7 @@ pub fn render(
         problems: problems(root, &validation.problems, None),
         warnings: problems(root, &validation.warnings, Some("warning: ")),
         body: checked.body,
+        tests_dir: dir.map(str::to_owned),
         rows: rows
             .iter()
             .map(|row| rendered_row(root, row, &found, outcome.as_ref()))

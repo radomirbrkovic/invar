@@ -27,6 +27,7 @@
   "problems": [],
   "warnings": [],
   "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
+  "tests_dir": "tests",
   "rows": [
     {
       "id": "T1",

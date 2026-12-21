@@ -235,6 +235,7 @@ fn render_of_a_draft_withholds_results_and_reads_no_report() {
     let rendered = json(&render(&project, &["--results", "no-such-report.xml"]));
     assert_eq!(rendered["state"], "draft");
     assert_eq!(rendered["status"], "draft");
+    assert_eq!(rendered["tests_dir"], "tests");
     assert_eq!(rendered["approved_by"], Value::Null);
     assert_eq!(rendered["checksum"]["recorded"], Value::Null);
     assert!(
@@ -600,4 +601,11 @@ fn list_gives_each_state_and_the_problem_count() {
     let listed = json(&list(&project));
     assert_eq!(listed["test_plans"][0]["state"], "draft");
     assert_eq!(listed["test_plans"][0]["problem_count"], 4);
+}
+
+#[test]
+fn tests_dir_is_null_without_a_usable_tests_section() {
+    let project = with_test_plan(&example("12.2"));
+    project.write("invar.yaml", "tests:\n  types: [ui]\n");
+    assert_eq!(json(&render(&project, &[]))["tests_dir"], Value::Null);
 }

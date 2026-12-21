@@ -71,6 +71,7 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 | `problems` | array | §4.4 |
 | `warnings` | array | §4.4 |
 | `body` | string or null | §4.5 |
+| `tests_dir` | string or null | §5.3: `tests.dir` as `invar.yaml` writes it, relative to the project root, the directory the search read; null without a usable `tests` section |
 | `rows` | array | §5 |
 | `found_notes` | array of strings | §5.3 |
 | `results` | object or null | §6 |
@@ -182,6 +183,9 @@ search**, so that it holds for any language and any test framework (D-5):
    the row (`test-plan.md` §15 step 3): its id is a test case's, and its bracket holds that
    row's covers, the same ids in the same order.
 
+**`tests_dir`** names the directory of step 1, so that a viewer can watch it and render
+again when a test is written there; the files rows extend are in their rows' `extends`.
+
 `found` lists every place of the row's titles, as `{ "path", "line" }` with the path
 relative to the project root and the 1-based line, in path order, then line order. `[]`
 when there is none: no test is written yet, or its title is not on one line. **Two or more**
@@ -229,7 +233,7 @@ directory, not to the repository (D-5).
 ## 7. The same files, the same bytes
 
 The document is a function of the test plan, its source pair, `invar.yaml`, the files
-searched (§5.3) and the reports given, and of nothing else: keys in the order of this
+searched (§5.3, `tests_dir`) and the reports given, and of nothing else: keys in the order of this
 contract, lists in file order or the order stated, no time, no absolute path, two spaces of
 indentation, LF, one trailing newline.
 
@@ -329,6 +333,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
   "problems": [],
   "warnings": [],
   "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
+  "tests_dir": "tests",
   "rows": [
     {
       "id": "T1",
