@@ -13,10 +13,12 @@ import { Previews } from "./preview";
 import {
   claudeWith,
   commentsCommand,
+  notReviewable,
   parsePullRequest,
   remoteRepositories,
   reviewCommand,
   wrongRepository,
+  type PullRequest,
   type Repository,
 } from "./pulls";
 import { EXAMPLE, suggestCommand } from "./suggest";
@@ -126,11 +128,44 @@ async function comments(workspace: Workspace, claude: ClaudeTerminals, node?: No
   });
 }
 
-/** `/invar:review <TICKET>`: the reviewer agent, on the code here, against the approved Plan. */
+/**
+ * `/invar:review <TICKET>`: the reviewer agent against the approved Plan, on the code
+ * here, or with `--pr <link>` on a pull request at its head.
+ */
 async function review(workspace: Workspace, claude: ClaudeTerminals, node?: Node): Promise<void> {
   const plan = await pickPlan(workspace, node, "Review");
   if (plan === undefined) return;
-  const prompt = reviewCommand(ticketOf(plan));
+  const where = await vscode.window.showQuickPick(
+    [
+      { label: "This working tree", description: "the code committed on this branch", pr: false },
+      { label: "A pull request", description: "at its head commit; your branch is not touched", pr: true },
+    ],
+    { title: `Review ${ticketOf(plan)}`, placeHolder: "Review this working tree, or a pull request?" },
+  );
+  if (where === undefined) return;
+  let pr: PullRequest | undefined;
+  if (where.pr) {
+    const text = await vscode.window.showInputBox({
+      title: `Review a pull request for ${ticketOf(plan)}`,
+      prompt: "The pull request's link. It is reviewed at its head commit; the report is posted on it only if you say so.",
+      placeHolder: "https://github.com/acme/shop/pull/123",
+      ignoreFocusOut: true,
+      validateInput: (value) => {
+        const parsed = parsePullRequest(value);
+        return typeof parsed === "string" ? parsed : notReviewable(parsed);
+      },
+    });
+    if (text === undefined) return;
+    const parsed = parsePullRequest(text);
+    if (typeof parsed === "string" || notReviewable(parsed) !== undefined) return;
+    const wrong = wrongRepository(parsed, await remotes(plan.folder), "/invar:review");
+    if (wrong !== undefined) {
+      void vscode.window.showErrorMessage(wrong);
+      return;
+    }
+    pr = parsed;
+  }
+  const prompt = reviewCommand(ticketOf(plan), pr);
   await typeForClaude(plan.folder, prompt, claudeWith(prompt), claude, {
     title: "Where should /invar:review be typed?",
     terminalName: `Review ${ticketOf(plan)}`,

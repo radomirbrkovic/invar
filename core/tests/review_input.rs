@@ -112,6 +112,19 @@ impl Repo {
     }
 }
 
+/// `text` with the commit `Commit reviewed:` names written `<commit>`: it depends on when
+/// the test's commit was made.
+fn without_commit(text: &str) -> String {
+    text.lines()
+        .map(|line| match line.strip_prefix("Commit reviewed: ") {
+            Some(_) => "Commit reviewed: <commit>".to_owned(),
+            None => line.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + if text.ends_with('\n') { "\n" } else { "" }
+}
+
 fn stdout_of(assert: &assert_cmd::assert::Assert) -> String {
     String::from_utf8(assert.get_output().stdout.clone()).unwrap()
 }
@@ -407,11 +420,12 @@ const TESTS_TO_CHANGE: &str = "- tests/Acceptance/Shop190PaidTest.php — change
 /// Compare `actual` with `tests/snapshots/<name>`, as `tests/pr_body.rs` does:
 /// `INVAR_BLESS_SNAPSHOTS=1` rewrites it, and the diff is what gets read.
 fn assert_snapshot(name: &str, actual: &str) {
+    let actual = without_commit(actual);
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/snapshots")
         .join(name);
     if std::env::var_os("INVAR_BLESS_SNAPSHOTS").is_some() {
-        fs::write(&path, actual).unwrap();
+        fs::write(&path, &actual).unwrap();
         return;
     }
     let expected = fs::read_to_string(&path)
@@ -440,7 +454,18 @@ fn a_section_that_says_none_prints_as_a_plan_without_it() {
     assert!(!without.contains("Acceptance tests to change"), "{without}");
 
     let none = Repo::new(&approved_with_tests_to_change("_none_\n"));
-    assert_eq!(stdout_of(&none.review_input().success()), without);
+    // The two Plans differ in a section that says nothing, so in their checksums too.
+    let shown = |text: &str| {
+        without_commit(text)
+            .lines()
+            .filter(|line| !line.starts_with("Plan checksum: "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(
+        shown(&stdout_of(&none.review_input().success())),
+        shown(&without)
+    );
 }
 
 // --- the locked acceptance tests (AT-14) ------------------------------------------

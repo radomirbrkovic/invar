@@ -261,7 +261,8 @@ After `DONE`, and for a `required` ticket only after `acceptance: green <TICKET>
 cycle ends in this order. Most of it is the developer's; your
 part is to offer each step once, at its moment, and to say where things stand.
 
-**commit → `/invar:review` (optional) → push → PR review → `/invar:log` and
+**commit → `/invar:review` (optional) → push → `/invar:review --pr` (optional) → PR
+review → `/invar:log` and
 `/invar:log-approve` (if an entry is wanted) → `/invar:done`**
 
 **1. Commit.** The change is committed on the branch, the way this project
@@ -409,7 +410,7 @@ implementing it.
 | `invar plan validate <TICKET>` | form of a draft Plan (the planner runs it) |
 | `/invar:approve` | the developer's; `--acceptance` or `--no-acceptance` decides whether the ticket gets acceptance tests (otherwise `invar.yaml`); starts Phase 2 when the approval is recorded, unless `--no-start` |
 | `/invar:relock <TICKET> <file>...` | the developer's, after a `BLOCKED-TEST`: runs `invar acceptance unlock`; you start the test-writer when it succeeds |
-| `/invar:review` | the developer's, before `done`, unless `review.offer: false` |
+| `/invar:review` | the developer's, before `done`, unless `review.offer: false`; with `--pr <link>`, of an open PR at its head, posted on the PR only on the developer's yes |
 | `/invar:comments <TICKET>` | the developer's: gathers the PR's review comments and sets each against the Plan; changes nothing |
 | `/invar:log` | the developer's: drafts the decision entry, at the end of Phase 2, after `BLOCKED`, or `revised` after the developer chose review comments |
 | `invar decision validate <TICKET>` | form of a draft entry (`/invar:log` runs it) |

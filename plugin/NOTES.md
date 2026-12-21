@@ -3495,3 +3495,154 @@ with SHOP-214's Plan approved:
 | 10 | T2's test updated in place; T5 added; `Stale:` listed, nothing deleted | not exercised |
 | 11 | "No Plan of SHOP-214 at …", with and without `--refresh` | not exercised |
 | 12 | T5 retired, no id moved; `Stale: T5 <file>`, nothing deleted or written for it | not exercised |
+
+## 32. Reviewing a pull request (#234)
+
+**The gap.** `/invar:review` reviewed the developer's working tree, before the PR. A PR
+is reviewed by people after it is opened, and a teammate's PR is not in the reviewer's
+working tree at all. `/invar:review <TICKET> --pr <link>` runs the same reviewer on a PR
+at its head commit, and posts the report on the PR as one review, only on the
+developer's yes, where `/invar:comments` (§30) takes it in.
+
+**What changed in the core.**
+- `invar review-pr remote <owner>/<repo>`: the remote whose URL is the PR's repository
+  (https, ssh, `git@host:`), compared without case; none or several is a refusal. The
+  skill fetches from it, so the developer's own remote naming does not matter.
+- `invar review-pr worktree --pr <N> --head <sha> --base <sha> [--ticket <T>]`: checks
+  that `refs/invar/review/<N>/head` and `…/base` are the commits `gh api` reported, and
+  says which one moved; removes what an earlier review of the same PR left (never another
+  PR's: a second session may be reviewing it); makes a detached worktree at
+  `<git common dir>/invar/review/<N>-<sha12>-<pid>`; finds the ticket. A refusal after
+  the worktree was made removes it.
+- `invar review-pr payload --report <file> --commit <sha> --base <sha>`: the review's
+  JSON, built by the CLI from the reviewer's fixed report shape, never by the model (the
+  report holds quotes, backticks, backslashes and newlines). A commit that is gone is
+  refused: "the pull request's commits are no longer here; run /invar:review again".
+- `invar review-pr remove <path> [--keep-refs] | --pr <N> | --all`: only under
+  `<git dir>/invar/review/`; the worktree, its refs unless `--keep-refs`,
+  `git worktree prune`.
+- `invar review-input --base <rev>`: the diff from where the branch left `<rev>`, and the
+  binding context and `invar.yaml` read at `<rev>` with `git cat-file`, a `Note:` line for
+  each the branch changes. Every review input now prints `Commit reviewed:` and
+  `Plan checksum:`, which the report's first line repeats:
+  `REVIEW <T> at <sha> (Plan <checksum>)`.
+
+**Decisions.**
+1. **Where the worktree lives: `.git/invar/review/`, not `/tmp`.** Outside the working
+   directory, every `Read`, `Grep` and `Glob` of the reviewer asks for permission, the
+   `Read(/.invar/decisions/**)` deny rule (§12) does not reach it, and a subagent's `cd`
+   does not carry between Bash calls. Under the common git dir it is inside the
+   developer's working directory, untracked, invisible to `git status`, and ripgrep on
+   the main tree does not descend into `.git/`. Checked by hand on git 2.53.
+2. **No sparse checkout.** `git sparse-checkout set` in a worktree turns on
+   `extensions.worktreeConfig` in the repository's own `.git/config`, for good. The
+   worktree is made with `--no-checkout`, then `git restore --source=<head> --staged
+   --worktree -- . ':(exclude).invar/decisions'`: the PR's decision log is never on disk.
+   `review_pr.rs` checks that `.git/config` stays without `worktreeConfig`.
+3. **Nothing of the PR runs.** Every git command on the worktree runs with
+   `core.hooksPath=/dev/null` (a `post-checkout` hook of the developer's, husky's for
+   one, could run `npm install` on the PR's `package.json`), `filter.lfs.smudge=`,
+   `filter.lfs.process=`, `filter.lfs.required=false` and `GIT_LFS_SKIP_SMUDGE=1`: a
+   pointer stays a pointer and nothing is fetched. Filters come from git configuration,
+   never from the PR's `.gitattributes`, which only names one. `review_pr.rs` sets a
+   filter and a hook that leave marks, checks none is left, and checks that a plain
+   `git worktree add` of the same head does run the filter.
+4. **The rules come from the base.** A PR that edits `AI_CONTEXT.md`,
+   `BUSINESS_CONTEXT.md` or `invar.yaml` must not loosen what it is judged by. The change
+   itself is still in the diff, and the `Note:` says it.
+5. **The ticket is never the developer's.** The PR may be a teammate's: the ticket is the
+   one given, or the one Plan at the head; with none, the message says a head without a
+   Plan is one after `/invar:done`, and that the review belongs before it.
+6. **The reviewer gets three lines**: `Ticket:`, `Worktree:`, `Base:`. Facts, not
+   justifications. It prefixes every Bash command with `cd <PATH> && ` and reads under
+   `<PATH>` only.
+7. **Posting.** One review, `event: COMMENT` only (`plugin_prompts.rs` checks that no
+   prompt names `APPROVE` or `REQUEST_CHANGES`), `commit_id` the reviewed SHA. The body's
+   first line says it is invar's advisory, automated reviewer, with the Plan's checksum,
+   the commit and the base; then the ids that were met, the locked tests that assert,
+   the tests strengthened or neutral; then the findings that have no line of the diff.
+   Each finding whose first `file:line` is a line the diff shows (three lines of
+   context, renames found, `(base)` on the left side) is an inline comment, so
+   `/invar:comments` sees one thread per finding. The skill asks once, naming the action,
+   the PR and the commit; a yes covers that report once. Before posting it reads the head
+   again: if it moved, it says so and asks again rather than refusing, since
+   `commit_id` keeps the review at the commit it judged and GitHub marks it outdated.
+   **The report never passes through a shell.** It quotes the PR's code as evidence. The
+   first version gave it to `payload` through a quoted heredoc; a line of the PR that is
+   exactly the heredoc's end marker, quoted by the reviewer, ends it early, and the shell
+   runs the next line on the developer's machine (found in review, reproduced with the
+   same command shape). The skill now writes the report with the Write tool to a
+   `mktemp -d` directory outside the repository, `payload` reads only a file (stdin is
+   gone from the CLI), and the directory is removed after the post, on no and on any
+   failure. `plugin_prompts.rs` holds that the skill has no `<<` and no `--report -`.
+   Nor is `payload` piped into `gh api`: on a refusal, `gh` would POST an empty body,
+   which makes a pending review. It writes `review.json`, then `&& gh api --input`.
+9. **The refs stay until the post is done or declined.** `payload` reads the PR's diff
+   by SHA after the worktree is gone. Unreferenced objects survive `git gc` for about
+   two weeks by default, but nothing promises it, so the first `remove` keeps
+   `refs/invar/review/<N>/*` (`--keep-refs`), and `remove --pr <N>` takes them once the
+   developer has answered. A commit missing anyway is refused with a clear message.
+8. **`/invar:comments` treats it like a person's comment**, labelled *invar reviewer
+   (posted by @…)*, and never as anyone's approval.
+
+**The tool limit, said plainly.** The reviewer's `tools` are `Read, Grep, Glob, Bash`.
+An agent's frontmatter cannot narrow Bash to a pattern, and deny rules reach a subagent
+only in part (§17). So "runs nothing of the PR" holds on disk for git (no hook, no
+filter, no decision log in the worktree) and only in the prompt for the reviewer's own
+Bash calls. A reviewer that disobeyed could run the PR's code. No check closes that.
+
+**What CI holds.** `review_pr.rs` (24 tests, real git): the remote forms, the worktree's
+contents, no hook and no LFS filter, head moved and base moved told apart, the ticket
+given or found and never the developer's, a head without a Plan and with several,
+leftovers of the same PR removed and another PR's kept, `remove`, `--keep-refs`, `--pr`
+and `--all`, `payload` reading the diff after the worktree is gone, refusing commits that
+are gone and reading the report only from a file,
+`review-input --base` with the base's rules and its note, and `payload`'s placement and
+JSON. `src/review_pr/tests.rs`: URL forms, the report's reading, `file:line` and
+`(base)`, the diff's lines per side with renames, and escaping through JSON.
+`plugin_prompts.rs`: the skill's block on links, the order read → fetch → worktree →
+reviewer → remove → show → ask → post, the yes, the head checked again, `gh api` only,
+every `invar` command and flag in its blocks, no `<<` and no `--report -`, the report
+written with the Write tool and passed as a path, the reviewer's worktree and data rules,
+and that what `payload` posts opens with what `/invar:comments` keys on.
+
+**What only a real run shows.** Whether GitHub accepts every inline comment the diff
+check places (its diff may differ from git's on a whitespace-only change or a rename it
+finds differently; one rejected comment fails the whole review with HTTP 422); whether
+`refs/pull/<N>/head` is fetched for a fork's PR with the developer's credentials; whether
+the reviewer keeps every path under the worktree; and whether Claude Code asks for
+permission inside `.git/`.
+
+### The walkthrough
+
+Not exercised. In a throwaway repository with invar, the plugin and a fresh binary:
+
+1. **A PR from a branch.** Open a PR whose head holds an approved Plan. `/invar:review
+   --pr <link>`: expect `Pull request:` and the one Plan's ticket; the fetch; a worktree
+   under `.git/invar/review/`; the reviewer started with three lines only (check the
+   transcript); its report starting `REVIEW <T> at <head>`; the worktree gone and
+   `refs/invar/review/<N>/` still there; one question. Answer no: expect "Nothing was
+   posted." and the refs gone.
+2. **Post it.** Run again and answer yes: expect one review on the PR, a comment, its
+   first line invar's, inline comments on lines of the diff, the URL shown, the temp
+   directory and the refs gone, and no Bash call that holds the report's text. Then
+   `/invar:comments <T>`: expect each inline finding as its own entry, *invar reviewer
+   (posted by @you)*.
+3. **A PR from a fork.** Expect the same, fetched through `refs/pull/<N>/head` from the
+   base repository's remote.
+4. **A PR to a non-default base** (a `release/1.x` branch that differs from `main`):
+   expect the diff of the PR's own commits only, and `Note:` when the PR changes
+   `AI_CONTEXT.md`.
+5. **The head moves before the post.** Review, push a commit to the PR, answer yes: expect
+   "The head … moved", nothing posted, and the question again.
+6. **A failure after the worktree.** Interrupt the reviewer: expect the worktree removed;
+   if the session itself died, the next `/invar:review --pr` of the same PR removes it.
+
+| Step | Expected | Result |
+|---|---|---|
+| 1 | three lines to the reviewer; report at the head; worktree removed; one question; nothing posted on no | not exercised |
+| 2 | one `COMMENT` review, provenance first, inline findings; `/invar:comments` one entry each | not exercised |
+| 3 | a fork's head fetched and reviewed | not exercised |
+| 4 | the PR's own base; the base's rules and a `Note:` | not exercised |
+| 5 | head moved: asked again, nothing posted | not exercised |
+| 6 | no worktree left behind | not exercised |

@@ -6,6 +6,13 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ## Unreleased
 
+### Added
+
+- **Review** asks "Review this working tree, or a pull request?" (#234). For a
+  pull request it takes the link, refuses a number alone, a host other than
+  github.com and a repository none of the folder's remotes is, and puts
+  `/invar:review <TICKET> --pr <link>` in the prompt box, not sent.
+
 ## 1.1.0
 
 For Invar 1.0.

@@ -3,7 +3,9 @@ import { test } from "node:test";
 import {
   claudeWith,
   commentsCommand,
+  notReviewable,
   parsePullRequest,
+  pullRequestLink,
   remoteRepositories,
   reviewCommand,
   wrongRepository,
@@ -74,4 +76,40 @@ test("the commands are the skills' own, with the ticket and the number", () => {
   assert.equal(commentsCommand("SHOP-214", { number: 123 }), "/invar:comments SHOP-214 123");
   assert.equal(reviewCommand("SHOP-214"), "/invar:review SHOP-214");
   assert.equal(claudeWith("/invar:review SHOP-214"), "claude '/invar:review SHOP-214'");
+});
+
+test("a review of a pull request names it by its link, and of the code here by the ticket alone", () => {
+  const pr = parsePullRequest("https://github.com/acme/shop/pull/123/files");
+  assert.ok(typeof pr !== "string");
+  assert.equal(reviewCommand("SHOP-214", pr), "/invar:review SHOP-214 --pr https://github.com/acme/shop/pull/123");
+  assert.equal(reviewCommand("SHOP-214"), "/invar:review SHOP-214");
+  assert.equal(reviewCommand("SHOP-214", { number: 123 }), "/invar:review SHOP-214");
+  assert.equal(
+    pullRequestLink({ host: "github.com", owner: "acme", repo: "shop" }, 7),
+    "https://github.com/acme/shop/pull/7",
+  );
+  assert.equal(
+    claudeWith(reviewCommand("SHOP-214", pr)),
+    "claude '/invar:review SHOP-214 --pr https://github.com/acme/shop/pull/123'",
+  );
+});
+
+test("a review needs the pull request's link, on github.com", () => {
+  const bare = parsePullRequest("#123");
+  assert.ok(typeof bare !== "string");
+  assert.match(notReviewable(bare) ?? "", /Paste the pull request's link/);
+  const elsewhere = parsePullRequest("https://git.example.org/acme/shop/pull/123");
+  assert.ok(typeof elsewhere !== "string");
+  assert.equal(notReviewable(elsewhere), "Only a pull request on github.com can be reviewed.");
+  const link = parsePullRequest("https://github.com/acme/shop/pull/123");
+  assert.ok(typeof link !== "string");
+  assert.equal(notReviewable(link), undefined);
+});
+
+test("a review of a pull request in another repository names the review's skill", () => {
+  const pr = parsePullRequest("https://github.com/acme/other/pull/1");
+  assert.ok(typeof pr !== "string");
+  const remotes = remoteRepositories("origin\tgit@github.com:acme/shop.git (fetch)\n");
+  assert.match(wrongRepository(pr, remotes, "/invar:review") ?? "", /^The pull request is in acme\/other.*\/invar:review reads/);
+  assert.match(wrongRepository(pr, remotes) ?? "", /\/invar:comments reads/);
 });

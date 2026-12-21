@@ -87,17 +87,26 @@ fix and lock them again. Runs `invar acceptance unlock`.
 
 ### `/invar:review`
 
-The advisory review before the PR. Starts the reviewer agent on the approved Plan and
-shows its report as it is.
+The advisory review. Starts the reviewer agent on the approved Plan and shows its report
+as it is: of the code here, or, with `--pr`, of a pull request at its head commit.
 
-- **Usage**: `/invar:review [ticket]`
+- **Usage**: `/invar:review [ticket] [--pr <pull request link>]`
 - **Who runs it**: you; developer-only.
-- **When**: optional, after `DONE` and, with acceptance tests, `acceptance: green`;
-  before the PR.
-- **Flags**: none.
+- **When**: without `--pr`, optional, after `DONE` and, with acceptance tests,
+  `acceptance: green`; before the PR. With `--pr`, after the PR is opened and before
+  `/invar:done`, on your PR or a teammate's.
+- **Flags**: `--pr <link>`: the pull request
+  (`https://github.com/<owner>/<repo>/pull/<N>`). It is read with `gh api`, fetched,
+  and reviewed in a worktree of its head made by
+  [`invar review-pr worktree`](#invar-review-pr-worktree); your branch and working tree
+  are not touched. The ticket is the one given, or the one Plan at the PR's head, never
+  your own working tree's. The rules are read at the PR's base.
 - **Reads**: what [`invar review-input`](#invar-review-input) prints, and the
-  repository.
-- **Writes**: nothing. The reviewer changes no file.
+  repository (with `--pr`, the worktree).
+- **Writes**: nothing. With `--pr`, after the report, it asks once whether to post it on
+  the PR as one review (`event: COMMENT`), and posts only on your yes, built by
+  [`invar review-pr payload`](#invar-review-pr-payload); if the PR's head moved since
+  the review, it asks again.
 
 ### `/invar:comments`
 
@@ -891,13 +900,84 @@ and transition has a test and every new test fails on an assertion.
 Print what the reviewer reads: the approved Plan, the binding context, and the diff of
 the branch since it left the base, with `.invar/` left out. Never the decision log.
 
-- **Usage**: `invar review-input <TICKET>`
+- **Usage**: `invar review-input <TICKET> [--base <rev>]`
 - **Who runs it**: the reviewer agent, through `/invar:review`.
-- **When**: after the code is committed, before the PR.
-- **Flags**: none.
+- **When**: after the code is committed, before the PR; with `--base`, in a pull
+  request's review worktree.
+- **Flags**: `--base <rev>`: the diff starts where the branch left `<rev>`, and
+  `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md` and `invar.yaml` are read as they are at
+  `<rev>`, so a pull request does not choose the rules it is judged by; a `Note:` line
+  names each of them the branch changes. Without it, `git.base_branch`, else
+  `origin/HEAD`, else `main`, and the files on disk.
 - **Reads**: the Plan, `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`, `invar.yaml` (`git`,
-  `review`), and git.
+  `review`), and git. Prints the commit reviewed and the Plan's checksum after its
+  first lines.
 - **Writes**: nothing.
+
+### `invar review-pr remote`
+
+Print the name of the remote whose URL is a pull request's repository.
+
+- **Usage**: `invar review-pr remote <owner>/<repo>`
+- **Who runs it**: `/invar:review --pr`, before it fetches.
+- **When**: at the start of a pull request's review.
+- **Flags**: none.
+- **Reads**: the git configuration: https, ssh and `git@host:owner/repo` URLs, compared
+  without case. Refuses with none or several.
+- **Writes**: nothing.
+
+### `invar review-pr worktree`
+
+Make a worktree of a pull request's head for the reviewer: detached, under
+`<git dir>/invar/review/`, with no hook and no Git LFS filter run, and without
+`.invar/decisions/`.
+
+- **Usage**: `invar review-pr worktree --pr <N> --head <sha> --base <sha> [--ticket <TICKET>]`
+- **Who runs it**: `/invar:review --pr`, after it fetched the PR.
+- **When**: before the reviewer starts.
+- **Flags**: `--pr`, `--head` and `--base`: the number and the two commits `gh api`
+  reported; `refs/invar/review/<N>/head` and `…/base` must be those commits, and one
+  that moved is refused, saying whether the head or the base moved. `--ticket`: the
+  ticket to review; without it, the one Plan at the head, and with none or several it
+  refuses, removing the worktree.
+- **Reads**: the fetched refs, and the head's `.invar/plans/`.
+- **Writes**: the worktree, after removing what an earlier review of the same PR left.
+  Prints `Worktree:`, `Ticket:`, `Head:` and `Base:` lines.
+
+### `invar review-pr payload`
+
+Print the one review a reviewer's report is posted as, as JSON for
+`gh api … --input -`.
+
+- **Usage**: `invar review-pr payload --report <file> --commit <sha> --base <sha>`
+- **Who runs it**: `/invar:review --pr`, after your yes.
+- **When**: before the review is posted.
+- **Flags**: `--report`: the file holding the report, exactly as the reviewer returned
+  it; a file, never stdin, so that the report, which quotes the PR's code, never passes
+  through a shell. `--commit`: the commit reviewed, which the report's first line must
+  name; `--base`: the PR's base. A commit no longer in the repository is refused: review
+  the PR again.
+- **Reads**: the report and git. `event` is always `COMMENT`; the body starts with a line
+  saying it is invar's advisory, automated reviewer, with the Plan's checksum, the
+  commit and the base. A finding whose first `file:line` is a line of the PR's diff is
+  an inline comment there; every other finding is in the body.
+- **Writes**: nothing.
+
+### `invar review-pr remove`
+
+Remove a review worktree and the refs its pull request was fetched to.
+
+- **Usage**: `invar review-pr remove <path> [--keep-refs]`, `invar review-pr remove --pr <N>`,
+  or `invar review-pr remove --all`
+- **Who runs it**: `/invar:review --pr`, whatever happened; you, for what a run left.
+- **When**: the worktree after the reviewer answered, with `--keep-refs`; the PR's refs
+  once the review is posted or declined, with `--pr`.
+- **Flags**: `--keep-refs`: keep `refs/invar/review/<N>/*`, so that `payload` can still
+  read the PR's diff. `--pr <N>`: every review worktree of that PR, and its refs.
+  `--all`: every review worktree and every ref under `refs/invar/review/`.
+- **Reads**: git.
+- **Writes**: removes the worktree (only a path under `<git dir>/invar/review/`), its
+  refs, and runs `git worktree prune`.
 
 ### `invar cycle required`
 
