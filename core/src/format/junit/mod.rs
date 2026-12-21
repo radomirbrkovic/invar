@@ -529,13 +529,24 @@ pub fn ids(text: &str) -> Vec<String> {
 
 /// Every distinct test case id of a test plan in `name`, `T<n>` as its number, in the
 /// order first found (§4.3). The characters of a criterion, case or transition token
-/// hold none (D-12): `AC2.T3` names no test case.
-pub fn test_case_ids(name: &str) -> Vec<u64> {
+/// hold none (D-12): `AC2.T3` names no test case. Neither do those of `ticket` where
+/// it is a token (§4.4): the ticket `T2-5` names no `T2`.
+pub fn test_case_ids(name: &str, ticket: &str) -> Vec<u64> {
     let chars: Vec<char> = name.chars().collect();
+    let ticket: Vec<char> = ticket.chars().collect();
     let mut found = Vec::new();
     let mut start = 0;
     while start < chars.len() {
         if let Some((_, end)) = token_at(&chars, start) {
+            start = end;
+            continue;
+        }
+        let end = start + ticket.len();
+        if !ticket.is_empty()
+            && chars[start..].starts_with(&ticket)
+            && boundary(start.checked_sub(1).and_then(|before| chars.get(before)))
+            && boundary(chars.get(end))
+        {
             start = end;
             continue;
         }

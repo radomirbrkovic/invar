@@ -137,7 +137,7 @@ pub fn report(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) 
             continue;
         }
         let shown = test.shown();
-        let ids = test_case_ids(test.name);
+        let ids = test_case_ids(test.name, ticket);
         let id = match ids.as_slice() {
             [] => {
                 notes.push(format!(
@@ -527,6 +527,21 @@ mod tests {
         )]);
         assert!(got.lines[1].starts_with("T1 not run (no test)"));
         assert_eq!(got.notes.len(), 1);
+    }
+
+    #[test]
+    fn a_ticket_that_looks_like_a_test_case_id_is_read_as_the_ticket() {
+        let got = report(
+            "T2-5",
+            &rows(),
+            &[
+                case("T2-5 T1: cancels [AC1.R1, AC2.T1]", Outcome::Passed, None),
+                case("T2-5 › T2: shows [AC3]", Outcome::Passed, None),
+            ],
+            1,
+        );
+        assert!(got.passed, "{:?} {:?}", got.lines, got.notes);
+        assert!(got.notes.is_empty());
     }
 
     #[test]

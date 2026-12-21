@@ -3777,8 +3777,8 @@ fn the_lines_the_test_skills_key_on_are_the_ones_the_cli_prints() {
     assert!(flat.contains("Run `invar test-plan check <TICKET>`."));
     assert!(flat.contains("**If its first line starts with `ok:`**, go on."));
     assert!(flat.contains(
-        "**`WRITTEN`** — run `invar test-plan check <TICKET>` again. If its first line starts \
-         with `ok:`"
+        "**`WRITTEN`** — run `invar test-plan check <TICKET>` again. - If its first line \
+         starts with `ok:`, show the e2e-writer's answer as it is"
     ));
     assert!(flat.contains("**Run no test**, and do not run `invar test-plan results` yourself."));
     let draft = markdown_example("agents/test-designer.md");
@@ -3951,4 +3951,28 @@ fn test_write_names_the_results_command_and_never_runs_it() {
          test cases passed"
     ));
     assert!(flat.contains("do not run `invar test-plan results` yourself"));
+    // The results line is the last step of the `ok:` branch, and `Otherwise` is the
+    // other branch of that same check.
+    let lines: Vec<&str> = body.lines().collect();
+    let at = |prefix: &str| {
+        lines
+            .iter()
+            .position(|line| line.starts_with(prefix))
+            .unwrap_or_else(|| panic!("{prefix}"))
+    };
+    let ok = at("  - If its first line starts with `ok:`, show the e2e-writer's answer");
+    let otherwise = at("  - Otherwise, show the check's output");
+    let results = lines
+        .iter()
+        .position(|line| line.contains("`invar test-plan results <TICKET> --results"))
+        .unwrap();
+    assert!(
+        ok < results && results < otherwise,
+        "{ok} {results} {otherwise}"
+    );
+    assert!(
+        lines[results + 1..otherwise]
+            .iter()
+            .all(|line| line.starts_with("    "))
+    );
 }

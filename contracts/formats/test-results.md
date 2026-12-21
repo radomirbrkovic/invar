@@ -224,7 +224,9 @@ names the one it is with that id. The token is:
 - a whole token, with the boundaries of §4;
 - and never inside a token of §4 or §4.1: where a criterion, case or transition token is, its
   characters hold no other token (D-12). `AC2.T3`, `ac2_t3` and `AC-2-T3` name the transition,
-  and no test case.
+  and no test case;
+- nor inside the test plan's ticket, where it is a token by §4.4: for the same reason, a ticket
+  `T2-5` holds no `T2`. So the reader is given the ticket.
 
 It does not depend on where it is in the name, because a runner adds to it: Playwright writes the
 describe chain first, `orders › cancel › SHOP-214 T2: …`.
@@ -234,6 +236,8 @@ describe chain first, `orders › cancel › SHOP-214 T2: …`.
 | `SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]` | `T3` |
 | `orders › cancel › SHOP-214 T2: …`, `SHOP-214 › T4: …`, `test_T5_cancels` | `T2`, `T4`, `T5` |
 | `T3 and T3 again` | `T3`: one id |
+| `T2-5 T1: …` and `T2-5 › T1: …`, with the ticket `T2-5` | `T1` |
+| `T2-5: …`, with the ticket `T2-5` | nothing |
 | `T2: covers what T3 covers` | **Several**: `T2` and `T3` |
 | `T03`, `T0`, `t3`, `T3x`, `AT3`, `AC2.T3`, `ac2_t3` | nothing |
 

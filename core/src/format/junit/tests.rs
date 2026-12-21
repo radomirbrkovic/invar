@@ -738,15 +738,32 @@ fn a_test_case_id_is_a_capital_t_and_a_number_as_a_whole_token() {
         ("T12", vec![12]),
         ("AC2 T3", vec![3]),
     ] {
-        assert_eq!(test_case_ids(name), expected, "{name}");
+        assert_eq!(test_case_ids(name, "SHOP-214"), expected, "{name}");
     }
     for name in [
         "T03", "T0", "t3", "T3x", "AT3", "AC2.T3", "ac2_t3", "AC-2-T3", "AC2T3", "T", "T 3",
     ] {
-        assert_eq!(test_case_ids(name), Vec::<u64>::new(), "{name}");
+        assert_eq!(test_case_ids(name, "SHOP-214"), Vec::<u64>::new(), "{name}");
     }
     // A case part that is not a token leaves `AC2`, and what follows is read on its own.
-    assert_eq!(test_case_ids("AC2.T03 T4"), vec![4]);
+    assert_eq!(test_case_ids("AC2.T03 T4", "SHOP-214"), vec![4]);
+}
+
+#[test]
+fn a_ticket_token_holds_no_test_case_id() {
+    // The ticket grammar allows `T2-5`: where it is a token, its `T2` is not read.
+    for (name, expected) in [
+        ("T2-5 T1: x [AC1]", vec![1]),
+        ("T2-5 › T1: x [AC1]", vec![1]),
+        ("T2-5: no test case id [AC1]", vec![]),
+        ("T2-5 T2: the id the ticket starts with [AC1]", vec![2]),
+        // Not the ticket's token: `T2-50` is another ticket, and holds `T2`.
+        ("T2-50 T1", vec![2, 1]),
+    ] {
+        assert_eq!(test_case_ids(name, "T2-5"), expected, "{name}");
+    }
+    // Under another ticket, `T2-5` holds `T2` as before.
+    assert_eq!(test_case_ids("T2-5 T1", "SHOP-214"), vec![2, 1]);
 }
 
 #[test]
