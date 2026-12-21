@@ -1,6 +1,6 @@
 //! The test plan: `.invar/tests/<TICKET>/test-plan.md` in a test repository.
 //!
-//! Implements `contracts/formats/test-plan.md` v1.1.0; section numbers and decision ids
+//! Implements `contracts/formats/test-plan.md` v1.3.0; section numbers and decision ids
 //! below (`§6.4`, `D-7`) point into it. This module reads one file, checks every rule
 //! that can be checked from the file alone (§4 to §7), and writes the approval back
 //! byte for byte. What a test plan is checked against, its source Plan and the lists of
@@ -19,8 +19,8 @@ use std::io;
 use std::path::Path;
 
 pub use source::{
-    COMMIT as SOURCE_COMMIT, KEYS as SOURCE_KEYS, PR as SOURCE_PR, REPOSITORY as SOURCE_REPOSITORY,
-    Source, parse_ref, value_problem,
+    CHECKSUM as SOURCE_CHECKSUM, COMMIT as SOURCE_COMMIT, KEYS as SOURCE_KEYS, PR as SOURCE_PR,
+    REPOSITORY as SOURCE_REPOSITORY, Source, parse_ref, value_problem,
 };
 pub use table::{Part, PlanRef, Row, RowId, list_of, parse_covers};
 
@@ -37,6 +37,8 @@ pub const FILE: &str = "test-plan.md";
 pub const SOURCE_FILE: &str = "source.md";
 /// Where it was read, beside it (§13.2).
 pub const SOURCE_REF_FILE: &str = "source.ref";
+/// What changed in the Plan at its last refresh, beside the test plan (§16, *from 1.3.0*).
+pub const CHANGES_FILE: &str = "changes.txt";
 
 /// The required heading, the body's first line, and the two optional ones, in order
 /// (§6.1).
@@ -190,6 +192,30 @@ impl TestPlan {
         self.header.approved_at = Some(at.to_owned());
         self.header.approved_checksum = Some(checksum.to_owned());
         Ok(())
+    }
+
+    /// Return the test plan to `draft` after its Plan was refreshed (§13.3): `Status`
+    /// and the three approval values emptied, their keys kept. The `Source-` lines and
+    /// the body are untouched (D-18).
+    pub fn reset_to_draft(&mut self) {
+        for (key, value) in [
+            (STATUS, "draft"),
+            (APPROVED_BY, ""),
+            (APPROVED_AT, ""),
+            (APPROVED_CHECKSUM, ""),
+        ] {
+            if let Some(line) = self
+                .header_lines
+                .iter_mut()
+                .find(|line| line.key() == Some(key))
+            {
+                line.set_value(value);
+            }
+        }
+        self.header.status = Status::Draft;
+        self.header.approved_by = None;
+        self.header.approved_at = None;
+        self.header.approved_checksum = None;
     }
 
     /// The file, byte for byte as read but for the values an approval wrote.

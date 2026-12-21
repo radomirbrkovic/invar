@@ -19,6 +19,11 @@ fn test_plan(rows: &str) -> TestPlan {
 /// The criteria of `plan-header.md` example 9.15: `AC1` with cases `R1` to `R4`, `AC2`
 /// with transitions `T1` to `T3`, and `AC3`.
 fn criteria() -> Vec<Criterion> {
+    criteria_of(|plan| plan.to_owned())
+}
+
+/// The criteria of 9.15 after `edit`.
+fn criteria_of(edit: impl Fn(&str) -> String) -> Vec<Criterion> {
     let doc = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../contracts/formats/plan-header.md"
@@ -27,7 +32,7 @@ fn criteria() -> Vec<Criterion> {
     let start = doc.find("### 9.15 ").unwrap();
     let from = doc[start..].find("````markdown\n").unwrap() + start + "````markdown\n".len();
     let to = doc[from..].find("\n````\n").unwrap() + from + 1;
-    Plan::parse(&doc[from..to]).unwrap().criteria()
+    Plan::parse(&edit(&doc[from..to])).unwrap().criteria()
 }
 
 fn id(text: &str) -> PlanRef {
@@ -102,4 +107,118 @@ fn a_dash_row_on_a_case_leaves_its_criterion_alone() {
         Standing::Excluded("covered by the locked tests".into())
     );
     assert_eq!(standing_of(&plan, "AC1"), Standing::Neither);
+}
+
+// --- §16.4: what changed ----------------------------------------------------------
+
+use super::diff::{Change, changes};
+
+fn changed_ids(edit: impl Fn(&str) -> String) -> Vec<(String, &'static str)> {
+    changes(&criteria(), &criteria_of(edit))
+        .into_iter()
+        .map(|(id, change)| {
+            let kind = match change {
+                Change::Changed { .. } => "changed",
+                Change::Added { .. } => "added",
+                Change::Removed { .. } => "removed",
+            };
+            (id.to_string(), kind)
+        })
+        .collect()
+}
+
+#[test]
+fn the_same_plan_has_no_change() {
+    assert!(changed_ids(|plan| plan.to_owned()).is_empty());
+}
+
+#[test]
+fn whitespace_and_text_outside_the_criteria_change_nothing() {
+    let ids = changed_ids(|plan| {
+        plan.replace(
+            "- AC3: Given an order I cancelled,",
+            "- AC3:   Given  an order I cancelled,",
+        )
+        .replace("| R1   | pending | no   |", "|R1|pending|no|")
+        .replace(
+            "pending --> cancelled: T1 cancel, unpaid",
+            "pending  -->  cancelled:  T1 cancel,   unpaid",
+        )
+        .replace("Soft-deleting the order", "Archiving the order")
+    });
+    assert!(ids.is_empty(), "{ids:?}");
+}
+
+#[test]
+fn a_criterion_is_changed_by_its_statement_alone() {
+    let ids =
+        changed_ids(|plan| plan.replace("listed with status `cancelled`", "listed as cancelled"));
+    assert_eq!(ids, [("AC3".to_owned(), "changed")]);
+}
+
+#[test]
+fn a_transition_is_changed_by_its_states_or_its_label() {
+    let ids = changed_ids(|plan| {
+        plan.replace(
+            "pending --> cancelled: T1 cancel, unpaid",
+            "pending --> void: T1 cancel, unpaid",
+        )
+        .replace(
+            "shipped --> shipped: T3 cancel refused",
+            "shipped --> shipped: T3 refused",
+        )
+    });
+    assert_eq!(
+        ids,
+        [
+            ("AC2.T1".to_owned(), "changed"),
+            ("AC2.T3".to_owned(), "changed")
+        ]
+    );
+}
+
+#[test]
+fn transitions_and_criteria_added_are_named() {
+    let ids = changed_ids(|plan| {
+        plan.replace(
+            "      shipped --> shipped: T3 cancel refused\n",
+            "      shipped --> shipped: T3 cancel refused\n      cancelled --> cancelled: T4 cancel again\n",
+        )
+        .replace(
+            "## Implementation context",
+            "- AC4: Given a cancelled order, when I open it, then no Cancel button is shown.\n\n\
+             ## Implementation context",
+        )
+    });
+    assert_eq!(
+        ids,
+        [("AC2.T4".to_owned(), "added"), ("AC4".to_owned(), "added")]
+    );
+}
+
+#[test]
+fn transitions_and_criteria_removed_are_named() {
+    let ids = changed_ids(|plan| {
+        let start = plan.find("- AC3:").unwrap();
+        let end = plan.find("## Implementation context").unwrap();
+        format!("{}{}", &plan[..start], &plan[end..])
+            .replace("      shipped --> shipped: T3 cancel refused\n", "")
+    });
+    assert_eq!(
+        ids,
+        [
+            ("AC2.T3".to_owned(), "removed"),
+            ("AC3".to_owned(), "removed")
+        ]
+    );
+}
+
+#[test]
+fn a_renamed_column_changes_every_row_of_its_table() {
+    let ids = changed_ids(|plan| plan.replace("| actor      |", "| who        |"));
+    let rows: Vec<_> = ["AC1.R1", "AC1.R2", "AC1.R3", "AC1.R4"]
+        .into_iter()
+        .map(|id| (id.to_owned(), "changed"))
+        .collect();
+    assert_eq!(ids, rows);
 }

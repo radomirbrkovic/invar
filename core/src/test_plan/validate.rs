@@ -3,7 +3,7 @@
 
 use crate::diagnostics::Diagnostics;
 use crate::format::config::{Config, TESTS_SECTION_EXAMPLE};
-use crate::format::test_plan::{SOURCE_KEYS as KEYS, TestPlan};
+use crate::format::test_plan::{SOURCE_CHECKSUM, SOURCE_KEYS as KEYS, TestPlan};
 use crate::fs::ProjectRoot;
 
 use super::{Paths, Problems, ReadError, Stored, coverage, read_text, stored};
@@ -96,12 +96,21 @@ pub(super) fn against_source(plan: &TestPlan, stored: &Stored, found: &mut Diagn
     let header = &plan.header().source;
     for ((key, written), recorded) in KEYS.iter().zip(header.values()).zip(stored.source.values()) {
         if written != recorded {
+            let changed = if *key == SOURCE_CHECKSUM {
+                format!(
+                    ". The stored Plan is another one: `invar test-plan diff {}` says what \
+                     changed in it (test-plan.md §16)",
+                    plan.header().ticket
+                )
+            } else {
+                String::new()
+            };
             found.at(
                 plan.source_line(key),
                 format!(
                     "`{key}` is `{written}`, and source.ref says `{recorded}`: the test plan \
                      names the Plan it was written from, so copy the value from source.ref \
-                     (test-plan.md §8)"
+                     (test-plan.md §8){changed}"
                 ),
             );
         }

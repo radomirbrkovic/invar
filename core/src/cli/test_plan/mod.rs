@@ -14,6 +14,7 @@ use super::plan::target;
 
 mod approve;
 mod check;
+mod diff;
 mod results;
 mod source;
 mod validate;
@@ -27,9 +28,11 @@ pub enum Command {
     /// and stores it, byte for byte, with where it was read. The Plan must be approved
     /// and unchanged since, and be the ticket's. Under an approved test plan only the
     /// pair its `Source-` lines name is stored, to restore a missing or damaged one; any
-    /// other is refused, naming both checksums: refreshing an approved test plan is
-    /// #241's. Prints `stored`, `unchanged`, `restored`, or `replaced` with the earlier
-    /// checksum and the new one.
+    /// other is refused, naming both checksums, unless `--refresh` is given: then the test
+    /// plan returns to draft, keeping its `Source-` lines, and the new Plan is stored.
+    /// Prints `stored`, `unchanged`, `restored`, `refreshed`, or `replaced` with the
+    /// earlier checksum and the new one; then `previous: …` when the test plan was written
+    /// for another Plan than the stored one.
     Source(source::Args),
 
     /// Check a test plan: its form, its source files, its values against the `tests`
@@ -74,6 +77,18 @@ pub enum Command {
     /// or `several`. Tests of the ticket that no row counts are notes on stderr. Exits 0
     /// when every test case passed, 1 otherwise; a refusal is an `error:` on stderr.
     Results(results::Args),
+
+    /// Say what changed in the Plan since the test plan was written for it: by id, the
+    /// criteria, case rows and transitions added, removed or changed, each with the test
+    /// cases that cover it or the `-` row that excludes it (test-plan.md §16).
+    ///
+    /// The previous Plan is `--previous`, fetched at the test plan's `Source-commit`, and
+    /// is used only when its `Approved-checksum` is the test plan's `Source-checksum`.
+    /// Without it, `changes.txt` written for the stored Plan is printed, or the Plan is
+    /// looked for in this repository's history. Writes what it found to
+    /// `.invar/tests/<TICKET>/changes.txt`. Exits 0 whatever changed; a refusal is an
+    /// `error:` on stderr.
+    Diff(diff::Args),
 }
 
 pub fn run(command: Command) -> Result<ExitCode> {
@@ -83,6 +98,7 @@ pub fn run(command: Command) -> Result<ExitCode> {
         Command::Approve(args) => approve::run(args).map(|()| ExitCode::SUCCESS),
         Command::Check(args) => check::run(args).map(|()| ExitCode::SUCCESS),
         Command::Results(args) => results::run(args),
+        Command::Diff(args) => diff::run(args).map(|()| ExitCode::SUCCESS),
     }
 }
 

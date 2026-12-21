@@ -51,34 +51,36 @@ pub enum Standing {
 pub fn standings(plan: &TestPlan, criteria: &[Criterion]) -> Vec<(PlanRef, Standing)> {
     plan_ids(criteria)
         .into_iter()
-        .map(|id| {
-            let covering: Vec<String> = plan
-                .rows()
-                .iter()
-                .filter(|row| row.id != RowId::Excluded)
-                .filter(|row| {
-                    row.covers.iter().any(|named| match id.part {
-                        // A criterion, by any of its ids.
-                        None => named.criterion == id.criterion,
-                        // A case or a transition, only by name.
-                        Some(_) => *named == id,
-                    })
-                })
-                .map(|row| row.id.to_string())
-                .collect();
-            let excluding = plan
-                .rows()
-                .iter()
-                .filter(|row| row.id == RowId::Excluded)
-                .find(|row| row.covers.iter().any(|named| named.excludes(&id)));
-            let standing = match (covering.is_empty(), excluding) {
-                (false, _) => Standing::Covered(covering),
-                (true, Some(row)) => Standing::Excluded(row.test.clone()),
-                (true, None) => Standing::Neither,
-            };
-            (id, standing)
-        })
+        .map(|id| (id, standing_of(plan, &id)))
         .collect()
+}
+
+/// How `id` stands in the test plan, whether or not the source Plan has it (§8, D-7).
+pub(super) fn standing_of(plan: &TestPlan, id: &PlanRef) -> Standing {
+    let covering: Vec<String> = plan
+        .rows()
+        .iter()
+        .filter(|row| row.id != RowId::Excluded)
+        .filter(|row| {
+            row.covers.iter().any(|named| match id.part {
+                // A criterion, by any of its ids.
+                None => named.criterion == id.criterion,
+                // A case or a transition, only by name.
+                Some(_) => named == id,
+            })
+        })
+        .map(|row| row.id.to_string())
+        .collect();
+    let excluding = plan
+        .rows()
+        .iter()
+        .filter(|row| row.id == RowId::Excluded)
+        .find(|row| row.covers.iter().any(|named| named.excludes(id)));
+    match (covering.is_empty(), excluding) {
+        (false, _) => Standing::Covered(covering),
+        (true, Some(row)) => Standing::Excluded(row.test.clone()),
+        (true, None) => Standing::Neither,
+    }
 }
 
 /// The problems of §8 that need the source Plan: ids it does not have, and ids neither

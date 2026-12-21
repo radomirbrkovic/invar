@@ -9,6 +9,7 @@
 pub mod approve;
 pub mod check;
 mod coverage;
+pub mod diff;
 pub mod results;
 pub mod source;
 mod stored;
@@ -21,7 +22,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::diagnostics::Diagnostics;
-use crate::format::test_plan::{FILE, SOURCE_FILE, SOURCE_REF_FILE, Status, TESTS_DIR};
+use crate::format::test_plan::{
+    CHANGES_FILE, FILE, SOURCE_FILE, SOURCE_REF_FILE, Status, TESTS_DIR,
+};
 use crate::format::values::is_ticket;
 use crate::fs::ProjectRoot;
 
@@ -35,6 +38,8 @@ pub struct Paths {
     pub test_plan: PathBuf,
     pub source: PathBuf,
     pub source_ref: PathBuf,
+    /// `changes.txt`, what `invar test-plan diff` wrote (§16).
+    pub changes: PathBuf,
 }
 
 impl Paths {
@@ -49,6 +54,7 @@ impl Paths {
             test_plan: dir.join(FILE),
             source: dir.join(SOURCE_FILE),
             source_ref: dir.join(SOURCE_REF_FILE),
+            changes: dir.join(CHANGES_FILE),
             dir,
         })
     }
