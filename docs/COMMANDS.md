@@ -181,16 +181,23 @@ from the application's pull request with `gh api`, store it with
 which writes the draft test plan and runs
 [`invar test-plan validate`](#invar-test-plan-validate) until it passes.
 
-- **Usage**: `/invar:test-plan <ticket> <pull request link>`
+- **Usage**: `/invar:test-plan <ticket> <pull request link> [--refresh]`
 - **Who runs it**: you, the tester.
 - **When**: once the Plan is approved in the application's pull request, and before
   `/invar:done` removes it there. Again with the same link to restore the stored Plan.
-- **Flags**: none.
-- **Reads**: the pull request's head commit and the Plan at it, through `gh api`; the
-  stored Plan, `AI_CONTEXT.md`, the `tests` section of `invar.yaml` and the existing
-  tests (the agent).
-- **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref` (the command), and the
-  draft `.invar/tests/<TICKET>/test-plan.md` (the agent). The fetched Plan goes to a
+  With `--refresh`, after the Plan was revised and approved again.
+- **Flags**:
+  - `--refresh`: fetch the Plan again from the pull request's current head. If it
+    changed, [`invar test-plan source --refresh`](#invar-test-plan-source) stores it and
+    returns the test plan to draft; the Plan the test plan was approved for is fetched at
+    its old commit, [`invar test-plan diff`](#invar-test-plan-diff) says what changed, and
+    the test-designer updates only the rows it touches. You approve the test plan again.
+- **Reads**: the pull request's head commit and the Plan at it, through `gh api`; with
+  `--refresh`, the Plan at the test plan's `Source-commit` too; the stored Plan,
+  `AI_CONTEXT.md`, the `tests` section of `invar.yaml` and the existing tests (the agent).
+- **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref` (the command), with
+  `--refresh` the test plan's `Status` and approval values and `changes.txt`, and the
+  draft `.invar/tests/<TICKET>/test-plan.md` (the agent). The fetched Plans go to a
   temporary directory outside the repository, removed afterwards.
 
 ### `/invar:test-approve`
@@ -597,21 +604,29 @@ values come from are the `tests` section of `invar.yaml`
 Store the approved Plan a test plan is written from, byte for byte, and where it was
 read. The Plan must be approved and unchanged since, and be the ticket's. Under an
 approved test plan only the pair its `Source-` lines name is written, which restores a
-deleted or damaged one; any other is refused, naming both checksums. Prints `stored`,
-`unchanged`, `restored`, or `replaced` with the earlier checksum and the new one.
+deleted or damaged one; any other is refused, naming both checksums, unless `--refresh`
+is given. Prints `stored`, `unchanged`, `restored`, or `refreshed` or `replaced` with the
+earlier checksum and the new one; then `previous: <repository>#<pr> at <commit>
+(<checksum>)` when the test plan was written for another Plan than the stored one.
 
-- **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA>`
+- **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA> [--refresh]`
 - **Who runs it**: `/invar:test-plan`, which fetches the Plan from the application's
   pull request; you.
 - **When**: before the test plan is written, when the Plan of a draft test plan
-  changes, and to restore the source files of an approved one.
+  changes, to restore the source files of an approved one, and with `--refresh` when the
+  Plan of an approved one changed.
 - **Flags**:
   - `--plan <PATH>`: the Plan as fetched from the pull request.
   - `--repository <OWNER/REPO>`: the application repository.
   - `--pr <N>`: the number of the pull request.
   - `--commit <SHA>`: the commit the Plan was read at, 40 or 64 hex digits.
+  - `--refresh`: under an approved test plan, store a new Plan and return the test plan
+    to draft: `Status: draft` and the approval values emptied, the `Source-` lines and the
+    body kept. With the Plan the test plan already names, it prints `unchanged` and writes
+    nothing. Under a draft or no test plan it changes nothing.
 - **Reads**: the Plan at `--plan`, and `test-plan.md` for its `Status`.
-- **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref`, as a pair
+- **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref`, as a pair; with
+  `--refresh`, first the header of `test-plan.md`
   ([`test-plan.md`](../contracts/formats/test-plan.md) §13).
 
 ### `invar test-plan validate`
@@ -663,6 +678,30 @@ the test plan's body.
 - **Flags**: none.
 - **Reads**: `test-plan.md`, `source.md` and `source.ref`.
 - **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §5.4).
+
+### `invar test-plan diff`
+
+What changed in the Plan since the test plan was written for it: by id, the criteria,
+case rows and transitions added, removed or changed, each with the test cases that cover
+it or the `-` row that excludes it. The previous Plan is the one whose checksum is the
+test plan's `Source-checksum`, and no other. Without `--previous`, it prints
+`changes.txt` when that was written for the stored Plan, or looks for the previous Plan in
+this repository's history; if neither has it, it says the previous Plan is not available
+and that every row is to be reviewed.
+
+- **Usage**: `invar test-plan diff <TICKET> [--previous <PATH>]`
+- **Who runs it**: `/invar:test-plan --refresh`; the test-designer agent; you, before
+  approving a refreshed test plan.
+- **When**: after `invar test-plan source --refresh` stored a new Plan.
+- **Flags**:
+  - `--previous <PATH>`: the Plan the test plan was written for, as fetched at its
+    `Source-commit`. Refused unless it is approved, unchanged since, and its checksum is
+    the test plan's `Source-checksum`.
+- **Exit code**: 0 whatever changed; a refusal is an `error: …` on stderr, and exits 1.
+- **Reads**: `test-plan.md`, `source.md`, `source.ref`, `changes.txt`, the Plan at
+  `--previous`, and with no other source this repository's git history.
+- **Writes**: `.invar/tests/<TICKET>/changes.txt`, what it printed after comparing two
+  Plans ([`test-plan.md`](../contracts/formats/test-plan.md) §16).
 
 ### `invar test-plan results`
 

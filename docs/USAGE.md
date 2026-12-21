@@ -960,13 +960,54 @@ brackets have to agree with the row: a test whose bracket differs is not counted
 and is reported. A describe block may add to the name (`orders › cancel › SHOP-214 T3: …`),
 and the ticket may be the describe block itself (`SHOP-214 › T3: …`).
 
-**After the Plan changed.** Under a draft test plan, `/invar:test-plan` again stores the
-new Plan, and the test-designer revises the draft, keeping the rows that still fit. Under
-an approved one, a different Plan is refused, naming both checksums; refreshing an approved test plan comes later. Running it again with the same
-link restores a stored Plan that was deleted or damaged.
+**When the Plan changes.** Review comments can return the Plan to draft in the
+application's pull request; the developer revises it and approves it again. Your test
+plan was approved for the old version, and testing it without knowing is what this step
+prevents:
+
+1. **`/invar:test-plan SHOP-214 https://github.com/example/shop/pull/88 --refresh`**. It
+   fetches the Plan again from the pull request's current head. If it is the Plan your
+   test plan names, it says so and stops. Otherwise `invar test-plan source --refresh`
+   stores it and returns your test plan to **draft**: `Status: draft` and the approval
+   values emptied, nothing else changed. Its `Source-` lines still name the old Plan.
+2. It then fetches the old Plan at the commit those lines name, and
+   `invar test-plan diff SHOP-214` lists, by id, the criteria, case rows and transitions
+   added, removed or changed, each with the test cases that cover it:
+
+   ```
+   diff: SHOP-214 — sha256:a1214471… (example/shop#88 at b479e652…) → sha256:ca5eb81a… (example/shop#88 at 9d2e5f04…): 1 changed, 1 added, 0 removed
+   previous Plan: given with `--previous`, its checksum the test plan's `Source-checksum`
+   changed AC1.R2, covered by T2
+     was: status=pending | paid=yes | actor=owner | → response=403 | → stock=unchanged
+     now: status=pending | paid=yes | actor=owner | → response=409 | → stock=unchanged
+   added AC1.R5, covered by nothing
+     now: status=cancelled | paid=no | actor=owner | → response=409 | → stock=unchanged
+   ```
+
+   The old Plan is used only if its checksum is the one your test plan was approved for.
+   **If the old commit is gone** (a force-push, a rebase, a branch deleted after the
+   merge), `invar` looks for that Plan in this repository's own history: the
+   `source.md` you committed with the approved test plan. If neither has it, `diff` says
+   the previous Plan is not available, and the whole test plan is to be reviewed.
+3. The **test-designer** changes only the rows those ids touch, and the notes that
+   describe them, copies the new `Source-` lines, and leaves everything else as it was.
+   What `diff` printed is kept in `.invar/tests/SHOP-214/changes.txt`, so
+   `invar test-plan diff SHOP-214` shows it again while you read the draft.
+4. **Approve it again** with `/invar:test-approve SHOP-214`, and run
+   `/invar:test-write SHOP-214`: the e2e-writer updates the tests already written for a
+   row instead of adding a second one, and lists the tests of rows that no longer exist as
+   `Stale:` for you to remove or keep.
+
+Until you approve again, `invar test-plan check` and `results` refuse the test plan, and
+name a **stale source** if the stored Plan is not the one it was approved for. Without
+`--refresh`, a different Plan under an approved test plan is still refused, naming both
+checksums; under a draft, `/invar:test-plan` stores it as before. Running it with the same
+link restores a stored Plan that was deleted or damaged. After `/invar:done` the pull
+request's head has no Plan, so `--refresh` stops there too: refresh before the cycle is
+closed.
 
 Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`,
-`check` and `results` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
+`check`, `results` and `diff` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
 The format is [`contracts/formats/test-plan.md`](../contracts/formats/test-plan.md).
 
 ## Commands you may run in a terminal
