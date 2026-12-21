@@ -85,25 +85,30 @@ write them. Do not read `node_modules/`.
 **The title of every test is fixed**, because the results are read from it:
 
 ```
-T<n>: <what it shows, in a few words> [<the row's covers>]
+<TICKET> T<n>: <what it shows, in a few words> [<the row's covers>]
 ```
 
-- `T<n>` first, then `:` and a space: the id of its row, exactly.
+- The ticket first, exactly as the test plan's `Ticket` writes it (`SHOP-214`), then a
+  space, `T<n>`, `:` and a space: the id of its row, exactly. Every test plan counts from
+  `T1`, so the ticket is what tells this ticket's `T1` from another's in a report of the
+  whole suite.
 - The ids in brackets are **exactly the row's `covers`**, in the same order, separated
   by `, `. Not fewer, not more, not reordered: a report compares the title with the test
   plan, and a title that disagrees with it is reported.
-- One test per row. No other `T<n>` anywhere in the title.
+- That bracket is the **last** `[…]` of the title: only it is read for the covers, so no
+  other bracket comes after it. A tag the conventions put in the title may follow it.
+- One test per row. No other `T<n>` anywhere in the title, and no other ticket.
 
 **The tags** are the row's `type`, `area`, `level` and `run`, written as the conventions
 say this repository tags a test. Never in the title, unless the conventions put them
 there.
 
 An illustration only: the conventions, not this example, say what framework and
-spelling the repository uses. Row `T2` of a test plan, covering `AC1.R2, AC2.T2`, tagged
+spelling the repository uses. Row `T2` of SHOP-214's test plan, covering `AC1.R2, AC2.T2`, tagged
 `api`, `orders`, `regression`, `ci`, in made-up syntax:
 
 ```
-test "T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]"
+test "SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2]"
     tags: api, orders, regression, ci
     order = create_order(status: "pending", paid: true)
     stock = stock_of(order.items)

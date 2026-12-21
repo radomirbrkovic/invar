@@ -3640,7 +3640,8 @@ fn the_e2e_writer_answers_written_with_files_and_run_places_or_blocked() {
 fn the_e2e_writers_titles_carry_the_rows_id_and_exactly_its_covers() {
     let (_, body) = frontmatter("agents/e2e-writer.md");
     let flat = one_line(&body);
-    assert!(body.contains("T<n>: <what it shows, in a few words> [<the row's covers>]"));
+    assert!(body.contains("<TICKET> T<n>: <what it shows, in a few words> [<the row's covers>]"));
+    assert!(flat.contains("That bracket is the **last** `[…]` of the title"));
     assert!(
         flat.contains("The ids in brackets are **exactly the row's `covers`**, in the same order")
     );
@@ -3653,7 +3654,8 @@ fn the_e2e_writers_titles_carry_the_rows_id_and_exactly_its_covers() {
                 .and_then(|rest| rest.strip_suffix('"'))
         })
         .expect("the example test");
-    let (id, rest) = title.split_once(": ").unwrap();
+    let (head, rest) = title.split_once(": ").unwrap();
+    let id = head.strip_prefix("SHOP-214 ").expect("the ticket first");
     let covers = rest.rsplit_once(" [").unwrap().1.strip_suffix(']').unwrap();
     let example = markdown_example("agents/test-designer.md");
     let row: Vec<&str> = example
@@ -3778,7 +3780,7 @@ fn the_lines_the_test_skills_key_on_are_the_ones_the_cli_prints() {
         "**`WRITTEN`** — run `invar test-plan check <TICKET>` again. If its first line starts \
          with `ok:`"
     ));
-    assert!(flat.contains("**Run no test.**"));
+    assert!(flat.contains("**Run no test**, and do not run `invar test-plan results` yourself."));
     let draft = markdown_example("agents/test-designer.md");
     let approved = contract_block("test-plan.md", "12.2", "```");
     let draft_body = &draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..];
@@ -3897,4 +3899,56 @@ fn the_e2e_writers_illustration_asserts_what_its_case_row_says() {
          fixtures** a test needs, only where the conventions put them. No other file."
     ));
     assert!(!flat.contains("outside the test directory"));
+}
+
+#[test]
+fn the_e2e_writers_example_title_passes_its_row_in_invar_test_plan_results() {
+    // The title the writer learns from is one `invar test-plan results` matches: row T2
+    // of the designer's example, approved as contract 12.2, in a JUnit report.
+    let (_, body) = frontmatter("agents/e2e-writer.md");
+    let title = body
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("test \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+        })
+        .unwrap();
+    let (dir, _) = test_repository();
+    let draft = markdown_example("agents/test-designer.md");
+    let approved = contract_block("test-plan.md", "12.2", "```");
+    let draft_body = &draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..];
+    fs::write(
+        dir.path().join(".invar/tests/SHOP-214/test-plan.md"),
+        format!("{approved}{draft_body}"),
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("junit.xml"),
+        format!(
+            "<testsuites><testsuite name=\"orders/cancel.spec.ts\"><testcase name=\"{title}\" \
+             classname=\"orders/cancel.spec.ts\"/></testsuite></testsuites>"
+        ),
+    )
+    .unwrap();
+    let out = invar_in(
+        dir.path(),
+        &["test-plan", "results", "SHOP-214", "--results", "junit.xml"],
+    );
+    assert!(
+        out.contains(&format!(
+            "T2 passed: {title} (orders/cancel.spec.ts), 1 run"
+        )),
+        "{out}"
+    );
+}
+
+#[test]
+fn test_write_names_the_results_command_and_never_runs_it() {
+    let (_, body) = frontmatter("skills/test-write/SKILL.md");
+    let flat = one_line(&body);
+    assert!(flat.contains(
+        "`invar test-plan results <TICKET> --results <the JUnit report of the run>` says which \
+         test cases passed"
+    ));
+    assert!(flat.contains("do not run `invar test-plan results` yourself"));
 }
