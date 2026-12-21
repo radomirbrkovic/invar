@@ -29,7 +29,7 @@ few words; which existing tests you extend; any warning `validate` printed>
 ```
 
 After a change of the Plan (step 4a), the lines say instead what changed: each id `diff`
-named, and the row you changed, added or removed for it, or that the row needed no
+named, and the row you changed, added or retired for it, or that the row needed no
 change.
 
 ```
@@ -160,11 +160,20 @@ the Plan since the test plan was written for it.
 - **`diff: <TICKET> — … changed, … added, … removed`**: the Plan changed. Change **only**
   what its lines name:
   - a `changed` id: the rows that cover it, if the new text changes what they test;
-  - an `added` id: a new test case row, after the last one, or a `-` row that says why it
-    is not covered;
-  - a `removed` id: take it out of every `covers`; a test case row left covering nothing
-    is removed, and the rows after it take the next ids, since ids are contiguous. Say so
-    in your answer: their tests are titled with their old ids.
+  - an `added` id: a new test case row, after the last row, with the next id after the
+    last row's, retired rows included; or a `-` row that says why it is not covered;
+  - a `removed` id: take it out of every `covers`. A test case row left covering nothing
+    is **retired**, never deleted: keep its id, write `-` in `covers`, empty `type`,
+    `area`, `level` and `run`, and give the reason in `test`, such as
+    `| T4 | - |  |  |  | removed: AC1.R3 is no longer in the Plan |  |`. No id moves:
+    a test is matched to its row by its id, and the e2e-writer reports the retired row's
+    test as stale. Take out the note on the retired test case: there is no test to write
+    for it.
+
+  A retired row stays retired, in this run and every later one. Never delete it, never
+  give its id to another row, and never make it a test case again, even when the Plan
+  brings back the id it covered: that id gets a new row, with the next id. `validate`
+  refuses a deleted one as a gap in the ids.
 
   Keep every other row, and every note, **byte for byte**. But a note that describes a row
   you changed is changed with it: if a case now gives 409, the note on its test case says
@@ -172,7 +181,8 @@ the Plan since the test plan was written for it.
   names the Plan the test plan was written for, and `validate` refuses it until they match.
 - **`the previous Plan is not available`**: what changed cannot be known. Review every row
   and note against `source.md` as in step 3, keep what still fits, and copy the four
-  `Source-` lines from `source.ref`.
+  `Source-` lines from `source.ref`. A row that no longer fits is retired as above, and a
+  new row takes the next id: no id moves here either.
 - **`the test plan names the stored Plan`**: the Plan did not change. Keep the tester's
   rows and notes that still fit `source.md`, and change only what `validate` refuses.
 

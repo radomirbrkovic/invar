@@ -64,7 +64,9 @@ table is the whole of your work:
 - a row with an id `T<n>` is one test to write; `covers` are the ids of the Plan it
   covers; `type`, `area`, `level` and `run` are its tags;
 - `test` is `new`, for a new test file, or the path of an existing test to **extend**;
-- a row with id `-` is left out on purpose, and you write nothing for it.
+- a row with id `-` is left out on purpose, and you write nothing for it;
+- a row with an id `T<n>` and `-` in `covers` is **retired**: it is a test case no longer,
+  and you write nothing for it.
 
 Read its `## Notes for the writer`, and follow them. Read
 `.invar/tests/<TICKET>/source.md`, the Plan, for what each covered id means: the
@@ -90,8 +92,9 @@ Plan changed, and its tests written before. Search the `dir` of the `tests` sect
   test, its body and its title's bracket, to what the row and the Plan say now. Never add
   a second test for the row: two tests of one test case are reported, and neither is
   chosen.
-- **A test whose `T<n>` the table no longer has**: change nothing in it, and list it in
-  your answer as `Stale: T<n> <file>`. Never delete it: the tester decides.
+- **A test whose `T<n>` is a retired row, or one the table no longer has**: change nothing
+  in it, and list it in your answer as `Stale: T<n> <file>`. Never delete it: the tester
+  decides.
 
 Then, for each row without a test:
 
