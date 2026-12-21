@@ -30,6 +30,7 @@ mod plan;
 mod pr_body;
 mod results;
 mod review_input;
+mod review_pr;
 mod test_plan;
 
 #[derive(Debug, Parser)]
@@ -95,6 +96,15 @@ pub enum Command {
     /// unapproved specification proves nothing. Advisory: `done` does not
     /// depend on it, and no hook runs it.
     ReviewInput(review_input::Args),
+    /// Review a pull request at its head, for `/invar:review --pr` (#234).
+    ///
+    /// `remote` names the remote of the pull request's repository; `worktree` checks
+    /// what the skill fetched and makes a worktree of the head that runs nothing of it;
+    /// `payload` builds the one review to post from the reviewer's report, `event`
+    /// always `COMMENT`; `remove` removes the worktree. No network: the skill reads
+    /// GitHub and fetches.
+    #[command(subcommand)]
+    ReviewPr(review_pr::Command),
     /// Close a cycle: delete the Plan directory, and stage the deletion (§12).
     ///
     /// The only command that deletes a Plan. A Plan that reached the main
@@ -172,6 +182,7 @@ impl Cli {
             Command::Acceptance(command) => acceptance::run(command).map(|()| ExitCode::SUCCESS),
             Command::PrBody(args) => pr_body::run(args).map(|()| ExitCode::SUCCESS),
             Command::ReviewInput(args) => review_input::run(args).map(|()| ExitCode::SUCCESS),
+            Command::ReviewPr(command) => review_pr::run(command).map(|()| ExitCode::SUCCESS),
             Command::Done(args) => done::run(args).map(|()| ExitCode::SUCCESS),
             Command::Context(command) => context::run(command).map(|()| ExitCode::SUCCESS),
             Command::Cycle(command) => cycle::run(command).map(|()| ExitCode::SUCCESS),

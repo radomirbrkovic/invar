@@ -1,5 +1,7 @@
 === invar review input: SHOP-214 ===
 The Plan below was approved by rade on 2026-10-05 and has not changed since. Judge the branch against it and the binding context, and nothing else: each acceptance criterion `met`, `not met` or `unclear`, with file:line evidence; every invariant of BUSINESS_CONTEXT.md the change appears to break, whether the Plan names it or not; changes outside Scope.
+Commit reviewed: <commit>
+Plan checksum: sha256:f67297331c657c56a31e4d512ac2175b580bc9a974af0eba1f459d7742310e56
 
 === Plan: Intent ===
 

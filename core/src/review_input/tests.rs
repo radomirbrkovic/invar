@@ -23,6 +23,7 @@ fn render(plan: &Plan, binding: &Binding, base: &str, diff: &Diff, tests: &Tests
         diff,
         tests,
         &TestChanges::NotSet,
+        &reviewed(),
     )
 }
 
@@ -36,7 +37,16 @@ fn render_tests(changes: &TestChanges) -> String {
         &Diff::Full("diff --git a/x b/x\n".to_owned()),
         &NONE,
         changes,
+        &reviewed(),
     )
+}
+
+/// The commit of every rendered example.
+fn reviewed() -> super::Reviewed {
+    super::Reviewed {
+        commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+        notes: Vec::new(),
+    }
 }
 use crate::pr_body::acceptance::{Locked, LockedFile, Tests};
 

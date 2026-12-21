@@ -12,6 +12,8 @@ use std::process::Command;
 
 use crate::calendar::civil_from_days;
 
+pub mod review;
+
 #[cfg(test)]
 mod tests;
 

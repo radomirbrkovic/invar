@@ -201,6 +201,27 @@ pub fn load_binding(root: &ProjectRoot) -> Result<Binding, ContextError> {
     Ok(Binding { files })
 }
 
+/// The names of both context files, in the order [`load_binding`] reads them.
+pub fn binding_names() -> [&'static str; 2] {
+    [FILES[0].name, FILES[1].name]
+}
+
+/// Both context files from their texts, as `text_of` gives them for each name: `None`
+/// when the file is not there. For a review against another commit's context
+/// (`review-input --base`, #234), whose files are read from git, not from disk.
+pub fn binding_from_texts(text_of: impl Fn(&str) -> Option<String>) -> Binding {
+    Binding {
+        files: FILES
+            .iter()
+            .map(|spec| File {
+                name: spec.name,
+                label: spec.label,
+                state: text_of(spec.name).map_or(State::Absent, |text| classify(&text)),
+            })
+            .collect(),
+    }
+}
+
 /// A file that is not there is [`State::Absent`]. Any other reason it cannot
 /// be read is an error: "cannot tell" must not be taken for "not there", or a
 /// permissions problem would quietly drop the invariants.

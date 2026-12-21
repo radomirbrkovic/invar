@@ -268,8 +268,19 @@ pub fn parse_numstat(text: &str) -> Vec<FileStat> {
 /// The review input. A pure function of its arguments: nothing here reads the
 /// clock, the environment or the file system.
 ///
+/// What is reviewed, beside the Plan: the commit, and notes on what was read from
+/// where (#234).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Reviewed {
+    /// The commit `HEAD` names.
+    pub commit: String,
+    /// One line each, after the header.
+    pub notes: Vec<String>,
+}
+
 /// The caller decides that the Plan may be reviewed against — approved, and
 /// unchanged since (`plan check`) — exactly as for `pr-body`.
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     plan: &Plan,
     binding: &Binding,
@@ -278,6 +289,7 @@ pub fn render(
     diff: &Diff,
     tests: &Tests,
     test_changes: &TestChanges,
+    reviewed: &Reviewed,
 ) -> String {
     let header = plan.header();
     let mut out = String::new();
@@ -298,6 +310,19 @@ pub fn render(
             ""
         },
     );
+
+    let _ = writeln!(
+        out,
+        "Commit reviewed: {}\nPlan checksum: {}",
+        reviewed.commit,
+        header
+            .approved_checksum
+            .as_deref()
+            .unwrap_or("(not approved)")
+    );
+    for note in &reviewed.notes {
+        let _ = writeln!(out, "Note: {note}");
+    }
 
     for heading in SECTIONS {
         write_section(&mut out, plan, heading);
