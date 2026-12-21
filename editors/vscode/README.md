@@ -93,12 +93,57 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   run. Review and Comments work the same way; their new terminal gets
   `claude '<command>'` typed in and not run.
 
-The preview refreshes when a Plan, one of its locked tests or a report changes;
-the sidebar when anything under `.invar/` or a context file changes.
+- **Test plans**, in a test repository: a folder whose `invar.yaml` has a
+  `tests` section. The Plans view shows a **Test plans** group, beside a
+  **Plans** group when the folder has Plans too. Each test plan under
+  `.invar/tests/` is listed with its state, as `invar test-plan check`
+  classifies it: `draft`, `approved`, `changed after approval`,
+  `approved without its values`, `stale source` or `invalid`, and its number of
+  problems. A `tests` section that cannot be used is one line saying why.
+  Everything shown comes from `invar test-plan list --json` and
+  `invar test-plan render --json`; the extension reads no test plan itself.
+  - **Plan Tests for a PR…**, on the Test plans group and the view's title:
+    asks for the ticket and the link of the application's pull request, and
+    puts `/invar:test-plan <TICKET> <link>` in Claude Code's prompt box, **not
+    sent**.
+  - On each test plan, by its state, each typed and **not sent**:
+
+    | State | Buttons |
+    |---|---|
+    | `draft`, no problem | **Approve**: `/invar:test-approve <TICKET>` |
+    | `changed after approval`, `approved without its values` | **Approve again**: `/invar:test-approve <TICKET> --reapprove` |
+    | `approved` | **Write tests**: `/invar:test-write <TICKET>` |
+    | every state | **Refresh from PR**: `/invar:test-plan <TICKET> <link> --refresh` |
+
+    The link is built from the test plan's own `Source-repository` and
+    `Source-pr`, as the CLI reads them, never from the folder's name. Without
+    Claude Code's extension, Approve's new terminal gets
+    `invar test-plan approve <TICKET>` typed in and not run.
+  - **The test plan preview**, on a click: the state banner (for a stale
+    source, both checksums, where each was read and the next step), the
+    problems and warnings at their lines, the table of test cases (excluded
+    rows with their reason, retired rows struck through), for each test case
+    the file and line where its title is written (click to open; several are
+    all listed, none is said), the notes, the buttons, and the test plan as
+    written. A title is found by a text search under `tests.dir` and in the
+    file a row extends, by the rule `invar test-plan results` matches a test
+    with: the ticket, one test case id, and the row's covers in the last
+    bracket, on one line. Files over 1 MiB are not searched.
+  - **Results**: with `invar.testResults` set, each test case of an approved
+    test plan shows `passed`, `failed`, `not run (skipped)`,
+    `not run (no test)` or `several`, as `invar test-plan results` reads the
+    reports, and the notes it would print.
+
+  Test plans need `invar` 1.2.0 or later. With an older one, the Test plans
+  group says so in a folder that has `.invar/tests/`, and Plans work as before.
+
+The preview refreshes when a Plan or a test plan, a file it links to, or a
+report changes; the sidebar when anything under `.invar/` or a context file
+changes.
 
 ## Requirements
 
-The `invar` binary, 0.4.0 or later, found in this order:
+The `invar` binary, 0.4.0 or later (1.2.0 or later for Test plans), found in this order:
 
 1. the setting `invar.path`;
 2. `invar` on `PATH`;
@@ -112,6 +157,7 @@ See [installing Invar](https://github.com/radomirbrkovic/invar/blob/main/docs/IN
 |---|---|
 | `invar.path` | The `invar` binary to run. User settings only: a workspace cannot choose the program the extension runs. |
 | `invar.results` | JUnit reports, relative to the workspace folder, passed as `--results`. Empty: no results are shown. |
+| `invar.testResults` | JUnit reports of the end-to-end tests, such as Playwright's `results/junit.xml`, relative to the workspace folder, passed to `invar test-plan render --results`. Apart from `invar.results`: a folder can be both an application and a test repository, and Playwright's report is not one `plan render` reads. Empty: no results are shown. |
 
 ## License
 

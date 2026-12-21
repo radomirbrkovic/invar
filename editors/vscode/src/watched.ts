@@ -1,14 +1,18 @@
-// What to watch besides `.invar/plans/`: the files each open preview's render
-// lists as locked tests, and the reports it was given. The render's own lists,
-// and nothing read anywhere else (#182).
+// What to watch besides `.invar/`: the files each open preview's render lists,
+// locked tests for a Plan, titles' and extended files for a test plan, and the
+// reports it was given. The renders' own lists, and nothing read anywhere else
+// (#182, #235).
 
 import * as path from "node:path";
 import { lockedFiles, type Render } from "./render";
+import { shownFiles, type TestPlanRender } from "./testPlanRender";
 
 export interface Shown {
   /** The workspace folder, as a path. */
   folder: string;
   render: Render | undefined;
+  /** A test plan's render, for a test plan's preview. */
+  testPlan?: TestPlanRender;
   reports: readonly string[];
 }
 
@@ -16,7 +20,10 @@ export interface Shown {
 export function watchedFiles(shown: readonly Shown[]): string[] {
   const files = new Set<string>();
   for (const s of shown) {
-    const listed = s.render === undefined ? [] : lockedFiles(s.render);
+    const listed = [
+      ...(s.render === undefined ? [] : lockedFiles(s.render)),
+      ...(s.testPlan === undefined ? [] : shownFiles(s.testPlan)),
+    ];
     for (const file of [...listed, ...s.reports]) files.add(path.resolve(s.folder, file));
   }
   return [...files];

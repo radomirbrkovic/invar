@@ -1,5 +1,6 @@
-// Invar for VS Code: shows a Plan, and decides nothing. Every value it shows
-// comes from `invar plan render --json`. It writes no file itself: Initialize
+// Invar for VS Code: shows a Plan and a test plan, and decides nothing. Every value
+// it shows comes from `invar plan render --json`, `invar test-plan list --json` or
+// `invar test-plan render --json`. It writes no file itself: Initialize
 // Invar runs `invar init` in a folder when the developer clicks it.
 
 import { execFile } from "node:child_process";
@@ -22,6 +23,8 @@ import {
   type Repository,
 } from "./pulls";
 import { EXAMPLE, suggestCommand } from "./suggest";
+import { planTests, treeAction } from "./testPlanCommands";
+import type { Action } from "./testPlans";
 import { InvarTree, ticketOf, type Node, type Section } from "./tree";
 import { Watcher } from "./watch";
 import { INSTALL, Workspace, type Plan } from "./workspace";
@@ -46,6 +49,24 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("invar.openPreview", (target?: Node | vscode.Uri) => openPreview(previews, target)),
     vscode.commands.registerCommand("invar.comments", (node?: Node) => comments(workspace, claude, node)),
     vscode.commands.registerCommand("invar.review", (node?: Node) => review(workspace, claude, node)),
+    vscode.commands.registerCommand("invar.openTestPlanPreview", (node?: Node) => {
+      if (node?.kind === "testPlan") void previews.showTestPlan(node.folder.folder, node.listed.ticket);
+    }),
+    vscode.commands.registerCommand("invar.planTests", (node?: Node) =>
+      planTests(workspace, claude, node?.kind === "group" ? node.folder : undefined),
+    ),
+    ...(
+      [
+        ["invar.testApprove", "approve"],
+        ["invar.testReapprove", "reapprove"],
+        ["invar.testWrite", "write"],
+        ["invar.testRefresh", "refresh"],
+      ] as const
+    ).map(([command, action]: readonly [string, Action]) =>
+      vscode.commands.registerCommand(command, (node?: Node) => {
+        if (node?.kind === "testPlan") void treeAction(workspace, claude, node.folder, node.listed.ticket, action);
+      }),
+    ),
     vscode.commands.registerCommand("invar.init", () => initialize(workspace, previews, output, false)),
     vscode.commands.registerCommand("invar.initWithTests", () => initialize(workspace, previews, output, true)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => refresh(workspace, previews)),

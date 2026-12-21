@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { globEscape, watchedFiles } from "../src/watched";
 import { snapshot } from "./snapshots";
+import { testPlanSnapshot } from "./testPlanSnapshots";
 
 test("the locked tests the render lists and the reports given are watched, once each", () => {
   assert.deepEqual(
@@ -25,4 +26,15 @@ test("the locked tests the render lists and the reports given are watched, once 
 test("a file name is a glob matching only itself", () => {
   assert.equal(globEscape("show_test.php"), "show_test.php");
   assert.equal(globEscape("a[1]*?{b}.xml"), "a[[]1[]][*][?][{]b[}].xml");
+});
+
+test("a test plan preview watches its titles' and extended files, and its reports", () => {
+  assert.deepEqual(
+    watchedFiles([{ folder: "/work/shop-e2e", render: undefined, testPlan: testPlanSnapshot(), reports: ["results/junit.xml"] }]),
+    [
+      "/work/shop-e2e/tests/orders/cancel.spec.ts",
+      "/work/shop-e2e/tests/orders/history.spec.ts",
+      "/work/shop-e2e/results/junit.xml",
+    ],
+  );
 });

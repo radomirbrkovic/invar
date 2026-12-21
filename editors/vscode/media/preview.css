@@ -109,3 +109,18 @@ ul.tests { margin: 0; padding-left: 18px; }
 .approve button:hover { background: var(--vscode-button-hoverBackground); }
 .approve .note { color: var(--vscode-descriptionForeground); }
 .link-target { color: var(--vscode-descriptionForeground); font-size: 0.9em; word-break: break-all; }
+
+/* A test plan. */
+.warnings {
+  border: 1px solid var(--vscode-editorWarning-foreground, #bf8803);
+  padding: 4px 16px;
+  margin: 12px 0;
+}
+.warnings h2 { font-size: 1.1em; }
+.state-stale-source,
+.state-invalid { border-left-color: var(--vscode-editorWarning-foreground, #bf8803); }
+.row-retired th { text-decoration: line-through; }
+.row-retired td, .row-retired th { color: var(--vscode-descriptionForeground); }
+.row-excluded td, .row-excluded th { color: var(--vscode-descriptionForeground); }
+.test-plan-actions .action { margin: 8px 0; }
+.test-plan-actions .action pre { margin: 4px 0; }

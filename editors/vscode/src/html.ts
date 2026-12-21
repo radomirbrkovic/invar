@@ -74,8 +74,16 @@ function diagram(source: string): string {
   return `<div class="diagram"><pre class="mermaid-source">${escapeHtml(source)}</pre></div>\n`;
 }
 
+/**
+ * Text an agent wrote, as HTML: the same markdown, escaping and link rules as a
+ * Plan's own text. A test plan's body goes through here too.
+ */
+export function markdownHtml(text: string): string {
+  return markdown.render(text);
+}
+
 /** A link that asks the extension to open a file of the project, at a line. */
-function fileLink(file: string, label: string = file, line?: number): string {
+export function fileLink(file: string, label: string = file, line?: number): string {
   const at = line === undefined ? "" : ` data-line="${line}"`;
   return `<a href="#" class="file" data-open="${escapeHtml(file)}"${at}>${escapeHtml(label)}</a>`;
 }

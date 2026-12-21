@@ -3,11 +3,15 @@
 
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { usesInvar } from "./entries";
 import { findInvar, type Environment, type Found } from "./find";
 import { listPlans } from "./plans";
 import { runRender, type Outcome } from "./run";
+import { notShown, runTestPlanList } from "./runTestPlans";
+import { showsTestPlans } from "./testPlans";
+import type { TestPlanList } from "./testPlanRender";
 
 export interface Plan {
   folder: vscode.WorkspaceFolder;
@@ -17,10 +21,30 @@ export interface Plan {
   outcome: Outcome;
 }
 
+/** What the Plans view shows of a folder's test plans (test-plan-render.md §8). */
+export type TestPlans =
+  /** Not a test repository: no group. */
+  | { kind: "hidden" }
+  | { kind: "list"; list: TestPlanList }
+  /** The group, with one line instead of its test plans: invar must be updated, or failed. */
+  | { kind: "message"; title: string; detail: string };
+
 export interface Folder {
   folder: vscode.WorkspaceFolder;
   found: Found;
   plans: Plan[];
+  testPlans: TestPlans;
+}
+
+/** Where test plans live: whether the folder has it is all the extension checks itself. */
+export const TESTS = ".invar/tests";
+
+function hasTestsDir(root: string): boolean {
+  try {
+    return statSync(path.join(root, TESTS)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 export const INSTALL = "https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code";
@@ -49,6 +73,11 @@ function environment(folder: vscode.WorkspaceFolder): Environment {
       }
     },
   };
+}
+
+/** The reports of `invar.testResults` for a folder: the test plans' own, apart from `invar.results`. */
+export function testResults(folder: vscode.WorkspaceFolder): string[] {
+  return vscode.workspace.getConfiguration("invar", folder.uri).get<string[]>("testResults", []);
 }
 
 /** The reports of `invar.results` for a folder, as written, relative to it. */
@@ -83,8 +112,15 @@ export class Workspace implements vscode.Disposable {
     // Only some: the views show the others, and Initialize Invar is in the title.
     await vscode.commands.executeCommand("setContext", "invar.uninitialized", all.length > 0 && this.folders.length === 0);
     await vscode.commands.executeCommand("setContext", "invar.canInitialize", this.folders.length < all.length);
+    await vscode.commands.executeCommand(
+      "setContext",
+      "invar.hasTestPlans",
+      this.folders.some((f) => f.testPlans.kind !== "hidden"),
+    );
     // Only a folder with Plans needs the binary: the other views list files.
-    const missing = this.folders.find((f) => f.found.kind !== "found" && listPlans(f.folder.uri.fsPath).length > 0);
+    const missing = this.folders.find(
+      (f) => f.found.kind !== "found" && (listPlans(f.folder.uri.fsPath).length > 0 || hasTestsDir(f.folder.uri.fsPath)),
+    );
     await vscode.commands.executeCommand("setContext", "invar.notFound", missing !== undefined);
     this.warnBadSetting(missing?.found);
     this.changed.fire();
@@ -94,11 +130,28 @@ export class Workspace implements vscode.Disposable {
     const specs = listPlans(folder.uri.fsPath);
     if (specs.length === 0 && !usesInvar(folder.uri.fsPath)) return undefined;
     const found = this.find(folder);
-    if (found.kind !== "found") return { folder, found, plans: [] };
-    const plans = await Promise.all(
-      specs.map(async (spec) => ({ folder, spec, outcome: await runRender(found.binary, folder.uri.fsPath, spec, []) })),
-    );
-    return { folder, found, plans };
+    if (found.kind !== "found") return { folder, found, plans: [], testPlans: { kind: "hidden" } };
+    const [plans, testPlans] = await Promise.all([
+      Promise.all(
+        specs.map(async (spec) => ({ folder, spec, outcome: await runRender(found.binary, folder.uri.fsPath, spec, []) })),
+      ),
+      this.loadTestPlans(found.binary, folder.uri.fsPath),
+    ]);
+    return { folder, found, plans, testPlans };
+  }
+
+  /**
+   * The folder's test plans, as `invar test-plan list --json` says. When it cannot
+   * say, the group shows why only in a folder that has `.invar/tests/`: in any other,
+   * an invar too old for Test plans is not a problem.
+   */
+  private async loadTestPlans(binary: string, root: string): Promise<TestPlans> {
+    const outcome = await runTestPlanList(binary, root);
+    if (outcome.kind === "read") {
+      return showsTestPlans(outcome.value) ? { kind: "list", list: outcome.value } : { kind: "hidden" };
+    }
+    if (!hasTestsDir(root)) return { kind: "hidden" };
+    return { kind: "message", ...notShown(outcome) };
   }
 
   /** Says once, not at every refresh, that `invar.path` names nothing to run. */

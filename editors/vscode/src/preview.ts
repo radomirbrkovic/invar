@@ -1,4 +1,5 @@
-// The preview beside the editor: one webview per Plan, showing its render.
+// The preview beside the editor: one webview per Plan, showing its render, and one
+// per test plan, showing its test plan render.
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
@@ -7,15 +8,26 @@ import { readFlags } from "./approve";
 import { isHttps, messageBody, page, renderBody } from "./html";
 import { opens } from "./render";
 import { MINIMUM_INVAR, runRender, type Outcome } from "./run";
-import { INSTALL, results, type Workspace } from "./workspace";
+import { notShown, runTestPlanRender, type TestPlanOutcome } from "./runTestPlans";
+import { typeTestPlanAction } from "./testPlanCommands";
+import { testPlanBody } from "./testPlanHtml";
+import { opensFile, type TestPlanRender } from "./testPlanRender";
+import type { Action } from "./testPlans";
+import { INSTALL, results, testResults, type Workspace } from "./workspace";
 
-interface Preview {
+export type Target = { kind: "plan"; spec: string } | { kind: "testPlan"; ticket: string };
+
+export interface Preview {
   panel: vscode.WebviewPanel;
   folder: vscode.WorkspaceFolder;
-  spec: string;
-  /** What the panel shows now: the render's lists say which files it may open. */
+  target: Target;
+  /** What a Plan's panel shows now: the render's lists say which files it may open. */
   outcome: Outcome | undefined;
+  /** What a test plan's panel shows now. */
+  testPlan: TestPlanOutcome<TestPlanRender> | undefined;
 }
+
+const ACTIONS: readonly Action[] = ["approve", "reapprove", "write", "refresh"];
 
 export class Previews implements vscode.Disposable {
   private readonly previews = new Map<string, Preview>();
@@ -35,7 +47,15 @@ export class Previews implements vscode.Disposable {
   }
 
   async show(folder: vscode.WorkspaceFolder, spec: string): Promise<void> {
-    const key = `${folder.uri.toString()}|${spec}`;
+    return this.open(folder, { kind: "plan", spec }, `Plan ${spec.split("/").slice(-2, -1)[0]}`);
+  }
+
+  async showTestPlan(folder: vscode.WorkspaceFolder, ticket: string): Promise<void> {
+    return this.open(folder, { kind: "testPlan", ticket }, `Test plan ${ticket}`);
+  }
+
+  private async open(folder: vscode.WorkspaceFolder, target: Target, title: string): Promise<void> {
+    const key = `${folder.uri.toString()}|${target.kind}|${target.kind === "plan" ? target.spec : target.ticket}`;
     const open = this.previews.get(key);
     if (open !== undefined) {
       open.panel.reveal(undefined, true);
@@ -44,7 +64,7 @@ export class Previews implements vscode.Disposable {
     const dist = vscode.Uri.joinPath(this.extension, "dist");
     const panel = vscode.window.createWebviewPanel(
       "invar.preview",
-      `Plan ${spec.split("/").slice(-2, -1)[0]}`,
+      title,
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, enableCommandUris: false, localResourceRoots: [dist] },
     );
@@ -53,7 +73,7 @@ export class Previews implements vscode.Disposable {
       light: vscode.Uri.joinPath(icons, "invar-light.svg"),
       dark: vscode.Uri.joinPath(icons, "invar-dark.svg"),
     };
-    const preview: Preview = { panel, folder, spec, outcome: undefined };
+    const preview: Preview = { panel, folder, target, outcome: undefined, testPlan: undefined };
     this.previews.set(key, preview);
     panel.onDidDispose(() => {
       this.previews.delete(key);
@@ -85,8 +105,20 @@ export class Previews implements vscode.Disposable {
         "",
         { href: INSTALL, label: "Installing Invar" },
       );
+    } else if (preview.target.kind === "testPlan") {
+      const outcome = await runTestPlanRender(
+        found.binary,
+        preview.folder.uri.fsPath,
+        preview.target.ticket,
+        testResults(preview.folder),
+      );
+      preview.testPlan = outcome;
+      body =
+        outcome.kind === "read"
+          ? testPlanBody(outcome.value)
+          : (({ title, detail }) => messageBody(title, detail))(notShown(outcome));
     } else {
-      const outcome = await runRender(found.binary, preview.folder.uri.fsPath, preview.spec, results(preview.folder));
+      const outcome = await runRender(found.binary, preview.folder.uri.fsPath, preview.target.spec, results(preview.folder));
       preview.outcome = outcome;
       body = this.body(outcome);
       if (outcome.kind === "render") preview.panel.title = `Plan ${outcome.render.ticket}`;
@@ -131,12 +163,20 @@ export class Previews implements vscode.Disposable {
   }
 
   private async receive(preview: Preview, message: unknown): Promise<void> {
-    const m = message as { type?: unknown; path?: unknown; line?: unknown; flags?: unknown; href?: unknown };
+    const m = message as {
+      type?: unknown;
+      path?: unknown;
+      line?: unknown;
+      flags?: unknown;
+      href?: unknown;
+      action?: unknown;
+    };
     // An https link, checked again here: the page is not trusted to have.
     if (m.type === "external") {
       if (typeof m.href === "string" && isHttps(m.href)) await vscode.env.openExternal(vscode.Uri.parse(m.href, true));
       return;
     }
+    if (preview.target.kind === "testPlan") return this.receiveTestPlan(preview, m);
     if (preview.outcome?.kind !== "render") return;
     const render = preview.outcome.render;
     if (m.type === "approve") {
@@ -146,17 +186,36 @@ export class Previews implements vscode.Disposable {
     }
     // Opens a file the preview links to: the Plan, or a test the render lists. Nothing else.
     if (m.type !== "open" || typeof m.path !== "string" || !opens(render, m.path)) return;
-    const uri = vscode.Uri.joinPath(preview.folder.uri, ...m.path.split("/"));
-    const line = typeof m.line === "number" && m.line >= 1 ? m.line - 1 : 0;
-    const position = new vscode.Position(line, 0);
-    await vscode.window.showTextDocument(uri, {
-      viewColumn: vscode.ViewColumn.One,
-      selection: new vscode.Range(position, position),
-    });
+    await openAt(preview.folder, m.path, m.line);
+  }
+
+  /** A test plan's button, or a link to a file its render lists. Nothing else. */
+  private async receiveTestPlan(preview: Preview, m: { type?: unknown; path?: unknown; line?: unknown; action?: unknown }): Promise<void> {
+    if (preview.testPlan?.kind !== "read") return;
+    const render = preview.testPlan.value;
+    if (m.type === "testPlan") {
+      const action = ACTIONS.find((a) => a === m.action);
+      if (action === undefined) return;
+      // The command is the render's, for the action its state shows; never the page's.
+      return typeTestPlanAction(preview.folder, render, action, this.workspace.find(preview.folder), this.claude);
+    }
+    if (m.type !== "open" || typeof m.path !== "string" || !opensFile(render, m.path)) return;
+    await openAt(preview.folder, m.path, m.line);
   }
 
   dispose(): void {
     for (const p of this.previews.values()) p.panel.dispose();
     this.changed.dispose();
   }
+}
+
+/** Opens a file of the folder, at a 1-based line. */
+async function openAt(folder: vscode.WorkspaceFolder, file: string, line: unknown): Promise<void> {
+  const uri = vscode.Uri.joinPath(folder.uri, ...file.split("/"));
+  const at = typeof line === "number" && line >= 1 ? line - 1 : 0;
+  const position = new vscode.Position(at, 0);
+  await vscode.window.showTextDocument(uri, {
+    viewColumn: vscode.ViewColumn.One,
+    selection: new vscode.Range(position, position),
+  });
 }

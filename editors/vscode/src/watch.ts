@@ -1,8 +1,8 @@
-// Refreshing when a file under `.invar/`, a context file, a locked test an
-// open preview lists, or a report changes. A burst of changes, such as a save
-// that writes several files, refreshes once. Only a change under
-// `.invar/plans/` or of `invar.yaml` renders the Plans again; any other change
-// under `.invar/` only lists the files again.
+// Refreshing when a file under `.invar/`, a context file, a file an open preview
+// lists, or a report changes. A burst of changes, such as a save that writes
+// several files, refreshes once. Only a change under `.invar/plans/` or
+// `.invar/tests/`, or of `invar.yaml`, renders the Plans and lists the test plans
+// again; any other change under `.invar/` only lists the files again.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
@@ -10,7 +10,7 @@ import { CONTEXT } from "./entries";
 import { PLANS } from "./plans";
 import type { Previews } from "./preview";
 import { globEscape, watchedFiles } from "./watched";
-import { results, type Workspace } from "./workspace";
+import { results, testResults, TESTS, type Workspace } from "./workspace";
 
 const SETTLE_MS = 300;
 
@@ -37,6 +37,7 @@ export class Watcher implements vscode.Disposable {
   private watchPlans(): void {
     for (const w of this.plans) w.dispose();
     const plans = `${PLANS}/`;
+    const tests = `${TESTS}/`;
     const patterns = [".invar/**", `{${CONTEXT.filter((f) => !f.startsWith(".invar/")).join(",")}}`];
     this.plans = (vscode.workspace.workspaceFolders ?? []).flatMap((folder) =>
       patterns.map((pattern) => {
@@ -44,7 +45,13 @@ export class Watcher implements vscode.Disposable {
         const changed = (uri: vscode.Uri) => {
           const file = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join("/");
           // `.invar/` itself appearing or going can add or remove the folder.
-          const rendered = file.startsWith(plans) || file === PLANS || file === ".invar" || file === "invar.yaml";
+          const rendered =
+            file.startsWith(plans) ||
+            file === PLANS ||
+            file.startsWith(tests) ||
+            file === TESTS ||
+            file === ".invar" ||
+            file === "invar.yaml";
           if (rendered) this.schedule(true);
           else this.scheduleFiles();
         };
@@ -63,7 +70,8 @@ export class Watcher implements vscode.Disposable {
         this.previews.all().map((p) => ({
           folder: p.folder.uri.fsPath,
           render: p.outcome?.kind === "render" ? p.outcome.render : undefined,
-          reports: results(p.folder),
+          testPlan: p.testPlan?.kind === "read" ? p.testPlan.value : undefined,
+          reports: p.target.kind === "testPlan" ? testResults(p.folder) : results(p.folder),
         })),
       ),
     );
