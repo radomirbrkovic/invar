@@ -1,9 +1,10 @@
 // What the Comments and Review buttons put in front of the developer:
-// `/invar:comments <TICKET> <NUMBER>` and `/invar:review <TICKET>`, typed and
-// never sent. The skill takes a pull request's number, not its link, and reads
-// the pull request from the folder's own repository, so a link is reduced to
-// its number and checked against the folder's remotes. Nothing here uses
-// `vscode`, so that it can be tested.
+// `/invar:comments <TICKET> <NUMBER>` and `/invar:review <TICKET> [--pr <link>]`,
+// typed and never sent. `/invar:comments` takes a pull request's number, not
+// its link, and reads the pull request from the folder's own repository, so a
+// link is reduced to its number; `/invar:review --pr` takes the link. Both are
+// checked against the folder's remotes. Nothing here uses `vscode`, so that it
+// can be tested.
 
 import { shellQuote } from "./approve";
 
@@ -87,14 +88,18 @@ function key(r: Repository): string {
  * can: its link names a repository none of the folder's remotes are. With no
  * remotes known, or no link, there is nothing to compare, and the skill says.
  */
-export function wrongRepository(pr: PullRequest, remotes: readonly Repository[]): string | undefined {
+export function wrongRepository(
+  pr: PullRequest,
+  remotes: readonly Repository[],
+  skill = "/invar:comments",
+): string | undefined {
   if (pr.repository === undefined || remotes.length === 0) return undefined;
   const wanted = key(pr.repository);
   if (remotes.some((r) => key(r) === wanted)) return undefined;
   const names = remotes.map((r) => `${r.owner}/${r.repo}`).join(", ");
   return (
     `The pull request is in ${pr.repository.owner}/${pr.repository.repo}, but this folder's remotes are ${names}. ` +
-    "/invar:comments reads the pull request from this folder's repository: open that repository's folder."
+    `${skill} reads the pull request from this folder's repository: open that repository's folder.`
   );
 }
 
@@ -102,8 +107,31 @@ export function commentsCommand(ticket: string, pr: PullRequest): string {
   return ["/invar:comments", shellQuote(ticket), String(pr.number)].join(" ");
 }
 
-export function reviewCommand(ticket: string): string {
-  return ["/invar:review", shellQuote(ticket)].join(" ");
+/**
+ * `/invar:review <TICKET>`, of the code here; with a pull request,
+ * `/invar:review <TICKET> --pr <link>`, of that pull request at its head.
+ */
+export function reviewCommand(ticket: string, pr?: PullRequest): string {
+  const words = ["/invar:review", shellQuote(ticket)];
+  if (pr?.repository !== undefined) words.push("--pr", pullRequestLink(pr.repository, pr.number));
+  return words.join(" ");
+}
+
+/** The link `/invar:review --pr` takes: always `https://github.com/<owner>/<repo>/pull/<N>`. */
+export function pullRequestLink(repository: Repository, number: number): string {
+  return `https://github.com/${repository.owner}/${repository.repo}/pull/${number}`;
+}
+
+/**
+ * Why `/invar:review --pr` cannot take this pull request, or undefined when it can:
+ * it needs the link, not the number alone, and reads GitHub only.
+ */
+export function notReviewable(pr: PullRequest): string | undefined {
+  if (pr.repository === undefined) {
+    return "Paste the pull request's link, such as https://github.com/acme/shop/pull/123: the review fetches it from its repository.";
+  }
+  if (pr.repository.host !== "github.com") return "Only a pull request on github.com can be reviewed.";
+  return undefined;
 }
 
 /** For a terminal without Claude Code running: start it with the command as its prompt. */

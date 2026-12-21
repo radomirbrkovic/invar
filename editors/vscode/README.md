@@ -64,8 +64,11 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
     `.invar/approvers`.
 
   Click a file to open it.
-- **Review**, on the Plans view and on each Plan: puts `/invar:review <TICKET>`
-  in Claude Code's prompt box, **not sent**.
+- **Review**, on the Plans view and on each Plan: asks whether to review this
+  working tree or a pull request, and puts `/invar:review <TICKET>`, or
+  `/invar:review <TICKET> --pr <link>` with the pull request's link, in Claude
+  Code's prompt box, **not sent**. A pull request needs its link on github.com,
+  and one in another repository than the folder's remotes is refused.
 - **Comments on a Pull Request**, on the Plans view and on each Plan: paste the
   pull request's link (or its number), and it puts
   `/invar:comments <TICKET> <NUMBER>` in Claude Code's prompt box, **not
