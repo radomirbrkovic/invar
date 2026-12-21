@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { globEscape, watchedFiles } from "../src/watched";
+import { globEscape, watchedDirs, watchedFiles } from "../src/watched";
 import { snapshot } from "./snapshots";
 import { testPlanSnapshot } from "./testPlanSnapshots";
 
@@ -36,5 +36,19 @@ test("a test plan preview watches its titles' and extended files, and its report
       "/work/shop-e2e/tests/orders/history.spec.ts",
       "/work/shop-e2e/results/junit.xml",
     ],
+  );
+});
+
+test("a test plan preview watches its tests_dir whole, once per folder, and none without one", () => {
+  const render = testPlanSnapshot();
+  assert.deepEqual(
+    watchedDirs([
+      { folder: "/work/shop-e2e", render: undefined, testPlan: render, reports: [] },
+      { folder: "/work/shop-e2e", render: undefined, testPlan: render, reports: [] },
+      { folder: "/work/other-e2e", render: undefined, testPlan: { ...render, tests_dir: "e2e/specs" }, reports: [] },
+      { folder: "/work/none", render: undefined, testPlan: { ...render, tests_dir: null }, reports: [] },
+      { folder: "/work/shop", render: snapshot("results"), reports: [] },
+    ]),
+    ["/work/shop-e2e/tests", "/work/other-e2e/e2e/specs"],
   );
 });

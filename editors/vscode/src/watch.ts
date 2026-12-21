@@ -9,7 +9,7 @@ import * as vscode from "vscode";
 import { CONTEXT } from "./entries";
 import { PLANS } from "./plans";
 import type { Previews } from "./preview";
-import { globEscape, watchedFiles } from "./watched";
+import { globEscape, watchedDirs, watchedFiles, type Shown } from "./watched";
 import { results, testResults, TESTS, type Workspace } from "./workspace";
 
 const SETTLE_MS = 300;
@@ -17,6 +17,7 @@ const SETTLE_MS = 300;
 export class Watcher implements vscode.Disposable {
   private plans: vscode.FileSystemWatcher[] = [];
   private readonly files = new Map<string, vscode.FileSystemWatcher>();
+  private readonly dirs = new Map<string, vscode.FileSystemWatcher>();
   private readonly subscriptions: vscode.Disposable[];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private plansChanged = false;
@@ -65,16 +66,14 @@ export class Watcher implements vscode.Disposable {
 
   /** Watches what the open previews list now, and stops watching what they no longer do. */
   private watchFiles(): void {
-    const wanted = new Set(
-      watchedFiles(
-        this.previews.all().map((p) => ({
-          folder: p.folder.uri.fsPath,
-          render: p.outcome?.kind === "render" ? p.outcome.render : undefined,
-          testPlan: p.testPlan?.kind === "read" ? p.testPlan.value : undefined,
-          reports: p.target.kind === "testPlan" ? testResults(p.folder) : results(p.folder),
-        })),
-      ),
-    );
+    const shown: Shown[] = this.previews.all().map((p) => ({
+      folder: p.folder.uri.fsPath,
+      render: p.outcome?.kind === "render" ? p.outcome.render : undefined,
+      testPlan: p.testPlan?.kind === "read" ? p.testPlan.value : undefined,
+      reports: p.target.kind === "testPlan" ? testResults(p.folder) : results(p.folder),
+    }));
+    this.watchDirs(new Set(watchedDirs(shown)));
+    const wanted = new Set(watchedFiles(shown));
     for (const [file, watcher] of this.files) {
       if (!wanted.has(file)) {
         watcher.dispose();
@@ -90,6 +89,25 @@ export class Watcher implements vscode.Disposable {
       watcher.onDidChange(changed);
       watcher.onDidDelete(changed);
       this.files.set(file, watcher);
+    }
+  }
+
+  /** A test plan's `tests_dir`, whole: a test written there renders its previews again. */
+  private watchDirs(wanted: Set<string>): void {
+    for (const [dir, watcher] of this.dirs) {
+      if (!wanted.has(dir)) {
+        watcher.dispose();
+        this.dirs.delete(dir);
+      }
+    }
+    for (const dir of wanted) {
+      if (this.dirs.has(dir)) continue;
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), "**"));
+      const changed = () => this.schedule(false);
+      watcher.onDidCreate(changed);
+      watcher.onDidChange(changed);
+      watcher.onDidDelete(changed);
+      this.dirs.set(dir, watcher);
     }
   }
 
@@ -124,6 +142,6 @@ export class Watcher implements vscode.Disposable {
 
   dispose(): void {
     if (this.timer !== undefined) clearTimeout(this.timer);
-    for (const w of [...this.plans, ...this.files.values(), ...this.subscriptions]) w.dispose();
+    for (const w of [...this.plans, ...this.files.values(), ...this.dirs.values(), ...this.subscriptions]) w.dispose();
   }
 }

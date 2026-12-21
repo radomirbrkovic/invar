@@ -29,6 +29,19 @@ export function watchedFiles(shown: readonly Shown[]): string[] {
   return [...files];
 }
 
+/**
+ * Every directory to watch whole, as an absolute path, each once: the `tests_dir` of
+ * each open test plan preview, where /invar:test-write writes the tests its links name.
+ */
+export function watchedDirs(shown: readonly Shown[]): string[] {
+  const dirs = new Set<string>();
+  for (const s of shown) {
+    const dir = s.testPlan?.tests_dir;
+    if (dir !== undefined && dir !== null) dirs.add(path.resolve(s.folder, dir));
+  }
+  return [...dirs];
+}
+
 /** A file name as a glob that matches only itself. */
 export function globEscape(name: string): string {
   return name.replace(/[*?[\]{}]/g, (c) => `[${c}]`);

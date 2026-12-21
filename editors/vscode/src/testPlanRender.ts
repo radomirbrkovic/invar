@@ -77,6 +77,8 @@ export interface TestPlanRender {
   problems: Problem[];
   warnings: Problem[];
   body: string | null;
+  /** `tests.dir`, the directory the title search read, relative to the folder; null without one. */
+  tests_dir: string | null;
   rows: Row[];
   found_notes: string[];
   results: Results | null;

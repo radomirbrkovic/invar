@@ -137,8 +137,9 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   Test plans need `invar` 1.2.0 or later. With an older one, the Test plans
   group says so in a folder that has `.invar/tests/`, and Plans work as before.
 
-The preview refreshes when a Plan or a test plan, a file it links to, or a
-report changes; the sidebar when anything under `.invar/` or a context file
+The preview refreshes when a Plan or a test plan, a file it links to, a file
+under the test plan's `tests.dir` (so a test `/invar:test-write` writes is
+linked at once), or a report changes; the sidebar when anything under `.invar/` or a context file
 changes.
 
 ## Requirements
