@@ -27,6 +27,8 @@ WRITTEN
 T1 <the file it is in>
 T2 <the file it is in>
 …
+Stale: T<n> <the file it is in>
+…
 Run:
 <run place>: <the command that runs this ticket's tests there>
 …
@@ -37,8 +39,10 @@ BLOCKED <the reason, in one line>
 <at most 8 lines: which test case or file; what you found; what you tried>
 ```
 
-`WRITTEN` lists every test case of the table, `T1` first, one line each, and under
-`Run:` one line for each value of the `run` column the table uses. The commands come
+`WRITTEN` lists every test case of the table, `T1` first, one line each; then a `Stale:`
+line for each test of this ticket whose `T<n>` the table no longer has (step 3), and none
+if there is no such test; and under `Run:` one line for each value of the `run` column the
+table uses. The commands come
 from the conventions: if they do not say how tests run in a place, write
 `<run place>: not stated in AI_CONTEXT.md` and never make a command up.
 
@@ -76,6 +80,19 @@ will write, and the existing file of each row that extends one. Stop when you kn
 write them. Do not read `node_modules/`.
 
 ### 3. Write the tests
+
+**First, the tests already written.** The test plan may have been approved again after the
+Plan changed, and its tests written before. Search the `dir` of the `tests` section for
+tests titled `<TICKET> T`, such as `SHOP-214 T2:`.
+
+- **A row whose test exists** (a test titled `<TICKET> T<n>:` for its id): update that
+  test, its body and its title's bracket, to what the row and the Plan say now. Never add
+  a second test for the row: two tests of one test case are reported, and neither is
+  chosen.
+- **A test whose `T<n>` the table no longer has**: change nothing in it, and list it in
+  your answer as `Stale: T<n> <file>`. Never delete it: the tester decides.
+
+Then, for each row without a test:
 
 - **A `new` row** is a new test, in a new file under the `dir` of the `tests` section of
   `invar.yaml`, where the conventions put that area.
@@ -130,6 +147,7 @@ only where the conventions put them. No other file.
   test case cannot be written as approved, it is `BLOCKED`.
 - **Write a test the table does not ask for**, or leave one out. A row with id `-` stays
   untested; a row you cannot write is `BLOCKED`.
+- **Delete a test**, even a stale one: list it as `Stale:`.
 - **Run the tests**, or claim they pass. You have not run them; say how to run them.
 - **Look for the business rules elsewhere**: what the tests need of them is in the
   Plan's criteria, in the words the developer approved.

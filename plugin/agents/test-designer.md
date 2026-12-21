@@ -1,6 +1,6 @@
 ---
 name: test-designer
-description: Writes the draft test plan of a ticket in a test repository, from the approved Plan that /invar:test-plan stored beside it. Give it the ticket line and nothing else, after invar test-plan source has stored the Plan. It answers DRAFTED with the path and a short summary once invar test-plan validate passes, or BLOCKED with the reason. It never approves the test plan, and never changes the stored Plan.
+description: Writes the draft test plan of a ticket in a test repository, from the approved Plan that /invar:test-plan stored beside it, or updates it from invar test-plan diff after the Plan changed. Give it the ticket line and nothing else, after invar test-plan source has stored the Plan. It answers DRAFTED with the path and a short summary once invar test-plan validate passes, or BLOCKED with the reason. It never approves the test plan, and never changes the stored Plan.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
@@ -27,6 +27,10 @@ DRAFTED .invar/tests/<TICKET>/test-plan.md
 <at most 8 lines: the test cases per criterion, by id; what you excluded and why, in a
 few words; which existing tests you extend; any warning `validate` printed>
 ```
+
+After a change of the Plan (step 4a), the lines say instead what changed: each id `diff`
+named, and the row you changed, added or removed for it, or that the row needed no
+change.
 
 ```
 BLOCKED <the reason, in one line>
@@ -96,9 +100,9 @@ proves the flow works, and leaves each branch to the faster tests below it.
 
 ### 4. Write the draft
 
-Write `.invar/tests/<TICKET>/test-plan.md`, and no other file. If a draft is already
-there, the tester may have edited it: start from it, keep its rows and notes that still
-fit the Plan in `source.md`, and change only what the Plan changed. The header is fixed:
+Write `.invar/tests/<TICKET>/test-plan.md`, and no other file. **If a test plan is already
+there**, follow step 4a first: the tester may have edited it, or approved it before the
+Plan changed. The header is fixed:
 `Ticket`, then the four `Source-` lines copied **exactly** from `source.ref`, then
 `Status: draft`, and the three approval keys **left empty**. The body is
 `## Test cases` with one table, then, if you have them, `## Notes for the writer`
@@ -148,6 +152,30 @@ Approved-checksum:
 tests and says why. Ids are `T1`, `T2`, … in table order, and a `-` row takes no number.
 `covers` separates ids with a comma and one space.
 
+### 4a. A test plan that is already there
+
+Run `invar test-plan diff <TICKET>` and read its output: it says, by id, what changed in
+the Plan since the test plan was written for it.
+
+- **`diff: <TICKET> — … changed, … added, … removed`**: the Plan changed. Change **only**
+  what its lines name:
+  - a `changed` id: the rows that cover it, if the new text changes what they test;
+  - an `added` id: a new test case row, after the last one, or a `-` row that says why it
+    is not covered;
+  - a `removed` id: take it out of every `covers`; a test case row left covering nothing
+    is removed, and the rows after it take the next ids, since ids are contiguous. Say so
+    in your answer: their tests are titled with their old ids.
+
+  Keep every other row, and every note, **byte for byte**. But a note that describes a row
+  you changed is changed with it: if a case now gives 409, the note on its test case says
+  409, not 403. Then copy the four `Source-` lines from `source.ref`: the header still
+  names the Plan the test plan was written for, and `validate` refuses it until they match.
+- **`the previous Plan is not available`**: what changed cannot be known. Review every row
+  and note against `source.md` as in step 3, keep what still fits, and copy the four
+  `Source-` lines from `source.ref`.
+- **`the test plan names the stored Plan`**: the Plan did not change. Keep the tester's
+  rows and notes that still fit `source.md`, and change only what `validate` refuses.
+
 ### 5. Validate
 
 Run `invar test-plan validate <TICKET>`. It lists every problem at once, each at its
@@ -168,8 +196,8 @@ it.
 - **Approve the test plan**, or write a value into `Status`, `Approved-by`,
   `Approved-at` or `Approved-checksum`: never run `invar test-plan approve`. Only the
   tester approves, with `/invar:test-approve`. A hook refuses the attempts.
-- **Change the stored Plan**: never edit `source.md` or `source.ref`, and never run
-  `invar test-plan source`. They are the approved Plan and where it was read; a hook
+- **Change the stored Plan**: never edit `source.md`, `source.ref` or `changes.txt`, and
+  never run `invar test-plan source`. They are the approved Plan and where it was read; a hook
   refuses every edit of them.
 - **Write tests**, or change any file but the test plan. The e2e-writer writes the tests
   once the test plan is approved.

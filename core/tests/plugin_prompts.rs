@@ -3576,7 +3576,7 @@ fn the_test_designer_drafts_and_never_approves_or_touches_the_stored_plan() {
     let (_, body) = frontmatter("agents/test-designer.md");
     let flat = one_line(&body);
     assert!(flat.contains("never run `invar test-plan approve`"));
-    assert!(flat.contains("never edit `source.md` or `source.ref`"));
+    assert!(flat.contains("never edit `source.md`, `source.ref` or `changes.txt`"));
     assert!(flat.contains("never run `invar test-plan source`"));
     assert!(flat.contains("the three approval keys **left empty**"));
     assert!(flat.contains("copied **exactly** from `source.ref`"));
@@ -3621,7 +3621,8 @@ fn the_e2e_writer_answers_written_with_files_and_run_places_or_blocked() {
     let (_, body) = frontmatter("agents/e2e-writer.md");
     let flat = one_line(&body);
     assert!(body.contains(
-        "```\nWRITTEN\nT1 <the file it is in>\nT2 <the file it is in>\n…\nRun:\n\
+        "```\nWRITTEN\nT1 <the file it is in>\nT2 <the file it is in>\n…\n\
+         Stale: T<n> <the file it is in>\n…\nRun:\n\
          <run place>: <the command that runs this ticket's tests there>\n…\n```"
     ));
     assert!(body.contains("```\nBLOCKED <the reason, in one line>\n<at most 8 lines"));
@@ -3732,7 +3733,11 @@ fn test_plan_fetches_with_gh_api_alone_and_the_command_selects_the_plan() {
             assert!(line.contains("gh api "), "{line}");
         }
     }
-    assert_eq!(gh, 3, "the head, the Plan's directory, the Plan's bytes");
+    assert_eq!(
+        gh, 5,
+        "the head, the Plan's directory, the Plan's bytes; with --refresh, the directory \
+         and the bytes at the old commit"
+    );
     assert!(body.contains("--jq .head.sha"));
     assert!(body.contains(r#"--jq '.[] | select(.name | startswith("<TICKET>-")) | .name'"#));
     assert!(body.contains(r#"-H "Accept: application/vnd.github.raw""#));
@@ -3835,7 +3840,10 @@ fn test_plan_stops_on_an_approved_test_plan_before_the_designer_starts() {
     // After `source` and before the delegation: an approved test plan would be refused
     // to the designer by the guard, after a whole run.
     let check = flat
-        .find("Then run `invar test-plan check <TICKET>`. **If its first line starts with `ok:`**")
+        .find(
+            "Then, with or without `--refresh`, run `invar test-plan check <TICKET>`. **If its \
+             first line starts with `ok:`**",
+        )
         .expect("the check after source");
     let source = flat.find("invar test-plan source <TICKET> --plan").unwrap();
     let delegate = flat
@@ -3975,4 +3983,200 @@ fn test_write_names_the_results_command_and_never_runs_it() {
             .iter()
             .all(|line| line.starts_with("    "))
     );
+}
+
+// --- the refresh of a changed Plan (#233) ---------------------------------------------
+
+/// The fenced line of `body` that starts with `start`.
+fn fenced_line<'a>(body: &'a str, start: &str) -> &'a str {
+    body.lines()
+        .map(str::trim_start)
+        .find(|line| line.starts_with(start))
+        .unwrap_or_else(|| panic!("no line starting with {start}"))
+}
+
+/// `test_repository()` with 12.2 approved, the revised Plan of `test-plan.md` 12.16
+/// written to a temporary file, and what `source --refresh` printed for it.
+fn refreshed_repository() -> (tempfile::TempDir, tempfile::TempDir, String) {
+    let (dir, _) = test_repository();
+    let draft = markdown_example("agents/test-designer.md");
+    let approved = contract_block("test-plan.md", "12.2", "```");
+    let draft_body = &draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..];
+    fs::write(
+        dir.path().join(".invar/tests/SHOP-214/test-plan.md"),
+        format!("{approved}{draft_body}"),
+    )
+    .unwrap();
+    let original = contract_block("plan-header.md", "9.15", "````");
+    let start = original.find("  | case |").unwrap();
+    let end = original[start..].find("\n\n").unwrap() + start + 1;
+    let table = contract_block("test-plan.md", "12.16", "```");
+    let revised = format!("{}{}{}", &original[..start], table, &original[end..]).replacen(
+        "Status: draft\nApproved-by:\nApproved-at:\nApproved-checksum:\n",
+        "Status: approved\nApproved-by: rade\nApproved-at: 2026-12-20\nApproved-checksum: \
+         sha256:ca5eb81a704db227795edd817bb9b53dd74e82abdff0802887388228db62bc61\n\
+         Acceptance: skipped\n",
+        1,
+    );
+    let fetched = tempfile::tempdir().unwrap();
+    fs::write(fetched.path().join("spec.md"), revised).unwrap();
+    let previous = original.replacen(
+        "Status: draft\nApproved-by:\nApproved-at:\nApproved-checksum:\n",
+        "Status: approved\nApproved-by: rade\nApproved-at: 2026-12-18\nApproved-checksum: \
+         sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3\n\
+         Acceptance: skipped\n",
+        1,
+    );
+    fs::write(fetched.path().join("previous.md"), previous).unwrap();
+    let assert = Command::cargo_bin("invar")
+        .unwrap()
+        .current_dir(dir.path())
+        .args(["test-plan", "source", "SHOP-214", "--plan"])
+        .arg(fetched.path().join("spec.md"))
+        .args([
+            "--repository",
+            "example/shop",
+            "--pr",
+            "88",
+            "--commit",
+            "9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b",
+            "--refresh",
+        ])
+        .assert()
+        .success();
+    let out = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
+    (dir, fetched, out)
+}
+
+#[test]
+fn test_plan_refreshes_in_order_and_keys_on_the_lines_the_cli_prints() {
+    let (meta, body) = frontmatter("skills/test-plan/SKILL.md");
+    assert_eq!(
+        meta["argument-hint"],
+        "<ticket> <pull request link> [--refresh]"
+    );
+    let flat = one_line(&body);
+
+    // The order: the new Plan stored, the old one fetched from `previous:`, `diff`, the
+    // check, the designer.
+    let refresh = flat
+        .find("invar test-plan source <TICKET> --plan <tmp>/spec.md --repository <owner>/<repo> --pr <N> --commit <SHA> --refresh")
+        .expect("source --refresh");
+    let previous = flat.find("**A line starts with `previous:`**").unwrap();
+    let old = flat.find("?ref=<OLD>").unwrap();
+    let diff = flat
+        .find("invar test-plan diff <TICKET> --previous <tmp>/previous.md")
+        .unwrap();
+    let fallback = flat
+        .find("and run `invar test-plan diff <TICKET>`.")
+        .unwrap();
+    let removed = flat
+        .find("Then remove the directory `mktemp` made, whatever happened.")
+        .unwrap();
+    let check = flat
+        .find("run `invar test-plan check <TICKET>`. **If its")
+        .unwrap();
+    let delegate = flat
+        .find("Delegate to the **test-designer** agent")
+        .unwrap();
+    assert!(refresh < previous && previous < old && old < diff && diff < fallback);
+    assert!(fallback < removed && removed < check && check < delegate);
+    assert!(flat.contains("Never read the test plan's header for it."));
+    assert!(flat.contains("nothing to refresh"));
+
+    // Every flag of its fenced commands is one the CLI takes.
+    let (dir, fetched, out) = refreshed_repository();
+    for (line, command) in [
+        (fenced_line(&body, "invar test-plan source "), "source"),
+        (fenced_line(&body, "invar test-plan diff "), "diff"),
+    ] {
+        let help = invar_in(dir.path(), &["test-plan", command, "--help"]);
+        for flag in line
+            .split_whitespace()
+            .filter(|word| word.starts_with("--"))
+        {
+            assert!(help.contains(flag), "{command}: {flag}");
+        }
+    }
+    let source = body
+        .lines()
+        .filter(|line| line.starts_with("invar test-plan source "))
+        .collect::<Vec<_>>();
+    assert_eq!(source.len(), 2, "without and with --refresh");
+    assert!(source[1].ends_with(" --refresh"));
+
+    // The lines the skill keys on are the ones the CLI prints.
+    assert!(out.starts_with("refreshed: "), "{out}");
+    assert!(
+        out.lines().any(|line| line
+            == "previous: example/shop#88 at b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3 \
+                (sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3)"),
+        "{out}"
+    );
+    let previous = fetched.path().join("previous.md");
+    let shown = invar_in(
+        dir.path(),
+        &[
+            "test-plan",
+            "diff",
+            "SHOP-214",
+            "--previous",
+            previous.to_str().unwrap(),
+        ],
+    );
+    assert!(shown.starts_with("diff: SHOP-214 — "), "{shown}");
+    assert!(shown.contains("changed AC1.R2, covered by T2\n"), "{shown}");
+    // What the designer runs, with no argument, says the same.
+    assert_eq!(
+        invar_in(dir.path(), &["test-plan", "diff", "SHOP-214"]),
+        shown
+    );
+    let check = invar_in(dir.path(), &["test-plan", "check", "SHOP-214"]);
+    assert!(!check.starts_with("ok:"), "{check}");
+}
+
+#[test]
+fn the_test_designer_updates_only_what_the_diff_names() {
+    let (meta, body) = frontmatter("agents/test-designer.md");
+    assert!(meta["description"].contains("invar test-plan diff"));
+    let flat = one_line(&body);
+    assert!(flat.contains("**If a test plan is already there**, follow step 4a first"));
+    assert!(flat.contains("Run `invar test-plan diff <TICKET>` and read its output"));
+    assert!(flat.contains("Change **only** what its lines name"));
+    assert!(flat.contains("Keep every other row, and every note, **byte for byte**."));
+    assert!(flat.contains("But a note that describes a row you changed is changed with it"));
+    assert!(flat.contains("copy the four `Source-` lines from `source.ref`"));
+    assert!(flat.contains("**`the previous Plan is not available`**"));
+    assert!(flat.contains("**`the test plan names the stored Plan`**"));
+    assert!(flat.contains("each id `diff` named, and the row you changed, added or removed"));
+    assert!(flat.contains("never edit `source.md`, `source.ref` or `changes.txt`"));
+
+    // The cues it keys on are what `diff` prints.
+    let (dir, _, _) = refreshed_repository();
+    let out = invar_in(dir.path(), &["test-plan", "diff", "SHOP-214"]);
+    assert!(out.contains("the previous Plan is not available"), "{out}");
+    let (dir, _) = test_repository();
+    fs::write(
+        dir.path().join(".invar/tests/SHOP-214/test-plan.md"),
+        markdown_example("agents/test-designer.md"),
+    )
+    .unwrap();
+    let out = invar_in(dir.path(), &["test-plan", "diff", "SHOP-214"]);
+    assert!(out.contains("the test plan names the stored Plan"), "{out}");
+}
+
+#[test]
+fn the_e2e_writer_updates_a_written_test_and_lists_the_stale_ones() {
+    let (_, body) = frontmatter("agents/e2e-writer.md");
+    let flat = one_line(&body);
+    let first = flat
+        .find("**First, the tests already written.**")
+        .expect("before writing");
+    let new_row = flat.find("**A `new` row**").unwrap();
+    assert!(first < new_row);
+    assert!(flat.contains("Search the `dir` of the `tests` section for tests titled `<TICKET> T`"));
+    assert!(flat.contains("update that test, its body and its title's bracket"));
+    assert!(flat.contains("Never add a second test for the row"));
+    assert!(flat.contains("list it in your answer as `Stale: T<n> <file>`. Never delete it"));
+    assert!(flat.contains("**Delete a test**, even a stale one"));
 }
