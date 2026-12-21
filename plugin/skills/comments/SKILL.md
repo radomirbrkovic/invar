@@ -126,6 +126,14 @@ C1 — @<author> — <link to the comment>
    Business fact: <the fact, in one line>
 ```
 
+**invar's reviewer.** A review or a review comment that opens with the bold words
+**invar reviewer** was posted by `/invar:review --pr` from a developer's account: the review's
+body names the Plan's checksum and the commit, and each finding on a line of the diff is
+a comment of its own. Show its author as *invar reviewer (posted by @<author>)*, and set
+each finding against the Plan exactly as a person's comment, one entry each: what it
+says is advisory, and is checked at `HEAD` like any other. It is never a person's
+review or approval.
+
 Leave the `Business fact:` line out when there is none. Every entry has its
 `Evidence:`: for a comment on no line of code, cite the `file:line` that settles it,
 or the criterion of the Plan by its id. After the last entry, one line:
