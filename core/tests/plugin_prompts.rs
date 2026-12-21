@@ -4174,7 +4174,10 @@ fn the_e2e_writer_updates_a_written_test_and_lists_the_stale_ones() {
         .expect("before writing");
     let new_row = flat.find("**A `new` row**").unwrap();
     assert!(first < new_row);
-    assert!(flat.contains("Search the `dir` of the `tests` section for tests titled `<TICKET> T`"));
+    assert!(flat.contains(
+        "Search the `dir` of the `tests` section for `<TICKET>`, and read the titles that \
+         name it with a `T<n>`"
+    ));
     assert!(flat.contains("update that test, its body and its title's bracket"));
     assert!(flat.contains("Never add a second test for the row"));
     assert!(flat.contains("list it in your answer as `Stale: T<n> <file>`. Never delete it"));

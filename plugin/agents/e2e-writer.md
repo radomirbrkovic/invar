@@ -83,9 +83,10 @@ write them. Do not read `node_modules/`.
 
 **First, the tests already written.** The test plan may have been approved again after the
 Plan changed, and its tests written before. Search the `dir` of the `tests` section for
-tests titled `<TICKET> T`, such as `SHOP-214 T2:`.
+`<TICKET>`, and read the titles that name it with a `T<n>`: `SHOP-214 T2:`, or
+`SHOP-214 › T4:` when the ticket is a describe block.
 
-- **A row whose test exists** (a test titled `<TICKET> T<n>:` for its id): update that
+- **A row whose test exists** (a test whose title names the ticket and its id): update that
   test, its body and its title's bracket, to what the row and the Plan say now. Never add
   a second test for the row: two tests of one test case are reported, and neither is
   chosen.
