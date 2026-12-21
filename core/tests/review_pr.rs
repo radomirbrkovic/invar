@@ -505,23 +505,22 @@ fn report(head: &str) -> String {
     )
 }
 
+/// `review-pr payload` on `report`, written to a file outside the repository, as the
+/// skill writes it.
 fn payload_of(repo: &Repo, report: &str) -> assert_cmd::assert::Assert {
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("report.md");
+    fs::write(&file, report).unwrap();
     Command::cargo_bin("invar")
         .unwrap()
         .current_dir(repo.root())
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "review-pr",
-            "payload",
-            "--report",
-            "-",
-            "--commit",
-            &repo.head,
-            "--base",
-            &repo.base,
-        ])
-        .write_stdin(report)
+        .arg("review-pr")
+        .arg("payload")
+        .arg("--report")
+        .arg(&file)
+        .args(["--commit", &repo.head, "--base", &repo.base])
         .assert()
 }
 
@@ -589,4 +588,84 @@ fn payload_refuses_what_is_not_a_report() {
     )
     .failure()
     .stderr(contains("the report has no `## ` section"));
+}
+
+#[test]
+fn payload_reads_the_diff_while_the_refs_are_kept_after_the_worktree_is_removed() {
+    let repo = Repo::new();
+    let path = repo.worktree();
+    let shown = path.display().to_string();
+    repo.invar(&["review-pr", "remove", &shown, "--keep-refs"])
+        .success()
+        .stdout(contains("the pull request's refs are kept"));
+    assert!(!path.exists());
+    assert_eq!(
+        repo.git(&["rev-parse", "refs/invar/review/7/head"]),
+        repo.head
+    );
+    payload_of(&repo, &report(&repo.head)).success();
+
+    // Posted or declined: the refs go.
+    repo.invar(&["review-pr", "remove", "--pr", PR]).success();
+    assert_eq!(repo.git(&["for-each-ref", "refs/invar/review/"]), "");
+}
+
+#[test]
+fn remove_pr_removes_only_that_pull_requests_worktrees_and_refs() {
+    let repo = Repo::new();
+    let path = repo.worktree();
+    let other = repo.reviews_dir().join("8-another-review");
+    fs::create_dir_all(&other).unwrap();
+    repo.git(&["update-ref", "refs/invar/review/8/head", &repo.head]);
+    repo.invar(&["review-pr", "remove", "--pr", PR]).success();
+    assert!(!path.exists());
+    assert!(other.exists());
+    assert_eq!(
+        repo.git(&["for-each-ref", "--format=%(refname)", "refs/invar/review/"]),
+        "refs/invar/review/8/head"
+    );
+}
+
+#[test]
+fn payload_says_so_when_the_pull_requests_commits_are_gone() {
+    let repo = Repo::new();
+    let gone = "1234567890abcdef1234567890abcdef12345678";
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("report.md");
+    fs::write(&file, report(gone)).unwrap();
+    repo.invar_in(
+        &repo.root(),
+        &[
+            "review-pr",
+            "payload",
+            "--report",
+            file.to_str().unwrap(),
+            "--commit",
+            gone,
+            "--base",
+            &repo.base,
+        ],
+    )
+    .failure()
+    .stderr(contains(format!(
+        "the pull request's commits are no longer here ({gone} is missing); run /invar:review \
+         again"
+    )));
+}
+
+#[test]
+fn payload_reads_the_report_from_a_file_and_never_from_stdin() {
+    let repo = Repo::new();
+    repo.invar(&[
+        "review-pr",
+        "payload",
+        "--report",
+        "-",
+        "--commit",
+        &repo.head,
+        "--base",
+        &repo.base,
+    ])
+    .failure()
+    .stderr(contains("cannot read the report -"));
 }

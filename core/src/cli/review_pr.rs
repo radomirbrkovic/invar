@@ -4,7 +4,6 @@
 //! commands check what was fetched, make and remove the worktree, and build the review.
 
 use std::fs;
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
@@ -51,12 +50,16 @@ pub enum Command {
     /// first `file:line` is a line of the pull request's diff (from the merge base of
     /// `--base` and `--commit`, with three lines of context) is an inline comment there;
     /// every other finding is in the body, and verdicts that find nothing are named by id.
+    /// The report is read from a file, never from stdin. A commit that is no longer in
+    /// the repository is refused: review the pull request again.
     Payload(PayloadArgs),
 
     /// Remove a review worktree, and the refs its pull request was fetched to.
     ///
-    /// Only a path under `<git dir>/invar/review/`. With `--all`, every review worktree
-    /// and every ref under `refs/invar/review/`. Then `git worktree prune`.
+    /// Only a path under `<git dir>/invar/review/`; with `--keep-refs`, the refs stay
+    /// for `payload` until the review is posted or declined. With `--pr <N>`, every
+    /// review worktree of that pull request and its refs; with `--all`, every review
+    /// worktree and every ref under `refs/invar/review/`. Then `git worktree prune`.
     Remove(RemoveArgs),
 }
 
@@ -84,9 +87,10 @@ pub struct WorktreeArgs {
 
 #[derive(Debug, clap::Args)]
 pub struct PayloadArgs {
-    /// The reviewer's report, exactly as it returned it; `-` reads it from stdin.
+    /// The file holding the reviewer's report, exactly as it returned it. A file, never
+    /// stdin: the report quotes the pull request's code, and a shell must never read it.
     #[arg(long)]
-    pub report: String,
+    pub report: PathBuf,
     /// The commit reviewed: the report's first line must name it.
     #[arg(long)]
     pub commit: String,
@@ -98,8 +102,18 @@ pub struct PayloadArgs {
 #[derive(Debug, clap::Args)]
 pub struct RemoveArgs {
     /// The worktree's path, as `review-pr worktree` printed it.
-    #[arg(required_unless_present = "all", conflicts_with = "all")]
+    #[arg(
+        required_unless_present_any = ["all", "pr"],
+        conflicts_with_all = ["all", "pr"]
+    )]
     pub path: Option<PathBuf>,
+    /// Keep the refs the pull request was fetched to, for `payload` to read its diff
+    /// until the review is posted or declined.
+    #[arg(long, requires = "path")]
+    pub keep_refs: bool,
+    /// Every review worktree of pull request `<N>`, and its refs.
+    #[arg(long, conflicts_with = "all")]
+    pub pr: Option<u64>,
     /// Every review worktree, and every ref under `refs/invar/review/`.
     #[arg(long)]
     pub all: bool,
@@ -307,6 +321,14 @@ fn remove(cwd: &Path, args: &RemoveArgs) -> Result<()> {
         println!("removed: every review worktree and ref");
         return Ok(());
     }
+    if let Some(pr) = args.pr {
+        remove_leftovers(cwd, &dir, Some(pr))?;
+        for side in ["head", "base"] {
+            git::delete_ref(cwd, &git::review_ref(pr, side))?;
+        }
+        println!("removed: the review worktrees and refs of pull request {pr}");
+        return Ok(());
+    }
     let Some(path) = &args.path else {
         bail!("name the worktree, or give --all");
     };
@@ -337,12 +359,22 @@ fn remove(cwd: &Path, args: &RemoveArgs) -> Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    if let Some(pr) = name.split('-').next().and_then(|n| n.parse::<u64>().ok()) {
+    if !args.keep_refs
+        && let Some(pr) = name.split('-').next().and_then(|n| n.parse::<u64>().ok())
+    {
         for side in ["head", "base"] {
             git::delete_ref(cwd, &git::review_ref(pr, side))?;
         }
     }
-    println!("removed: {}", top.display());
+    println!(
+        "removed: {}{}",
+        top.display(),
+        if args.keep_refs {
+            "; the pull request's refs are kept"
+        } else {
+            ""
+        }
+    );
     Ok(())
 }
 
@@ -352,16 +384,8 @@ fn payload(cwd: &Path, args: &PayloadArgs) -> Result<()> {
             bail!("{flag} `{sha}` is not a full commit id: 40 lower-case hexadecimal digits");
         }
     }
-    let text = if args.report == "-" {
-        let mut text = String::new();
-        std::io::stdin()
-            .read_to_string(&mut text)
-            .context("cannot read the report from stdin")?;
-        text
-    } else {
-        fs::read_to_string(&args.report)
-            .with_context(|| format!("cannot read the report {}", args.report))?
-    };
+    let text = fs::read_to_string(&args.report)
+        .with_context(|| format!("cannot read the report {}", args.report.display()))?;
     let report = review_pr::parse(&text)?;
     if report.heading.commit != args.commit {
         bail!(
@@ -372,7 +396,10 @@ fn payload(cwd: &Path, args: &PayloadArgs) -> Result<()> {
     }
     for sha in [&args.commit, &args.base] {
         if git::commit_of(cwd, sha)?.is_none() {
-            bail!("{sha} is not a commit in this repository: fetch the pull request again");
+            bail!(
+                "the pull request's commits are no longer here ({sha} is missing); run \
+                 /invar:review again"
+            );
         }
     }
     let fork = git::merge_base_of(cwd, &args.base, &args.commit)?;
