@@ -444,20 +444,28 @@ can fix them. The next `acceptance lock` skips the red check for those files.
 Render the approved Plan as a PR description, in a fixed section order, with the ticket
 id and the approval line.
 
-- **Usage**: `invar pr-body <TICKET> [--out <file>]`, or `invar pr-body <TICKET> --from-approval [--base <ref>]`
-- **Who runs it**: the main session, before the PR; you; CI with `--from-approval`.
+- **Usage**: `invar pr-body <TICKET> [--out <file>]`, `invar pr-body <TICKET> --as-configured`,
+  or `invar pr-body <TICKET> --from-approval [--base <ref>]`
+- **Who runs it**: the main session with `--as-configured`, before the PR; you; CI with
+  `--from-approval`.
 - **When**: while the Plan exists, before `invar done` deletes it. With
   `--from-approval`, also after.
 - **Flags**:
   - `--with-ticket`: include the pasted `## Ticket` text.
   - `--out <OUT>`: write to this file instead of stdout, such as
     `.invar/out/SHOP-214-pr.md`.
+  - `--as-configured`: do what `done.pr_body` in `invar.yaml` says. `file`, the default,
+    writes `.invar/out/<TICKET>-pr.md` and prints its path; `print` prints the
+    description, and refuses one longer than 25,000 characters, which a session would not
+    show whole, naming the `--out` command to run instead; `off` renders nothing and
+    prints one line saying so. Not with `--out` or `--from-approval`.
   - `--from-approval`: render the Plan as it was at its last signed approval on the
     branch, read from git, naming who signed it.
   - `--base <REF>`: with `--from-approval`, the branch the PR targets.
-- **Reads**: the Plan; with `--from-approval`, git history, `approval.sig` and the base's
+- **Reads**: the Plan; with `--as-configured`, `invar.yaml`; with `--from-approval`, git history, `approval.sig` and the base's
   `.invar/approvers`.
-- **Writes**: the `--out` file, if given.
+- **Writes**: the `--out` file, if given; with `--as-configured` and `file`,
+  `.invar/out/<TICKET>-pr.md`.
 
 ### `invar decision record`
 

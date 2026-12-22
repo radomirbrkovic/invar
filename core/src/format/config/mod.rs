@@ -1,10 +1,10 @@
 //! `invar.yaml` — the project config (§6).
 //!
-//! Implements `contracts/formats/invar-yaml.md` v2.13.0. The contract is the
+//! Implements `contracts/formats/invar-yaml.md` v2.14.0. The contract is the
 //! authority; section numbers below (`§3.4`, `D-2`) point into it.
 //!
 //! The core reads `review.offer`, `review.test_paths`, `git.base_branch`,
-//! `context.binding_limit`, `done.commit`, `done.commit_message`, the `approval`
+//! `context.binding_limit`, `done.commit`, `done.commit_message`, `done.pr_body`, the `approval`
 //! section, the `acceptance` section, `cycle.required_paths` and the `tests` section. Everything else in a config
 //! is either a key of a later milestone or a retired one, ignored silently (contract §5),
 //! or an unknown key, which produces a [`Warning`] and never a failure (§6) — a
@@ -188,6 +188,40 @@ pub struct Done {
     /// `done.commit_message` — the message of that commit, with `{ticket}`
     /// replaced by the Plan's ticket id. One non-empty line.
     pub commit_message: String,
+    /// `done.pr_body` — what `invar pr-body --as-configured` does (§3.12).
+    pub pr_body: PrBody,
+}
+
+/// `done.pr_body` (§3.12): what the protocol skill does with the PR description before
+/// `invar done`, through `invar pr-body --as-configured`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PrBody {
+    /// Write `.invar/out/<TICKET>-pr.md`: the behavior before the key existed.
+    #[default]
+    File,
+    /// Print the description, and write nothing.
+    Print,
+    /// Render nothing, and say so.
+    Off,
+}
+
+impl PrBody {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Print => "print",
+            Self::Off => "off",
+        }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "file" => Some(Self::File),
+            "print" => Some(Self::Print),
+            "off" => Some(Self::Off),
+            _ => None,
+        }
+    }
 }
 
 impl Done {
@@ -202,6 +236,7 @@ impl Default for Done {
         Self {
             commit: false,
             commit_message: DEFAULT_DONE_COMMIT_MESSAGE.to_owned(),
+            pr_body: PrBody::File,
         }
     }
 }
@@ -302,7 +337,7 @@ pub struct Loaded {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
     /// The full dotted path: `review.ofer`, `git.base_brnach`; `tests` for a problem of
-    /// that section.
+    /// that section; `done.pr_body` for a value it does not know (§3.12, D-33).
     pub key: String,
     /// `None`: the key is unknown. `Some`: what is wrong with the section `key` names.
     pub problem: Option<String>,
@@ -310,6 +345,11 @@ pub struct Warning {
 
 impl fmt::Display for Warning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(problem) = &self.problem
+            && self.key != "tests"
+        {
+            return write!(f, "`{}` {problem}", self.key);
+        }
         if let Some(problem) = &self.problem {
             return write!(
                 f,
@@ -474,6 +514,25 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
         DEFAULT_DONE_COMMIT_MESSAGE,
         &mut problems,
     );
+    // A value it does not know is a warning, and reads as the default (D-33): until
+    // 2.14.0 the key was unknown, and a valid file may not become invalid.
+    let pr_body = match &done.pr_body {
+        None => PrBody::File,
+        Some(RawScalar::Text(text)) if PrBody::parse(text).is_some() => {
+            PrBody::parse(text).unwrap_or_default()
+        }
+        Some(other) => {
+            warnings.push(Warning {
+                key: "done.pr_body".to_owned(),
+                problem: Some(format!(
+                    "must be `file`, `print` or `off`, found {}; it is read as `file`, the \
+                     default (invar-yaml.md §3.12)",
+                    other.shown()
+                )),
+            });
+            PrBody::File
+        }
+    };
 
     let approval = raw.approval.unwrap_or_default();
     unknown_keys(&approval.other, "approval.", &[], &mut warnings);
@@ -544,6 +603,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
             done: Done {
                 commit: done.commit.unwrap_or(false),
                 commit_message,
+                pr_body,
             },
             acceptance,
             approval,
@@ -881,6 +941,71 @@ impl<'de> Deserialize<'de> for RawRun {
     }
 }
 
+/// A scalar read whatever its type: `done.pr_body` takes a string, and a boolean or a number
+/// there is a warning rather than a parse error (D-33).
+#[derive(Debug)]
+enum RawScalar {
+    Text(String),
+    /// Anything else, as YAML wrote it.
+    Other(String),
+}
+
+impl RawScalar {
+    /// The value in a warning: a string quoted, anything else as written.
+    fn shown(&self) -> String {
+        match self {
+            Self::Text(text) => format!("{text:?}"),
+            Self::Other(other) => other.clone(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for RawScalar {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Scalar;
+
+        impl<'de> de::Visitor<'de> for Scalar {
+            type Value = RawScalar;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a string")
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<RawScalar, E> {
+                Ok(RawScalar::Text(value.to_owned()))
+            }
+
+            fn visit_bool<E: de::Error>(self, value: bool) -> Result<RawScalar, E> {
+                Ok(RawScalar::Other(value.to_string()))
+            }
+
+            fn visit_i64<E: de::Error>(self, value: i64) -> Result<RawScalar, E> {
+                Ok(RawScalar::Other(value.to_string()))
+            }
+
+            fn visit_u64<E: de::Error>(self, value: u64) -> Result<RawScalar, E> {
+                Ok(RawScalar::Other(value.to_string()))
+            }
+
+            fn visit_f64<E: de::Error>(self, value: f64) -> Result<RawScalar, E> {
+                Ok(RawScalar::Other(value.to_string()))
+            }
+
+            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<RawScalar, A::Error> {
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(RawScalar::Other("a list".to_owned()))
+            }
+
+            fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<RawScalar, A::Error> {
+                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                Ok(RawScalar::Other("a mapping".to_owned()))
+            }
+        }
+
+        deserializer.deserialize_any(Scalar)
+    }
+}
+
 impl RawAcceptance {
     /// Nothing set: the same as an absent section (§3, D-3).
     fn is_empty(&self) -> bool {
@@ -897,6 +1022,7 @@ impl RawAcceptance {
 struct RawDone {
     commit: Option<bool>,
     commit_message: Option<String>,
+    pr_body: Option<RawScalar>,
     #[serde(flatten)]
     other: BTreeMap<String, IgnoredAny>,
 }
