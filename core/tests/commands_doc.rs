@@ -426,3 +426,141 @@ fn a_cli_entry_says_developer_only_exactly_when_the_guard_denies_it_to_an_agent(
     // done, acceptance unlock, cycle skip, config accept.
     assert!(denied >= 8, "the guard denied only {denied}");
 }
+
+// --- docs/WORKFLOW.md ----------------------------------------------------------------
+
+fn workflow() -> String {
+    let path = repo().join("docs/WORKFLOW.md");
+    fs::read_to_string(&path).unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()))
+}
+
+/// The anchor a heading gets, on the documentation site and on GitHub: lower case,
+/// spaces as `-`, and everything but letters, digits, `-` and `_` dropped, so
+/// `` `/invar:approve` `` → `invarapprove` and `` `invar test-plan source` `` →
+/// `invar-test-plan-source`.
+fn anchor(heading: &str) -> String {
+    heading
+        .trim()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            c if c.is_alphanumeric() || c == '-' || c == '_' => Some(c.to_ascii_lowercase()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The anchors of the headings of `text`, outside fenced blocks.
+fn anchors(text: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut in_fence = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        let title = line.trim_start_matches('#');
+        if !in_fence && title.len() < line.len() && title.starts_with(' ') {
+            found.insert(anchor(title));
+        }
+    }
+    found
+}
+
+/// The commands `text` names: its `` `invar …` `` and `` `/invar:…` `` code spans,
+/// and in its Mermaid diagrams each part of a label, between `"`, `<br/>`, `·` and the
+/// brackets of a node, that starts with `invar ` or holds `/invar:`.
+fn commands_named(text: &str) -> Vec<String> {
+    let mut named: Vec<String> = code_spans(text)
+        .into_iter()
+        .filter(|span| span.starts_with("invar ") || span.starts_with("/invar:"))
+        .collect();
+    let mut in_mermaid = false;
+    for line in text.lines() {
+        let fence = line.trim_start();
+        if fence.starts_with("```") {
+            in_mermaid = fence == "```mermaid";
+            continue;
+        }
+        if !in_mermaid {
+            continue;
+        }
+        for part in line
+            .replace("<br/>", "\"")
+            .split(['"', '·', '[', ']', '{', '}', '(', ')'])
+        {
+            let part = part.trim();
+            if let Some(at) = part.find("/invar:") {
+                named.push(part[at..].to_owned());
+            } else if part.starts_with("invar ") {
+                named.push(part.to_owned());
+            }
+        }
+    }
+    named
+}
+
+#[test]
+fn every_command_the_workflow_page_names_exists_with_its_flags() {
+    let tree = Tree::walk();
+    let skills = skills();
+    let named = commands_named(&workflow());
+    for span in &named {
+        if let Some(rest) = span.strip_prefix("/invar:") {
+            let name = rest.split_whitespace().next().unwrap_or_default();
+            let (_, hint) = skills
+                .get(name)
+                .unwrap_or_else(|| panic!("docs/WORKFLOW.md: `{span}`: there is no /invar:{name}"));
+            for flag in rest.split_whitespace().skip(1).filter_map(flag) {
+                assert!(
+                    hint.as_deref().is_some_and(|hint| hint.contains(&flag)),
+                    "docs/WORKFLOW.md: `{span}`: /invar:{name} takes no {flag}"
+                );
+            }
+            continue;
+        }
+        let (path, flags) = command_and_flags(span);
+        if let Some(known) = tree.commands.get(&path) {
+            for flag in flags {
+                assert!(
+                    known.contains(&flag),
+                    "docs/WORKFLOW.md: `{span}`: `{}` has no {flag}",
+                    invocation(&path)
+                );
+            }
+        } else {
+            assert!(
+                tree.groups.contains(&path),
+                "docs/WORKFLOW.md: `{span}` names no command of the CLI"
+            );
+            assert!(
+                flags.is_empty(),
+                "docs/WORKFLOW.md: `{span}`: a group takes no flags"
+            );
+        }
+    }
+    // The diagrams are read too: a label that stopped being found would pass silently.
+    assert!(
+        named.iter().any(|span| span == "invar test-plan diff"),
+        "{named:?}"
+    );
+    assert!(named.len() >= 40, "found only {} commands", named.len());
+}
+
+#[test]
+fn every_link_from_the_workflow_page_into_commands_md_resolves() {
+    let known = anchors(&page());
+    assert!(known.contains("invarapprove") && known.contains("invar-test-plan-source"));
+    let text = workflow();
+    let mut links = 0;
+    for (at, _) in text.match_indices("](COMMANDS.md#") {
+        let rest = &text[at + "](COMMANDS.md#".len()..];
+        let target = &rest[..rest.find(')').expect("a link closes")];
+        assert!(
+            known.contains(target),
+            "docs/WORKFLOW.md links to COMMANDS.md#{target}, which has no such heading"
+        );
+        links += 1;
+    }
+    assert!(links >= 20, "found only {links} links");
+}

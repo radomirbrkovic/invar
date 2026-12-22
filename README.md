@@ -130,6 +130,12 @@ flowchart LR
 by a deterministic check in the `invar` CLI. The full flow, with every command
 and return path, is in [`docs/USAGE.md`](docs/USAGE.md).
 
+**End-to-end tests in their own repository.** A tester plans a ticket's
+end-to-end tests from the Plan approved in the application's pull request, and
+approves the test plan before an agent writes them; the application's cycle does
+not wait for any of it. Who acts at each step, in both repositories:
+[`docs/WORKFLOW.md`](docs/WORKFLOW.md).
+
 **A ticket too large for one cycle is split before it is planned.** The
 planner first works out what the ticket changes. If it holds several things
 that could each be built and reviewed on their own, it writes no Plan and
@@ -377,6 +383,7 @@ All of it, with search, on the [documentation site](https://radomirbrkovic.githu
 - [`docs/QUICKSTART.md`](docs/QUICKSTART.md): one ticket from Plan to close, in five minutes
 - [`docs/INSTALL.md`](docs/INSTALL.md): installing for a team or yourself, acceptance tests, the optional CI checks
 - [`docs/USAGE.md`](docs/USAGE.md): one ticket, step by step
+- [`docs/WORKFLOW.md`](docs/WORKFLOW.md): the whole flow, one engineer, two repositories, and a test repository in five minutes
 - [`docs/COMMANDS.md`](docs/COMMANDS.md): every slash command and CLI command, one entry each
 - [`docs/DESIGN.md`](docs/DESIGN.md): the design document and its reasoning
 - [`docs/COMPARISON.md`](docs/COMPARISON.md): Invar beside GitHub Spec Kit, Kiro, Traycer, plan mode and `CLAUDE.md` rules

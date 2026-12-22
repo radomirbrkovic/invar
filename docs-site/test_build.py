@@ -116,7 +116,7 @@ class Nav(unittest.TestCase):
         titles = [next(iter(entry)) for entry in self.config["project"]["nav"]]
         self.assertEqual(
             titles,
-            ["Home", "Quickstart", "Install", "Usage", "Commands", "Comparison", "FAQ", "Design", "Changelog"],
+            ["Home", "Quickstart", "Install", "Usage", "Workflow", "Commands", "Comparison", "FAQ", "Design", "Changelog"],
         )
 
     def test_every_page_of_docs_is_in_the_nav_or_excluded(self):
