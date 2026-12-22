@@ -674,3 +674,186 @@ fn a_plan_with_changes_from_review_renders_them_after_the_criteria() {
     let stdout = stdout_of(&project.pr_body(&["SHOP-214"]).success().stderr(""));
     assert_snapshot("pr-body-shop-214-changes-from-review.md", &stdout);
 }
+
+// --- `--as-configured`: `done.pr_body` (invar-yaml.md §3.12, #246) ---------------
+
+const OUT: &str = ".invar/out/SHOP-214-pr.md";
+
+impl Project {
+    fn with_config(plan: &str, config: &str) -> Self {
+        let project = Self::new(plan);
+        fs::write(project.root().join("invar.yaml"), config).unwrap();
+        project
+    }
+
+    fn plain_render(&self) -> String {
+        stdout_of(&self.pr_body(&["SHOP-214"]).success())
+    }
+}
+
+#[test]
+fn as_configured_without_the_key_writes_the_file_and_prints_its_path() {
+    let project = Project::new(&approved_plan());
+    let render = project.plain_render();
+    let stdout = stdout_of(
+        &project
+            .pr_body(&["SHOP-214", "--as-configured"])
+            .success()
+            .stderr(""),
+    );
+    assert_eq!(stdout, format!("{OUT}\n"));
+    assert_eq!(
+        fs::read_to_string(project.root().join(OUT)).unwrap(),
+        render
+    );
+}
+
+#[test]
+fn as_configured_file_writes_the_file() {
+    let project = Project::with_config(&approved_plan(), "done:\n  pr_body: file\n");
+    let render = project.plain_render();
+    let stdout = stdout_of(
+        &project
+            .pr_body(&["SHOP-214", "--as-configured"])
+            .success()
+            .stderr(""),
+    );
+    assert_eq!(stdout, format!("{OUT}\n"));
+    assert_eq!(
+        fs::read_to_string(project.root().join(OUT)).unwrap(),
+        render
+    );
+}
+
+#[test]
+fn as_configured_print_prints_the_description_and_writes_nothing() {
+    let project = Project::with_config(&approved_plan(), "done:\n  pr_body: print\n");
+    let render = project.plain_render();
+    let stdout = stdout_of(
+        &project
+            .pr_body(&["SHOP-214", "--as-configured"])
+            .success()
+            .stderr(""),
+    );
+    assert_eq!(stdout, render);
+    assert!(!project.root().join(".invar/out").exists());
+}
+
+#[test]
+fn as_configured_off_prints_one_line_and_writes_nothing() {
+    for value in ["off", "\"off\""] {
+        let project =
+            Project::with_config(&approved_plan(), &format!("done:\n  pr_body: {value}\n"));
+        let stdout = stdout_of(
+            &project
+                .pr_body(&["SHOP-214", "--as-configured"])
+                .success()
+                .stderr(""),
+        );
+        let closing = ["invar", "done"].join(" ");
+        assert_eq!(
+            stdout,
+            format!(
+                "pr-body: off: `done.pr_body` is `off` in invar.yaml, so no PR description is rendered for SHOP-214; once `{closing}` deletes the Plan, the approved Plan stays only in the branch's history\n"
+            ),
+            "{value}"
+        );
+        assert!(!project.root().join(".invar/out").exists(), "{value}");
+    }
+}
+
+#[test]
+fn as_configured_with_a_value_it_does_not_know_warns_and_writes_the_file() {
+    for value in ["Off", "false"] {
+        let project =
+            Project::with_config(&approved_plan(), &format!("done:\n  pr_body: {value}\n"));
+        let stdout = stdout_of(
+            &project
+                .pr_body(&["SHOP-214", "--as-configured"])
+                .success()
+                .stderr(contains("`done.pr_body` must be `file`, `print` or `off`"))
+                .stderr(contains("it is read as `file`")),
+        );
+        assert_eq!(stdout, format!("{OUT}\n"), "{value}");
+        assert!(project.root().join(OUT).is_file(), "{value}");
+    }
+}
+
+#[test]
+fn without_as_configured_the_key_changes_nothing() {
+    let project = Project::with_config(&approved_plan(), "done:\n  pr_body: off\n");
+    let stdout = project.plain_render();
+    assert!(stdout.starts_with("# SHOP-214\n"), "{stdout}");
+    assert!(!project.root().join(".invar/out").exists());
+}
+
+#[test]
+fn as_configured_cannot_be_combined_with_out_or_from_approval() {
+    let project = Project::new(&approved_plan());
+    project
+        .pr_body(&["SHOP-214", "--as-configured", "--out", "x.md"])
+        .failure()
+        .stderr(contains("cannot be used with"));
+    project
+        .pr_body(&["SHOP-214", "--as-configured", "--from-approval"])
+        .failure()
+        .stderr(contains("cannot be used with"));
+    assert!(!project.root().join("x.md").exists());
+}
+
+#[test]
+fn as_configured_off_still_needs_a_plan() {
+    let project = Project::with_config(&approved_plan(), "done:\n  pr_body: off\n");
+    project.pr_body(&["SHOP-999", "--as-configured"]).failure();
+}
+
+/// Example 9.1, approved, with `filler` characters of padding in its Intent.
+fn padded_plan(filler: usize) -> String {
+    let intent = "## Intent\n";
+    let draft = draft_plan().replacen(intent, &format!("{intent}{}\n\n", "x".repeat(filler)), 1);
+    approved_as_drafted(&draft)
+}
+
+/// An approved Plan whose description is exactly `length` characters.
+fn plan_rendering_to(length: usize) -> String {
+    let base = Project::new(&padded_plan(100))
+        .plain_render()
+        .chars()
+        .count();
+    let plan = padded_plan(100 + length - base);
+    assert_eq!(Project::new(&plan).plain_render().chars().count(), length);
+    plan
+}
+
+#[test]
+fn print_prints_a_description_of_exactly_the_limit() {
+    let project = Project::with_config(&plan_rendering_to(25_000), "done:\n  pr_body: print\n");
+    let render = project.plain_render();
+    let stdout = stdout_of(
+        &project
+            .pr_body(&["SHOP-214", "--as-configured"])
+            .success()
+            .stderr(""),
+    );
+    assert_eq!(stdout, render);
+}
+
+#[test]
+fn print_refuses_a_description_over_the_limit_and_never_cuts_it_or_writes_a_file() {
+    let project = Project::with_config(&plan_rendering_to(25_001), "done:\n  pr_body: print\n");
+    let assert = project
+        .pr_body(&["SHOP-214", "--as-configured"])
+        .failure()
+        .code(1)
+        .stdout("");
+    let stderr = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
+    assert!(
+        stderr.contains(
+            "the PR description is 25001 characters, more than `print` shows in a session (25000); \
+             write it to a file: invar pr-body SHOP-214 --out .invar/out/SHOP-214-pr.md"
+        ),
+        "{stderr}"
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(!project.root().join(".invar/out").exists());
+}

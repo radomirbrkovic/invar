@@ -8,7 +8,7 @@
 
 use std::fmt;
 
-use super::Config;
+use super::{Config, PrBody};
 
 /// One weakening: the key, and its value before and after, as a person reads them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +66,15 @@ pub fn weakenings(old: &Config, new: &Config) -> Vec<Weakening> {
     if old.review.offer && !new.review.offer {
         push("review.offer", "true".into(), "false".into());
     }
+
+    // The one readable record of the approved Plan after `invar done` (D-31).
+    if old.done.pr_body != PrBody::Off && new.done.pr_body == PrBody::Off {
+        push(
+            "done.pr_body",
+            old.done.pr_body.as_str().into(),
+            "off".into(),
+        );
+    }
     found
 }
 
@@ -95,6 +104,33 @@ mod tests {
     const FULL: &str = "review:\n  offer: true\napproval:\n  signed: true\n\
         acceptance:\n  required: true\n  dir: tests/Acceptance\n  run: [\"pest\", \"{report}\", \"{files}\"]\n\
         cycle:\n  required_paths: [\"app/Models/**\", \"database/migrations/\"]\n";
+
+    #[test]
+    fn pr_body_to_off_weakens_and_every_other_change_is_free() {
+        let pr = |value: &str| format!("done:\n  pr_body: {value}\n");
+        assert_eq!(keys(&pr("file"), &pr("off")), ["done.pr_body: file -> off"]);
+        assert_eq!(
+            keys(&pr("print"), &pr("off")),
+            ["done.pr_body: print -> off"]
+        );
+        // Absent is `file`.
+        assert_eq!(keys("", &pr("off")), ["done.pr_body: file -> off"]);
+        assert_eq!(keys("", &pr("\"off\"")), ["done.pr_body: file -> off"]);
+        for (old, new) in [
+            (pr("file"), pr("print")),
+            (pr("print"), pr("file")),
+            (pr("off"), pr("file")),
+            (pr("off"), pr("print")),
+            (pr("off"), String::new()),
+            (pr("file"), String::new()),
+            (pr("print"), String::new()),
+            (pr("off"), pr("off")),
+            // A value it does not know reads as `file` (D-33).
+            (pr("file"), pr("Off")),
+        ] {
+            assert!(keys(&old, &new).is_empty(), "{old:?} -> {new:?}");
+        }
+    }
 
     #[test]
     fn each_weakening_on_the_list_is_found_with_both_values() {

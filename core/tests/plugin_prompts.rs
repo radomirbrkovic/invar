@@ -2432,10 +2432,39 @@ fn the_protocol_skill_offers_log_after_blocked_and_before_done() {
 
 #[test]
 fn the_protocol_skill_tells_the_developer_the_cycle_is_ready_and_never_closes_it() {
-    let flat = skill().1.replace('\n', " ");
+    let flat = skill().1.split_whitespace().collect::<Vec<_>>().join(" ");
 
-    // The PR description is rendered while the Plan exists, by the session.
-    assert!(flat.contains("`invar pr-body <TICKET> --out .invar/out/<TICKET>-pr.md`"));
+    // The PR description is rendered while the Plan exists, by the session,
+    // as `done.pr_body` says (#246). The command reads the setting; the skill
+    // does not.
+    assert!(flat.contains("`invar pr-body <TICKET> --as-configured`"));
+    assert!(flat.contains("do not read the setting yourself"));
+    assert!(
+        !flat.contains("pr_body:"),
+        "the skill reads no value of done.pr_body"
+    );
+    assert!(!flat.contains("--out .invar/out/<TICKET>-pr.md"));
+    // Each output is relayed; a printed description is not repeated, since
+    // the developer already sees the command's output.
+    assert!(flat.contains("a path (`file`, the default): tell the developer"));
+    assert!(flat.contains("the description itself (`print`): do not repeat it or summarise it."));
+    assert!(flat.contains(
+        "Say in one line that the PR description is in the command's output above, to expand and copy"
+    ));
+    assert!(flat.contains("a line that begins `pr-body: off:`: relay that line."));
+    for asks_to_repeat in [
+        "show the description",
+        "paste the description",
+        "repeat the description",
+        "print the description",
+    ] {
+        assert!(
+            !flat.to_lowercase().contains(asks_to_repeat),
+            "{asks_to_repeat}"
+        );
+    }
+    // A refusal to print is relayed, with the command that writes a file instead.
+    assert!(flat.contains("too long to print, relay its line"));
     let pr = flat.find("Render the PR description**").unwrap();
     let ready = flat.find("the cycle is ready to close**").unwrap();
     assert!(pr < ready);

@@ -1,13 +1,13 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.13.0 — the `tests` section; see §11
+**Version:** 2.14.0 — `done.pr_body`; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
 mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`); #229 (the
 `tests` section of a test repository)
 **Read by:** the core (`format/config`; `invar done` for `done.*`; `plan approve`
-for `acceptance.required`; `invar acceptance lock` for `acceptance.dir` and `run`), the protocol skill (`review.offer`, M1-18), `invar review-input` (`review.test_paths`), the `invar test-plan` commands (the `tests`
+for `acceptance.required`; `invar acceptance lock` for `acceptance.dir` and `run`), the protocol skill (`review.offer`, M1-18), `invar pr-body --as-configured` (`done.pr_body`, #246), `invar review-input` (`review.test_paths`), the `invar test-plan` commands (the `tests`
 section, #230; `test-plan.md`), any later
 reimplementation
 
@@ -59,6 +59,7 @@ later milestone is read by this one without failing and without noise.
 | `context.binding_limit` | integer | `9000` | Character ceiling for `invar context show --binding` (M1-14) |
 | `done.commit` | bool | `false` | Whether `invar done` commits the deletion of the Plan without being given `--commit`; see §3.5 |
 | `done.commit_message` | string | `Remove plan {ticket}` | The message of that commit; `{ticket}` is replaced by the Plan's ticket id |
+| `done.pr_body` | string: `file`, `print` or `off` | `file` | What the protocol skill does with the PR description before `invar done`, through `invar pr-body --as-configured`; see §3.12 |
 | `acceptance.required` | bool | `true` when the section is present | The default of `plan approve` for whether a ticket needs acceptance tests; see §3.6 |
 | `acceptance.style` | string | `integration` | The kind of acceptance tests; `integration` is the only value |
 | `acceptance.dir` | string | none: **required** in the section | Where the acceptance tests live, relative to the project root |
@@ -407,9 +408,11 @@ the stronger value weakens nothing:
 | `approval.signed` from `true` to `false` | Approvals are no longer signed, so an approval written by an agent looks like a person's |
 | A pattern removed from `cycle.required_paths`, the key or the section with it | Changes to those paths no longer need a cycle; `cycle check` reads the base's list, and this keeps the change from landing quietly |
 | `review.offer` from `true` to `false` | The main session stops offering the review before a pull request |
+| `done.pr_body` from `file` or `print` to `off` | No PR description is rendered, and after `invar done` deletes the Plan it is the one place the approved Plan stays readable (D-31) |
 
 Adding a key or a pattern, or changing a value the other way, is never weakening, and every
-key not in the list stays free to change. `review.test_paths` is not on the list (D-22), and
+key not in the list stays free to change. `done.pr_body` between `file` and `print`, and from
+`off` to either, is free. `review.test_paths` is not on the list (D-22), and
 neither is the `tests` section (D-29). `git.base_branch` is not on the list, since no CI
 command reads it (§3.3.1); `config check` notes a change of it all the same. A whole `invar.yaml` removed is every weakening its
 keys allow. A change of `dir` or `run` is any change of its text, even one that names the
@@ -589,6 +592,28 @@ these lists (D-28).
 The section is read wherever `invar.yaml` is, so an application repository may hold it too;
 it has no effect there until a test plan is written in it.
 
+### 3.12 `done.pr_body`
+
+*New in 2.14.0.* Read by `invar pr-body <TICKET> --as-configured`, which the protocol skill
+runs before `invar done`, while the Plan still exists. After `invar done` deletes the Plan, the PR
+description `invar pr-body` renders is the one place the approved Plan stays readable
+(outside the branch's history). Some teams write their own descriptions, or want it only on
+screen:
+
+| Value | `invar pr-body <TICKET> --as-configured` |
+|---|---|
+| `file` (the default) | Writes `.invar/out/<TICKET>-pr.md`, as `--out .invar/out/<TICKET>-pr.md` would, and prints its path |
+| `print` | Prints the description on stdout and writes nothing. A description longer than 25,000 characters is refused, exit 1, with one line naming its length and the command that writes it to a file; nothing of it is printed (D-32) |
+| `off` | Renders nothing, and prints one line saying so, exit 0 |
+
+Absent, empty or `~`, it is `file`: the behavior before the key existed. Valid values are
+exactly `file`, `print` and `off`, lower case. `off` needs no quotes: under §4 it is a
+string, never a boolean, and `"off"` is the same value. Any other value, `Off`, `false` or
+`none` included, is a **warning** naming it, and the key reads as `file` (D-33).
+
+The key changes only what `--as-configured` does. `invar pr-body` without the flag does
+what its flags say, whatever the key. `file` or `print` to `off` is a weakening (§3.9, D-31).
+
 ## 4. Value rules
 
 These apply to every key in §3.
@@ -667,7 +692,9 @@ Each of these is a distinct failure, so a caller can tell them apart:
 | **Invalid** | Not UTF-8, not valid YAML, not a mapping, a duplicated key, a value outside §3 and §4, an `acceptance` section that breaks §3.6, a `cycle.required_paths` that breaks §3.8, a `review.test_paths` that breaks §3.10 | The path, the line and column where YAML reports one, and what is wrong |
 
 A `tests` section that breaks §3.11 is not among them: the file loads, with a warning
-per problem, and only the test-plan commands refuse (§3.11, D-30).
+per problem, and only the test-plan commands refuse (§3.11, D-30). Neither is a
+`done.pr_body` that is not `file`, `print` or `off`: a warning, and the key reads as `file`
+(§3.12, D-33).
 
 An invalid file reports every problem with a known key's value in one message
 where it can. A YAML syntax error stops reading at the first one, because what
@@ -930,6 +957,32 @@ section that breaks §3.11 leaves the file valid and reads as unusable: every co
 naming each problem, and the test-plan commands, the only ones that need it, refuse. It
 fails closed where it matters, and nowhere else. Only §3.11's rules are relaxed this way;
 §2 holds for the whole document, as it always did.
+
+**D-31 — `done.pr_body: off` is a weakening** (2.14.0). By the precedent of `review.offer`,
+which is on the list because the main session stops offering something, `off` stops
+producing the only readable record of the approved Plan after `invar done`. An agent with an
+edit tool could switch it off in passing, and a team that chose `file` would lose its
+descriptions without seeing why. So `file` or `print` to `off` goes through `config check`
+and `invar config accept` like the rest of §3.9. `file` and `print` both give the developer
+the description, so a change between them is free; removing the key reads as `file`, so it
+weakens nothing.
+
+**D-32 — `print` is bounded, and never shorter** (2.14.0). The protocol skill runs `invar
+pr-body` through Claude Code's Bash tool, which shows a successful command's output inline up
+to about 30,000 characters by default and, past that, a file path and a preview of the
+start; the limit is a setting of the developer's (`BASH_MAX_OUTPUT_LENGTH`,
+`bashOutputMaxChars`), which invar cannot read. A description cut there would look whole.
+So `print` prints at most 25,000 characters, a margin under the default for the warnings
+`pr-body` writes on stderr, and refuses a longer one with a line that names its length and
+`invar pr-body <TICKET> --out .invar/out/<TICKET>-pr.md`. It never prints a part, and never
+switches to a file on its own: the developer chose not to have one.
+
+**D-33 — An invalid `done.pr_body` is a warning, not an invalid file** (2.14.0). Until 2.14.0
+`done.pr_body` was an unknown key: a warning, its value never read, so a file holding any
+value there was valid, and from Invar 1.0 a valid file may not become invalid ([the
+rule](README.md#stability-from-invar-10)). So a value other than `file`, `print` and `off`
+is a warning naming it, and the key reads as `file`, its default: the description is still
+rendered, which is the safe side of D-31.
 
 ## 9. Open questions
 
@@ -1240,7 +1293,72 @@ tests:
 holds a space, which no cell of a test plan can match as one value; and `levels` is empty.
 The section is unusable, as in 10.19.
 
+### 10.22 Valid — the description printed, not written
+
+<!-- example: valid-pr-body-print -->
+```yaml
+done:
+  pr_body: print
+```
+
+`invar pr-body <TICKET> --as-configured` prints the description and writes no file.
+
+### 10.23 Valid — the step off, unquoted and quoted
+
+<!-- example: valid-pr-body-off -->
+```yaml
+done:
+  pr_body: off
+```
+
+<!-- example: valid-pr-body-off-quoted -->
+```yaml
+done:
+  pr_body: "off"
+```
+
+Both read as `off`: under §4 a plain `off` is a string, never a boolean. From `file` or
+`print` at the base, either is a weakening (§3.9).
+
+### 10.24 Valid, with a warning — a value that is not one of the three
+
+<!-- example: warns-pr-body-value -->
+```yaml
+done:
+  pr_body: Off
+```
+
+**Why:** values are lower case. One warning names `Off`, and the key reads as `file` (D-33):
+the description is still written.
+
+### 10.25 Valid, with a warning — a boolean
+
+<!-- example: warns-pr-body-boolean -->
+```yaml
+done:
+  pr_body: false
+```
+
+**Why:** `false` is a boolean, not one of the three values. One warning, and the key reads as
+`file` (D-33). To turn the step off, write `off`.
+
 ## 11. Version history
+
+**2.14.0 — `done.pr_body` (#246).**
+
+- §3, new §3.12: `done.pr_body`, `file` (the default), `print` or `off`, read by `invar pr-body
+  --as-configured`, which the protocol skill runs before `invar done`. `print` is refused above
+  25,000 characters. §3.9: `file` or `print` to `off` is a weakening. §7: an invalid value is
+  a warning. New D-31 to D-33, examples 10.22 to 10.25.
+
+**Why:** some teams write their own PR descriptions, or want the description only on screen;
+the skill wrote a file every time (#246).
+
+**Compatibility:** absent means the previous behavior: `file`, the file the skill wrote
+before. Every file that was valid stays valid: a `done.pr_body` key, which an earlier `invar`
+reported as unknown, is now read, and a value it does not know is a warning, not an error
+(D-33).
+
 
 **2.13.0 — the `tests` section (#229).**
 

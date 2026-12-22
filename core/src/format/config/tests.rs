@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::{
     AcceptanceConfig, AcceptanceStyle, Approval, Config, ConfigError, Context, Cycle,
     DEFAULT_APPROVAL_COMMIT_MESSAGE, DEFAULT_BINDING_LIMIT, DEFAULT_DONE_COMMIT_MESSAGE, Done,
-    FILE_NAME, Git, Loaded, Review, TestsConfig, Warning, load, parse, parse_bytes,
+    FILE_NAME, Git, Loaded, PrBody, Review, TestsConfig, Warning, load, parse, parse_bytes,
 };
 use crate::fs::ProjectRoot;
 
@@ -75,6 +75,7 @@ fn contract_10_1_a_project() {
             done: Done {
                 commit: true,
                 commit_message: "chore: remove the Plan of {ticket}".to_owned(),
+                pr_body: PrBody::File,
             },
             acceptance: None,
             approval: Approval::default(),
@@ -1218,4 +1219,83 @@ fn a_yaml_error_inside_tests_still_fails_the_file() {
     // §2 applies to the whole document, as before 2.13.0: a duplicated key is an error.
     let message = reject("tests:\n  dir: a\n  dir: b\n");
     assert!(message.contains("duplicate"), "{message}");
+}
+
+// --- done.pr_body (§3.12, #246) -------------------------------------------------
+
+#[test]
+fn contract_10_22_pr_body_print() {
+    let loaded = read(&contract_example("valid-pr-body-print"));
+    assert_eq!(loaded.config.done.pr_body, PrBody::Print);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+}
+
+#[test]
+fn contract_10_23_pr_body_off_unquoted_and_quoted() {
+    for name in ["valid-pr-body-off", "valid-pr-body-off-quoted"] {
+        let loaded = read(&contract_example(name));
+        assert_eq!(loaded.config.done.pr_body, PrBody::Off, "{name}");
+        assert!(loaded.warnings.is_empty(), "{name}: {:?}", loaded.warnings);
+    }
+}
+
+#[test]
+fn contract_10_24_and_10_25_an_unknown_value_warns_and_reads_as_file() {
+    for (name, shown) in [
+        ("warns-pr-body-value", "found \"Off\""),
+        ("warns-pr-body-boolean", "found false"),
+    ] {
+        let loaded = read(&contract_example(name));
+        assert_eq!(loaded.config.done.pr_body, PrBody::File, "{name}");
+        assert_eq!(warned_keys(&loaded), ["done.pr_body"], "{name}");
+        let warning = loaded.warnings[0].to_string();
+        assert!(
+            warning.starts_with("`done.pr_body` must be `file`, `print` or `off`, "),
+            "{warning}"
+        );
+        assert!(warning.contains(shown), "{warning}");
+        assert!(warning.contains("it is read as `file`"), "{warning}");
+    }
+}
+
+#[test]
+fn pr_body_absent_empty_or_null_is_file_and_every_value_is_read_exactly() {
+    for text in [
+        "",
+        "done:\n  commit: true\n",
+        "done:\n  pr_body:\n",
+        "done:\n  pr_body: ~\n",
+    ] {
+        let loaded = read(text);
+        assert_eq!(loaded.config.done.pr_body, PrBody::File, "{text:?}");
+        assert!(
+            loaded.warnings.is_empty(),
+            "{text:?}: {:?}",
+            loaded.warnings
+        );
+    }
+    for (value, expected) in [
+        ("file", PrBody::File),
+        ("print", PrBody::Print),
+        ("off", PrBody::Off),
+        ("\"file\"", PrBody::File),
+        ("'print'", PrBody::Print),
+        ("\"off\"", PrBody::Off),
+    ] {
+        let loaded = read(&format!("done:\n  pr_body: {value}\n"));
+        assert_eq!(loaded.config.done.pr_body, expected, "{value}");
+        assert!(loaded.warnings.is_empty(), "{value}: {:?}", loaded.warnings);
+    }
+}
+
+#[test]
+fn any_other_pr_body_is_a_warning_and_never_an_invalid_file() {
+    // Until 2.14.0 the key was unknown, so none of these made the file invalid (D-33).
+    for value in [
+        "Off", "FILE", "none", "no", "true", "false", "0", "[file]", "{a: b}", "\"\"",
+    ] {
+        let loaded = read(&format!("done:\n  pr_body: {value}\n"));
+        assert_eq!(loaded.config.done.pr_body, PrBody::File, "{value}");
+        assert_eq!(warned_keys(&loaded), ["done.pr_body"], "{value}");
+    }
 }

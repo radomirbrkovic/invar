@@ -27,6 +27,16 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **The PR description: a file, printed, or off** (#246). `done.pr_body` in
+  `invar.yaml` is `file`, the default and the behavior so far, `print` or `off`.
+  Closing runs `invar pr-body <TICKET> --as-configured`, which writes
+  `.invar/out/<TICKET>-pr.md`, prints the description for you to copy (one over
+  25,000 characters is refused, with the `--out` command to run instead), or
+  renders none and says so. In `print` the agent does not repeat the description.
+  `invar config check` treats a change to `off` as a weakening: the PR
+  description is the one place the approved Plan stays after `/invar:done`. Any
+  other value is read as `file`, with a warning. Contract `invar-yaml.md` 2.14.0.
+
 - **Warn early when the context nears its limit** (#245). `invar context size
   [--json | --hook]` says how long the binding context and the conventions are as the
   agents receive them, labels included, each file's share and state, and whether each

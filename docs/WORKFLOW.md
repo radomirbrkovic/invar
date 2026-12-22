@@ -94,7 +94,7 @@ outline, a hand-off between the repositories.
 | 3 | developer | [`/invar:approve`](COMMANDS.md#invarapprove) | the approved Plan, its checksum recorded ([USAGE](USAGE.md#2-approve)) |
 | 4 | test-writer agent | [`invar acceptance lock`](COMMANDS.md#invar-acceptance-lock) | locked acceptance tests, when the approval requires them ([USAGE](USAGE.md#3-the-acceptance-tests-are-locked)) |
 | 5 | coder agent | [`invar acceptance run`](COMMANDS.md#invar-acceptance-run) | the code, and `DONE` or `BLOCKED` ([USAGE](USAGE.md#4-code)) |
-| 6 | developer | [`invar pr-body`](COMMANDS.md#invar-pr-body), then push | the pull request, with the approved Plan on its branch ([USAGE](USAGE.md#5-review-pr-decision-entry-close)) |
+| 6 | developer | [`invar pr-body`](COMMANDS.md#invar-pr-body), then push | the PR description in `.invar/out/`, printed, or none, as `done.pr_body` says ([INSTALL](INSTALL.md#the-pr-description)); the pull request, with the approved Plan on its branch ([USAGE](USAGE.md#5-review-pr-decision-entry-close)) |
 | 7 | developer or PR reviewer, then the reviewer agent | [`/invar:review`](COMMANDS.md#invarreview) with `--pr`, optional | an advisory report, posted on the pull request only if you say so ([USAGE](USAGE.md#reviewing-a-pull-request)) |
 | 8 | PR reviewer | the pull request, as always | approval, or comments |
 | 9 | developer | [`/invar:comments`](COMMANDS.md#invarcomments), [`/invar:log`](COMMANDS.md#invarlog), [`/invar:log-approve`](COMMANDS.md#invarlog-approve) | the comments you chose, in a `revised` decision entry; the Plan back in draft ([USAGE](USAGE.md#review-comments-on-the-pull-request)) |

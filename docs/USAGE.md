@@ -632,9 +632,13 @@ main session offers each step once:
    locked for the ticket are judged once, as locked tests; another ticket's
    locked test changed through `## Acceptance tests to change` is judged here,
    and also asked whether it still holds the invariants it held.
-3. **The PR description**: `invar pr-body SHOP-214 --out .invar/out/SHOP-214-pr.md`
-   renders the Plan, including whether the ticket has acceptance tests and
-   which files are locked.
+3. **The PR description**: `invar pr-body SHOP-214 --as-configured` renders the
+   Plan, including whether the ticket has acceptance tests and which files are
+   locked, to `.invar/out/SHOP-214-pr.md` by default. With `done.pr_body: print`
+   in `invar.yaml` it is printed in the session instead, and with `off` it is not
+   rendered: see [The PR description](INSTALL.md#the-pr-description). Without
+   the flag, `invar pr-body SHOP-214` prints it and `--out <file>` writes it
+   where you say.
 4. **Push and review the PR** as you always do. `/invar:review SHOP-214 --pr <link>`
    reviews the PR itself, at its head commit, and posts the report on it only if you
    say so: see [Reviewing a pull request](#reviewing-a-pull-request). Review comments
@@ -790,7 +794,7 @@ new ticket.
   `invar acceptance verify` in CI, if you run it).
 - The **decision entry**, if you recorded one, in `.invar/decisions/`, with
   `acceptance: required` or `skipped` in its header.
-- The **PR description**, with the Plan in it.
+- The **PR description**, with the Plan in it, unless `done.pr_body` is `off`.
 
 The Plan itself is gone, by design: the next ticket gets a fresh one.
 

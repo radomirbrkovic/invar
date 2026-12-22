@@ -106,8 +106,10 @@ During a cycle:
 - `/invar:relock` records the unlock in `.invar/plans/<TICKET>-<slug>/unlocked`;
 - `/invar:log` drafts `.invar/plans/<TICKET>-<slug>/decision.md`, and
   `/invar:log-approve` moves it into `.invar/decisions/`;
-- `invar pr-body --out <path>` writes the PR description to that file (the
-  cycle uses `.invar/out/`); without `--out` it only prints;
+- `invar pr-body --as-configured`, which the cycle runs, writes the PR
+  description to `.invar/out/<TICKET>-pr.md`, prints it, or renders none, as
+  `done.pr_body` in `invar.yaml` says; `invar pr-body --out <path>` writes it to
+  that file; with neither it only prints;
 - `/invar:done` deletes the Plan directory.
 
 ### Git commands

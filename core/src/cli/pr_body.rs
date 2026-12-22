@@ -1,6 +1,8 @@
 //! `invar pr-body <TICKET | PATH> [--with-ticket] [--out <PATH>]` (M1-16), and
 //! `--from-approval [--base <ref>]` (#168): the Plan as it was at its last signed
-//! approval on the branch, read from git, with who signed it.
+//! approval on the branch, read from git, with who signed it. `--as-configured` (#246)
+//! does what `done.pr_body` says: write the file, print the description, or say it is
+//! off (invar-yaml.md §3.12).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +11,7 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::approval_verify::{self, APPROVERS};
 use crate::cycle::short;
+use crate::format::config::PrBody;
 use crate::format::plan::Plan;
 use crate::format::values::is_ticket;
 use crate::fs::plans::parse_dir_name;
@@ -33,8 +36,16 @@ pub struct Args {
 
     /// Write the description to this file instead of stdout, creating its
     /// directory if there is none. Prints the path it wrote.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "as_configured")]
     pub out: Option<PathBuf>,
+
+    /// Do what `done.pr_body` in invar.yaml says, which is what the protocol skill runs
+    /// before closing: `file` (the default) writes `.invar/out/<TICKET>-pr.md` and prints
+    /// its path; `print` prints the description, and refuses one longer than 25,000
+    /// characters, which a session would not show whole; `off` renders nothing and prints
+    /// one line saying so.
+    #[arg(long, conflicts_with = "from_approval")]
+    pub as_configured: bool,
 
     /// Render the Plan as it was at its last approval on this branch that is signed by
     /// an approver of the base, read from git, with a line naming who signed it
@@ -58,6 +69,13 @@ pub fn run(args: Args) -> Result<()> {
     }
     let (root, spec) = target::resolve(&args.target, &cwd)?;
     let config = super::config(&root)?;
+    let mode = args.as_configured.then_some(config.done.pr_body);
+
+    if mode == Some(PrBody::Off) {
+        let ticket = Plan::read(&spec)?.header().ticket.clone();
+        println!("{}", off_line(&ticket));
+        return Ok(());
+    }
 
     // A PR description describes an approved specification: one that has been
     // approved, and has not changed since. That is the question `plan check`
@@ -79,7 +97,43 @@ pub fn run(args: Args) -> Result<()> {
 
     let invariants = crate::context::invariants::load(&root)?;
     let rendered = pr_body::render(&plan, &ticket, args.with_ticket, &tests, &invariants, None);
-    write_out(&rendered, args.out.as_deref(), &cwd)
+    match mode {
+        None => write_out(&rendered, args.out.as_deref(), &cwd),
+        Some(PrBody::File) => {
+            write_out(&rendered, Some(&root.path().join(out_path(&ticket))), &cwd)
+        }
+        Some(PrBody::Print) => {
+            let length = rendered.chars().count();
+            if length > PRINT_LIMIT {
+                bail!(
+                    "the PR description is {length} characters, more than `print` shows in a \
+                     session ({PRINT_LIMIT}); write it to a file: invar pr-body {ticket} --out {}",
+                    out_path(&ticket)
+                );
+            }
+            write_out(&rendered, None, &cwd)
+        }
+        Some(PrBody::Off) => unreachable!("answered before rendering"),
+    }
+}
+
+/// The most characters `done.pr_body: print` prints (invar-yaml.md §3.12, D-32): under the
+/// 30,000 Claude Code's Bash tool shows inline by default, with room for the warnings on
+/// stderr. A longer description is refused, never cut.
+pub const PRINT_LIMIT: usize = 25_000;
+
+/// Where `done.pr_body: file` writes the description, relative to the project root.
+pub fn out_path(ticket: &str) -> String {
+    format!(".invar/out/{ticket}-pr.md")
+}
+
+/// What `--as-configured` prints when `done.pr_body` is `off`.
+pub fn off_line(ticket: &str) -> String {
+    format!(
+        "pr-body: off: `done.pr_body` is `off` in invar.yaml, so no PR description is rendered \
+         for {ticket}; once `invar done` deletes the Plan, the approved Plan stays only in the \
+         branch's history"
+    )
 }
 
 /// `--from-approval`: the approvals `approval verify` finds on the branch, the last one
