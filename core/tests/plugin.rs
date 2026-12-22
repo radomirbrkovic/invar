@@ -93,7 +93,7 @@ fn hook_for(event: &str) -> Hook {
 }
 
 #[test]
-fn there_are_exactly_seven_hooks_on_exactly_these_events() {
+fn there_are_exactly_eight_hooks_on_exactly_these_events() {
     let events: Vec<String> = hooks().into_iter().map(|hook| hook.event).collect();
 
     // No lint hook and no test hook (L-3): nothing on `PostToolUse` or `Stop`.
@@ -115,8 +115,9 @@ fn there_are_exactly_seven_hooks_on_exactly_these_events() {
     );
     assert_eq!(
         events.len(),
-        7,
-        "one hook for each, and four sub-agents get the conventions: {events:?}"
+        8,
+        "one hook for each, a second at session start for the size (#245), and four \
+         sub-agents get the conventions: {events:?}"
     );
 }
 
@@ -166,6 +167,31 @@ fn the_hooks_are_the_commands_the_design_names() {
     for (event, args) in expected {
         assert_eq!(hook_for(event).args, args, "{event}");
     }
+}
+
+#[test]
+fn session_start_delivers_the_binding_context_and_only_warns_beside_it() {
+    // The binding context is delivered as before, by plain stdout; the size runs as a
+    // hook of its own and prints only a `systemMessage` (#245, plugin/NOTES.md §33), so
+    // the context's delivery and what it counts against the cap do not change.
+    let started: Vec<Vec<String>> = hooks()
+        .into_iter()
+        .filter(|hook| hook.event == "SessionStart")
+        .map(|hook| hook.args)
+        .collect();
+    assert_eq!(
+        started,
+        [
+            ["context", "show", "--binding"].map(String::from).to_vec(),
+            ["context", "size", "--hook"].map(String::from).to_vec(),
+        ]
+    );
+    assert!(
+        hooks()
+            .iter()
+            .filter(|hook| hook.event == "SessionStart")
+            .all(|hook| hook.matcher.is_none())
+    );
 }
 
 #[test]
@@ -562,6 +588,16 @@ fn outside_an_invar_project_the_stop_and_guard_hooks_say_nothing() {
             .stdout("")
             .stderr("");
     }
+    // Nor does the size at session start: it leaves every error to `context show`.
+    Command::cargo_bin("invar")
+        .unwrap()
+        .current_dir(&root)
+        .args(["context", "size", "--hook"])
+        .write_stdin(stdin_for("SessionStart", &root))
+        .assert()
+        .success()
+        .stdout("")
+        .stderr("");
 }
 
 #[test]

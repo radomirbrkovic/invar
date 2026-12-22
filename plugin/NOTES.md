@@ -774,6 +774,7 @@ M1-24 (§17).
 | Event | Matcher | Command | Effect |
 |---|---|---|---|
 | `SessionStart` | — | `context show --binding` | Binding context in the main session (it never reaches a sub-agent, §17) |
+| `SessionStart` | — | `context size --hook` | One line for the developer when the context nears the limit; since #245 (§33) |
 | `SubagentStart` | `.*coder` | `context show --conventions --hook` | `AI_CONTEXT.md`, and only it, in the coder's context |
 | `SubagentStop` | `.*planner` | `plan validate --all-drafts --hook` | The planner is told once what to fix |
 | `PreToolUse` | `Write\|Edit\|Bash` | `plan guard` | Approved Plans cannot be edited; `plan approve` is not the agent's to run (§11) |
@@ -3646,3 +3647,80 @@ Not exercised. In a throwaway repository with invar, the plugin and a fresh bina
 | 4 | the PR's own base; the base's rules and a `Note:` | not exercised |
 | 5 | head moved: asked again, nothing posted | not exercised |
 | 6 | no worktree left behind | not exercised |
+
+## 33. The context size at session start (#245)
+
+The binding context and the conventions are refused above `context.binding_limit`
+(§5: Claude Code moves hook output above 10,000 characters into a file the agent is not
+asked to read). Until #245 the first sign of growth was that refusal: at session start
+for the binding context, and for the conventions only when an agent started, mid-ticket.
+`invar context size` reports both outputs against the limit, and the plugin shows the
+developer one line at session start when either is close.
+
+### A second hook, and the first one untouched
+
+`SessionStart` now runs two hooks, each one CLI call:
+
+1. `context show --binding`, exactly as before: the binding context on plain stdout.
+2. `context size --hook`: `{"systemMessage": "invar: …"}` on one line, or nothing.
+
+The alternative was to turn the first hook's output into JSON, with the context as
+`hookSpecificOutput.additionalContext` and the line as `systemMessage`. That changes how
+the context is delivered (plain stdout to `additionalContext`) for every session, to add a
+line that most sessions never need. A second hook leaves the delivery and the bytes of the
+context exactly as they were (`core/tests/plugin.rs` holds the first hook's command line,
+and `core/tests/context_show.rs` its output), and adds nothing to the model's context: its
+JSON carries no `additionalContext`.
+
+**What the line says.** The conventions above 90% of the limit or over it; the binding
+context above 90% and within it. Not the binding context over the limit: the first hook
+already fails in the same start, naming the files and their sizes. Not an error either:
+`size --hook` exits 0 with no output on any error (not an invar project, an invalid
+`invar.yaml`, an unreadable file), because the first hook reports it. The rule is
+`warning_line` in `core/src/context/mod.rs`, tested at 90%, 90% + 1, the limit and the
+limit + 1.
+
+### What the documentation says, and what it does not
+
+From https://code.claude.com/docs/en/hooks, read on 2026-12-22. Quotes are verbatim.
+
+- The cap, under "JSON output": "A hook's `additionalContext`, `systemMessage`, and
+  `initialUserMessage` strings, and its plain stdout, are capped at 10,000 characters:" and
+  "Claude Code measures each string on its own, even when several hooks run for the same
+  event. For JSON output, each field is measured separately; plain stdout is measured
+  whole." **Verified in the documentation:** the second hook's line does not count against
+  the binding context's cap, and the conventions' cap is on the `additionalContext` string,
+  not on the JSON around it, which is what `context show --conventions --hook` already
+  measures.
+- Several hooks, under "Hook handler fields": "When an event fires, its matching hooks run
+  in parallel." The two `SessionStart` hooks do not wait for each other.
+- Plain stdout, under "Exit code 0": "`UserPromptSubmit`, `UserPromptExpansion`,
+  `SessionStart`, and `PostModelSwitch`: Claude Code adds plain-text stdout as context that
+  Claude can see and act on." And: "your stdout counts as JSON output only when you print
+  one JSON object, on one line or several, with nothing around it but whitespace." The
+  second hook prints one JSON object and nothing else.
+- `systemMessage`, in the universal fields table: "Warning message shown to the user." Its
+  introduction: "Every event accepts them, but some events discard them or deliver
+  `systemMessage` somewhere other than the transcript." **Not verified:** the page does not
+  say which events those are in what was read verbatim, and its `SessionStart` section does
+  not mention `systemMessage`. §9 saw a `systemMessage` reach the transcript from
+  `PostToolUse`, not from `SessionStart`.
+
+### Not exercised
+
+In a project with the plugin and a binary built from this branch, `context.binding_limit:
+1000`, and an `AI_CONTEXT.md` grown step by step:
+
+| Step | Expected | Result |
+|---|---|---|
+| 1 | binding context at 90% or below: no line; the context arrives as before | not exercised |
+| 2 | binding context above 90%: one line in the transcript naming it, its files and sizes; the context arrives as before | not exercised |
+| 3 | binding context over the limit: the first hook's error only, no line | not exercised |
+| 4 | `BUSINESS_CONTEXT.md` removed and `AI_CONTEXT.md` grown until the conventions are over and the binding context too: the line names the conventions as refused when an agent starts | not exercised |
+| 5 | `/hooks` lists both `SessionStart` hooks; neither delays the session start | not exercised |
+
+Step 2 is the one the documentation leaves open: whether a `SessionStart` hook's
+`systemMessage` is shown to the developer. If it is not, the fallback is to say it on
+stderr with exit 2, which the documentation says is shown for `SessionStart` ("Shows stderr
+to user only", in the table under "Exit code 2 behavior per event"); that would need a
+change here and a run to confirm.
