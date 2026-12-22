@@ -27,6 +27,17 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **Warn early when the context nears its limit** (#245). `invar context size
+  [--json | --hook]` says how long the binding context and the conventions are as the
+  agents receive them, labels included, each file's share and state, and whether each
+  is above 90% of `context.binding_limit` or over it; it never refuses, and counts with
+  the function `context show` prints with. A second `SessionStart` hook,
+  `context size --hook`, shows the developer one line when the conventions are above
+  90% or over the limit, or the binding context above 90%; the binding context itself
+  is delivered exactly as before. The VS Code extension's Settings view shows each
+  context file's size and the binding context against the limit. `docs/INSTALL.md`
+  says what belongs in the context and what does not. Contract `context-size.md` 1.0.0.
+
 - **The whole flow, one engineer, two repositories** (#236). `docs/WORKFLOW.md`:
   who acts at each step, the developer, the tester, the person reviewing the
   pull request, each agent and the CLI, in two diagrams and a table with every
