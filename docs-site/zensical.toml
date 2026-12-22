@@ -33,6 +33,7 @@ nav = [
   { "Quickstart" = "QUICKSTART.md" },
   { "Install" = "INSTALL.md" },
   { "Usage" = "USAGE.md" },
+  { "Workflow" = "WORKFLOW.md" },
   { "Commands" = "COMMANDS.md" },
   { "Comparison" = "COMPARISON.md" },
   { "FAQ" = "FAQ.md" },
