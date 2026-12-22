@@ -15,6 +15,9 @@ commands that [`COMMANDS.md`](COMMANDS.md) marks **developer-only**, such as
 cycle waits for the tester: no step there reads the test plan, the end-to-end tests or
 their results, and the pull request merges without them. The only thing the two
 repositories share is the approved Plan, read from the application's pull request.
+The one thing to agree on is timing: the tester reads that Plan from the open pull
+request, and once the developer closes the cycle it is no longer there
+([before `/invar:done`](#before-invardone)).
 
 This page is the map. Each step is described in [`USAGE.md`](USAGE.md), and each
 command in [`COMMANDS.md`](COMMANDS.md).
@@ -35,15 +38,15 @@ flowchart TB
     A3 --> A4["4 · test-writer agent<br/>locks the tests, if required"]
     A4 --> A5["5 · coder agent<br/>DONE"]
     A5 --> A6["6 · developer<br/>invar pr-body · push"]
-    A6 ==> OUT1(["to shop-e2e:<br/>PR link · approved Plan"])
+    A6 ==> OUT1(["to shop-e2e:<br/>PR link · approved Plan<br/>(read before /invar:done)"])
     A6 -. optional .-> A7["7 · /invar:review --pr<br/>reviewer agent"]
     A6 --> A8{{"8 · PR reviewer<br/>reviews the PR"}}
     A7 -.-> A8
     A8 -- "comments that<br/>change the Plan" --> A9{{"9 · developer<br/>/invar:comments<br/>/invar:log<br/>/invar:log-approve"}}
     A9 -- "Plan back to draft" --> A10["10 · planner agent<br/>revises the Plan"]
     A10 --> A3
-    A3 ==> OUT2(["to shop-e2e:<br/>Plan approved again"])
-    A8 -- "review over" --> A11{{"11 · developer<br/>/invar:done<br/>after 7, 12 and 18"}}
+    A3 ==> OUT2(["to shop-e2e:<br/>Plan approved again<br/>(read before /invar:done)"])
+    A8 -- "review over" --> A11{{"11 · developer<br/>/invar:done"}}
 
     classDef developer fill:#fde2b8,stroke:#b26a00,color:#1a1a1a
     classDef agent fill:#cfe3ff,stroke:#2f6db5,color:#1a1a1a
@@ -57,13 +60,13 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    IN1(["from example/shop:<br/>PR link · approved Plan"]) ==> B12["12 · /invar:test-plan<br/>invar test-plan source<br/>test-designer agent"]
+    IN1(["from example/shop:<br/>PR link · approved Plan<br/>(read before /invar:done)"]) ==> B12["12 · /invar:test-plan<br/>invar test-plan source<br/>test-designer agent"]
     B12 --> B13{{"13 · tester<br/>reads the draft"}}
     B13 --> B14{{"14 · tester<br/>/invar:test-approve"}}
     B14 --> B15["15 · /invar:test-write<br/>e2e-writer agent"]
     B15 --> B16{{"16 · tester or CI<br/>runs the tests"}}
     B16 --> B17["17 · invar test-plan results"]
-    IN2(["from example/shop:<br/>Plan approved again"]) ==> B18["18 · /invar:test-plan … --refresh<br/>invar test-plan diff<br/>test-designer agent"]
+    IN2(["from example/shop:<br/>Plan approved again<br/>(read before /invar:done)"]) ==> B18["18 · /invar:test-plan … --refresh<br/>invar test-plan diff<br/>test-designer agent"]
     B18 --> B13
 
     classDef tester fill:#ecdcf7,stroke:#7a3fa8,color:#1a1a1a
@@ -112,9 +115,9 @@ always ([USAGE](USAGE.md#5-review-pr-decision-entry-close)).
 
 ## Before `/invar:done`
 
-`/invar:done` deletes the Plan in the same pull request as the code. After it, the pull
-request's head commit has no Plan, and three steps that read the Plan from the pull
-request stop:
+`/invar:done` waits for nothing. It deletes the Plan in the same pull request as the
+code, and after it the pull request's head commit has no Plan, so the three steps that
+read the Plan from the pull request stop:
 
 - **`/invar:test-plan SHOP-214 <PR link>`** (step 12) says:
 
@@ -132,12 +135,13 @@ request stop:
   ```
 
   or, when no ticket was given, `there is no Plan in .invar/plans/ at 9d2e5f04…`
-  followed by the same reason.
+  followed by the same reason. The review of the pull request is your own choice:
+  review it before you close.
 
-So the tester plans the tests, and refreshes them after a revised Plan, while the pull
-request is open, and the developer closes the cycle after that. Reading the Plan at a
-given commit, so that a test plan can still be made after the cycle is closed, is
-planned in an issue of its own.
+If the tester has not planned or refreshed yet, tell them before you close the cycle:
+after it, `/invar:test-plan` cannot fetch the Plan. You may close it anyway; then the
+tests wait, not the cycle: a test plan made after the cycle is closed needs the Plan
+read at a given commit, which is planned in an issue of its own.
 
 ## A test repository in five minutes
 
@@ -251,7 +255,8 @@ approves it again at step 3. In the test repository:
    keep.
 
 Until you approve again, `invar test-plan check` and `results` refuse the test plan.
-Refresh before `/invar:done`: see [above](#before-invardone). The details are in
+After `/invar:done` the Plan can no longer be fetched from the pull request: see
+[above](#before-invardone). The details are in
 [USAGE](USAGE.md#the-flow), under "When the Plan changes".
 
 ## When there are no end-to-end tests

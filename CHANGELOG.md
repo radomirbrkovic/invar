@@ -30,8 +30,8 @@ with `invar` 1.2.0 or later.
 - **The whole flow, one engineer, two repositories** (#236). `docs/WORKFLOW.md`:
   who acts at each step, the developer, the tester, the person reviewing the
   pull request, each agent and the CLI, in two diagrams and a table with every
-  command linked to its entry in `docs/COMMANDS.md`; which steps must come
-  before `/invar:done`; a test repository in five minutes, with Playwright; and
+  command linked to its entry in `docs/COMMANDS.md`; the one thing to agree
+  on, that the Plan cannot be read from the pull request after `/invar:done`; a test repository in five minutes, with Playwright; and
   what has not been run on a real ticket yet. A test checks that every command
   the page names exists and that every link into `COMMANDS.md` resolves.
 - **Test plans in VS Code** (#235). `invar test-plan list --json` lists a test
