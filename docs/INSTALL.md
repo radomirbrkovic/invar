@@ -71,13 +71,40 @@ hold your team's conventions and business rules. Invar never writes their
 content. Until they hold something under their headings, they are treated as
 absent. Start each invariant in `BUSINESS_CONTEXT.md` with an id, `- INV-1: …`,
 as the comment under its heading shows: the gate then lists which invariants
-a Plan leaves out. [`USAGE.md`](USAGE.md) says what goes in each.
+a Plan leaves out. [`USAGE.md`](USAGE.md) says what goes in each, and
+[Keeping the context short](#keeping-the-context-short) how much.
 
 **5. Check your test setup, if you turned acceptance tests on.** See
 [Acceptance tests](#acceptance-tests) below. If you declined, the coder writes its
 own tests, unlocked, and you can turn them on later.
 
 Then read [`USAGE.md`](USAGE.md) for the cycle itself.
+
+### Keeping the context short
+
+Every session receives `AI_CONTEXT.md` and `BUSINESS_CONTEXT.md` together as the binding
+context, and the coder, the test-writer, the test-designer and the e2e-writer receive
+`AI_CONTEXT.md` alone as the conventions. Each is refused above `context.binding_limit`
+in `invar.yaml`, 9,000 characters by default, counted on what the agents receive: the
+files and the labels around them.
+
+**What belongs there** is what the code cannot show: the business rules and invariants,
+the boundaries a reviewer checks (which layer may call which, what never goes in a
+controller), and the conventions a newcomer would get wrong. **What does not**: what the
+code, the README or the tests already show (the framework, the directory layout, how to
+run the tests, unless an agent keeps getting it wrong), long examples (name the file that
+is the example instead), and history (why a rule exists belongs to the decision log,
+which the planner reads).
+
+**See the size** with `invar context size`: each output's total against the limit, each
+file's share, and what the labels add. It never refuses, so it is the command to use
+while you trim. When either output passes 90% of the limit, a session starts with one
+line saying so, and the VS Code extension's Settings view shows the files in the
+warning colour.
+
+**Raising the limit** up to 10,000 is allowed; above it is refused. Claude Code moves
+hook output above 10,000 characters into a file the agent is not asked to read, so a
+longer context would stop arriving without a sign. Trim or split the files instead.
 
 ## For a teammate: nothing to install
 

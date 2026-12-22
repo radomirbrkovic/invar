@@ -2,15 +2,15 @@
 // lists, or a report changes. A burst of changes, such as a save that writes
 // several files, refreshes once. Only a change under `.invar/plans/` or
 // `.invar/tests/`, or of `invar.yaml`, renders the Plans and lists the test plans
-// again; any other change under `.invar/` only lists the files again.
+// again; a change of `AI_CONTEXT.md` or `BUSINESS_CONTEXT.md` asks only for the
+// context sizes (#245); any other change under `.invar/` only lists the files again.
 
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { CONTEXT } from "./entries";
-import { PLANS } from "./plans";
 import type { Previews } from "./preview";
-import { globEscape, watchedDirs, watchedFiles, type Shown } from "./watched";
-import { results, testResults, TESTS, type Workspace } from "./workspace";
+import { changeKind, globEscape, watchedDirs, watchedFiles, type Shown } from "./watched";
+import { results, testResults, type Workspace } from "./workspace";
 
 const SETTLE_MS = 300;
 
@@ -22,6 +22,7 @@ export class Watcher implements vscode.Disposable {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private plansChanged = false;
   private filesChanged = false;
+  private contextChanged = false;
   private previewsChanged = false;
 
   constructor(
@@ -37,24 +38,22 @@ export class Watcher implements vscode.Disposable {
 
   private watchPlans(): void {
     for (const w of this.plans) w.dispose();
-    const plans = `${PLANS}/`;
-    const tests = `${TESTS}/`;
     const patterns = [".invar/**", `{${CONTEXT.filter((f) => !f.startsWith(".invar/")).join(",")}}`];
     this.plans = (vscode.workspace.workspaceFolders ?? []).flatMap((folder) =>
       patterns.map((pattern) => {
         const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, pattern));
         const changed = (uri: vscode.Uri) => {
           const file = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join("/");
-          // `.invar/` itself appearing or going can add or remove the folder.
-          const rendered =
-            file.startsWith(plans) ||
-            file === PLANS ||
-            file.startsWith(tests) ||
-            file === TESTS ||
-            file === ".invar" ||
-            file === "invar.yaml";
-          if (rendered) this.schedule(true);
-          else this.scheduleFiles();
+          switch (changeKind(file)) {
+            case "render":
+              this.schedule(true);
+              break;
+            case "context":
+              this.scheduleContext();
+              break;
+            case "files":
+              this.scheduleFiles();
+          }
         };
         watcher.onDidCreate(changed);
         watcher.onDidChange(changed);
@@ -117,6 +116,12 @@ export class Watcher implements vscode.Disposable {
     this.arm();
   }
 
+  /** A context file: its size is asked again, and the views list again. */
+  private scheduleContext(): void {
+    this.contextChanged = true;
+    this.arm();
+  }
+
   /** A Plan changing refreshes the tree too; a test or a report only the previews. */
   private schedule(plans: boolean): void {
     this.plansChanged ||= plans;
@@ -130,11 +135,15 @@ export class Watcher implements vscode.Disposable {
       const refreshTree = this.plansChanged;
       const refreshPreviews = this.previewsChanged;
       const listFiles = this.filesChanged;
+      const sizes = this.contextChanged;
       this.timer = undefined;
       this.plansChanged = false;
       this.previewsChanged = false;
       this.filesChanged = false;
+      this.contextChanged = false;
+      // A full refresh asks for the sizes too; asking for them lists the files again.
       if (refreshTree) void this.workspace.refresh();
+      else if (sizes) void this.workspace.refreshContext();
       else if (listFiles) this.workspace.filesChanged();
       if (refreshPreviews) void this.previews.refresh();
     }, SETTLE_MS);

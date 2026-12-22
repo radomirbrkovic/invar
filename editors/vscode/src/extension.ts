@@ -9,6 +9,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { ClaudeTerminals, typeForClaude } from "./approval";
 import { splitCommand } from "./argv";
+import { contextEntries } from "./entries";
 import { atLeast, MINIMUM_INIT, readVersion, runInit, tooOld } from "./init";
 import { Previews } from "./preview";
 import {
@@ -24,6 +25,7 @@ import {
 } from "./pulls";
 import { EXAMPLE, suggestCommand } from "./suggest";
 import { planTests, treeAction } from "./testPlanCommands";
+import { settingsViewDescription } from "./nodes";
 import type { Action } from "./testPlans";
 import { InvarTree, ticketOf, type Node, type Section } from "./tree";
 import { Watcher } from "./watch";
@@ -42,9 +44,10 @@ export function activate(context: vscode.ExtensionContext): void {
     previews,
     output,
     new Watcher(workspace, previews),
-    ...SECTIONS.map((section) =>
+    ...SECTIONS.filter((section) => section !== "settings").map((section) =>
       vscode.window.registerTreeDataProvider(`invar.${section}`, new InvarTree(workspace, section)),
     ),
+    ...settingsView(workspace),
     vscode.commands.registerCommand("invar.refresh", () => refresh(workspace, previews)),
     vscode.commands.registerCommand("invar.openPreview", (target?: Node | vscode.Uri) => openPreview(previews, target)),
     vscode.commands.registerCommand("invar.comments", (node?: Node) => comments(workspace, claude, node)),
@@ -330,3 +333,18 @@ function remotes(folder: vscode.WorkspaceFolder): Promise<Repository[]> {
 }
 
 export function deactivate(): void {}
+
+/**
+ * The Settings view, as a TreeView: its description shows the binding context against
+ * the limit, `8312 / 9000`, as `invar context size` says. A description is plain text,
+ * so the warning and error colours are on the context files' icons.
+ */
+function settingsView(workspace: Workspace): vscode.Disposable[] {
+  const view = vscode.window.createTreeView("invar.settings", { treeDataProvider: new InvarTree(workspace, "settings") });
+  const describe = () => {
+    // The folders the view lists: one of them shows no folder line of its own.
+    view.description = settingsViewDescription(workspace.folders.filter((f) => contextEntries(f.folder.uri.fsPath).length > 0));
+  };
+  describe();
+  return [view, workspace.onDidChange(describe)];
+}

@@ -596,6 +596,27 @@ file and what its lock line records. For debugging.
 - **Reads**: the file.
 - **Writes**: nothing ([`acceptance-lock.md`](../contracts/formats/acceptance-lock.md)).
 
+### `invar context size`
+
+Say how long the binding context and the conventions are, as `invar context show` prints
+them, labels included, against `context.binding_limit`: each output's total, each context
+file's share and state, and whether it is above 90% of the limit or over it. Counted by
+the same function `context show` prints with. Never refused for being over the limit: it
+exits 0, since it is the command to fix that with.
+
+- **Usage**: `invar context size [--json | --hook]`
+- **Who runs it**: you; the `SessionStart` hook (`--hook`); the VS Code extension
+  (`--json`).
+- **When**: while you write the context files, or when a session starts with a warning.
+- **Flags**:
+  - `--json`: the sizes as JSON, for a viewer.
+  - `--hook`: the `SessionStart` hook's one line for you, as a `systemMessage`: the
+    conventions above 90% or over the limit, the binding context above 90% and within
+    it. Nothing otherwise, and nothing on an error, which `context show --binding`
+    reports in the same session start.
+- **Reads**: `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`, `invar.yaml`.
+- **Writes**: nothing ([`context-size.md`](../contracts/formats/context-size.md)).
+
 ---
 
 ## Commands for a test repository
@@ -879,7 +900,8 @@ Print the context an agent reads, each source labelled with its origin. Refused 
 
 - **Usage**: `invar context show [--binding | --conventions [--hook]]`
 - **Who runs it**: the `SessionStart` hook (`--binding`); the `SubagentStart` hook of the
-  coder and the test-writer (`--conventions --hook`); the planner (no flag).
+  coder, the test-writer, the test-designer and the e2e-writer (`--conventions --hook`);
+  the planner (no flag).
 - **When**: at the start of a session or an agent.
 - **Flags**:
   - `--binding`: `AI_CONTEXT.md` and `BUSINESS_CONTEXT.md`, nothing from the decision

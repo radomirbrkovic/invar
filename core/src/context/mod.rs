@@ -31,6 +31,12 @@
 //! files and their sizes: the team trims or splits now, instead of finding out
 //! months later that the invariants were never in context.
 //!
+//! The refusal should not be the first sign of growth (#245). [`Binding::measure`]
+//! builds each output and counts it in one place, for `context show` and for
+//! `context size`, which reports each output's [`Level`] against the limit: above
+//! 90% of it, or over it. The `SessionStart` hook shows the developer one line of it
+//! ([`warning_line`]), and never refuses anything.
+//!
 //! # What a context file is
 //!
 //! | State | Meaning | Output | Reported |
@@ -321,6 +327,15 @@ impl Binding {
     /// [`render`](Self::render) of the files `kind` carries, under its own
     /// header. Empty when none of them is loaded.
     pub fn render_as(&self, kind: Kind) -> String {
+        self.measure(kind).text
+    }
+
+    /// The output `kind` prints, and what it measures: the one place the output is
+    /// built and counted, so that `context show` and `context size` (#245) cannot
+    /// disagree. Counted in characters, labels and framing included, because that
+    /// is what the hook's 10,000-character cap counts.
+    pub fn measure(&self, kind: Kind) -> Measured {
+        let mut text = String::new();
         let loaded: Vec<(&File, &str)> = self
             .files_in(kind)
             .filter_map(|file| match &file.state {
@@ -328,18 +343,41 @@ impl Binding {
                 _ => None,
             })
             .collect();
-        if loaded.is_empty() {
-            return String::new();
+        if !loaded.is_empty() {
+            text.push_str(kind.header());
+            for (file, body) in loaded {
+                text.push_str(&format!(
+                    "\n=== {} — {} ===\n\n{body}\n\n=== end of {} ===\n",
+                    file.name, file.label, file.name
+                ));
+            }
         }
 
-        let mut out = String::from(kind.header());
-        for (file, text) in loaded {
-            out.push_str(&format!(
-                "\n=== {} — {} ===\n\n{text}\n\n=== end of {} ===\n",
-                file.name, file.label, file.name
-            ));
+        let files: Vec<FileSize> = self
+            .files_in(kind)
+            .map(|file| {
+                let (chars, state) = match &file.state {
+                    State::Loaded(text) => (text.chars().count(), FileState::Loaded),
+                    State::Absent => (0, FileState::Absent),
+                    State::Empty => (0, FileState::Empty),
+                    State::Unrecognized => (0, FileState::Unrecognized),
+                };
+                FileSize {
+                    name: file.name,
+                    chars,
+                    state,
+                }
+            })
+            .collect();
+        let total = text.chars().count();
+        let in_files: usize = files.iter().map(|file| file.chars).sum();
+        Measured {
+            kind,
+            text,
+            total,
+            framing: total - in_files,
+            files,
         }
-        out
     }
 
     /// [`render_as`](Self::render_as), refused when it is longer than `limit`
@@ -347,45 +385,110 @@ impl Binding {
     /// on what is printed, labels included, because that is what the hook's
     /// 10,000-character cap counts.
     pub fn render_as_within(&self, kind: Kind, limit: usize) -> Result<String, ContextError> {
-        let text = self.render_as(kind);
-        let total = text.chars().count();
-        if total <= limit {
-            return Ok(text);
+        let measured = self.measure(kind);
+        if measured.total <= limit {
+            return Ok(measured.text);
         }
-
-        let files: Vec<FileSize> = self
-            .files_in(kind)
-            .map(|file| {
-                let (chars, note) = match &file.state {
-                    State::Loaded(text) => (text.chars().count(), ""),
-                    State::Absent => (0, " (absent)"),
-                    State::Empty => (0, " (empty)"),
-                    State::Unrecognized => (0, " (not recognized, so not loaded)"),
-                };
-                FileSize {
-                    name: file.name,
-                    chars,
-                    note,
-                }
-            })
-            .collect();
-        let in_files: usize = files.iter().map(|file| file.chars).sum();
         Err(ContextError::OverLimit(OverLimit {
             what: kind.noun(),
-            total,
+            total: measured.total,
             limit,
-            framing: total - in_files,
-            files,
+            framing: measured.framing,
+            files: measured.files,
         }))
     }
 }
 
-/// One file's share of an output that is over the limit.
-#[derive(Debug)]
+/// One output of the context files, as printed, and what it is made of.
+#[derive(Debug, Clone)]
+pub struct Measured {
+    pub kind: Kind,
+    /// Exactly what `context show` prints for `kind`.
+    pub text: String,
+    /// `text` in characters.
+    pub total: usize,
+    /// The labels and framing the output adds around the files: `total` less
+    /// the files' own characters.
+    pub framing: usize,
+    /// Every file `kind` carries, loaded or not, in the order it is printed.
+    pub files: Vec<FileSize>,
+}
+
+impl Measured {
+    pub fn level(&self, limit: usize) -> Level {
+        Level::of(self.total, limit)
+    }
+}
+
+/// How close an output is to `context.binding_limit` (#245).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// At most 90% of the limit.
+    Ok,
+    /// Above 90% of the limit, and within it.
+    Near,
+    /// Above the limit: `context show` refuses it.
+    Over,
+}
+
+impl Level {
+    /// `total` against `limit`, in integers: above 90% is `total * 10 > limit * 9`.
+    pub fn of(total: usize, limit: usize) -> Self {
+        if total > limit {
+            Self::Over
+        } else if total * 10 > limit * 9 {
+            Self::Near
+        } else {
+            Self::Ok
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Near => "near",
+            Self::Over => "over",
+        }
+    }
+}
+
+/// The state of a context file, as a size reports it: [`State`] without the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileState {
+    Absent,
+    Unrecognized,
+    Empty,
+    Loaded,
+}
+
+impl FileState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Absent => "absent",
+            Self::Unrecognized => "unrecognized",
+            Self::Empty => "empty",
+            Self::Loaded => "loaded",
+        }
+    }
+
+    /// What follows a file's size in a message: why a file in the output has none.
+    pub fn note(self) -> &'static str {
+        match self {
+            Self::Loaded => "",
+            Self::Absent => " (absent)",
+            Self::Empty => " (empty)",
+            Self::Unrecognized => " (not recognized, so not loaded)",
+        }
+    }
+}
+
+/// One file's share of an output.
+#[derive(Debug, Clone)]
 pub struct FileSize {
     pub name: &'static str,
+    /// Its characters in the output: 0 when it is not loaded.
     pub chars: usize,
-    pub note: &'static str,
+    pub state: FileState,
 }
 
 #[derive(Debug)]
@@ -397,6 +500,49 @@ pub struct OverLimit {
     /// The labels and framing the output adds around the files.
     pub framing: usize,
     pub files: Vec<FileSize>,
+}
+
+/// The one line the `SessionStart` hook shows the developer (#245), or `None` when
+/// there is nothing to say. It names the conventions when they are near or over the
+/// limit, and the binding context only when it is near: over, `context show
+/// --binding` already refuses it in the same session start, and saying it twice is
+/// noise. The conventions are refused only when an agent starts, mid-ticket, so
+/// this line is the first sign of it.
+pub fn warning_line(binding: &Measured, conventions: &Measured, limit: usize) -> Option<String> {
+    let mut parts = Vec::new();
+    for (measured, over_too) in [(binding, false), (conventions, true)] {
+        let level = measured.level(limit);
+        let what = measured.kind.noun();
+        let sized = match level {
+            Level::Ok => continue,
+            Level::Over if !over_too => continue,
+            Level::Near => format!(
+                "{what} is {} of {limit} characters, above 90% of the limit",
+                measured.total
+            ),
+            Level::Over => format!(
+                "{what} is {} characters, over the limit of {limit}, so it will be refused \
+                 when an agent starts",
+                measured.total
+            ),
+        };
+        let mut shares: Vec<String> = measured
+            .files
+            .iter()
+            .filter(|file| file.state == FileState::Loaded)
+            .map(|file| format!("{} {}", file.name, file.chars))
+            .collect();
+        shares.push(format!("labels and framing {}", measured.framing));
+        parts.push(format!("{sized} ({})", shares.join(", ")));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "invar: {}. `invar context size` shows the sizes; trim the files rather than raise \
+         `context.binding_limit`.",
+        parts.join("; ")
+    ))
 }
 
 // --- the decision log ------------------------------------------------------------------
@@ -546,7 +692,9 @@ impl fmt::Display for ContextError {
                     write!(
                         f,
                         "\n  {:<20} {} characters{}",
-                        file.name, file.chars, file.note
+                        file.name,
+                        file.chars,
+                        file.state.note()
                     )?;
                 }
                 write!(

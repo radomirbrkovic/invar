@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { globEscape, watchedDirs, watchedFiles } from "../src/watched";
+import { changeKind, globEscape, watchedDirs, watchedFiles } from "../src/watched";
 import { snapshot } from "./snapshots";
 import { testPlanSnapshot } from "./testPlanSnapshots";
 
@@ -51,4 +51,18 @@ test("a test plan preview watches its tests_dir whole, once per folder, and none
     ]),
     ["/work/shop-e2e/tests", "/work/other-e2e/e2e/specs"],
   );
+});
+
+test("a context file asks only for the sizes; invar.yaml and the Plans render again", () => {
+  assert.equal(changeKind("AI_CONTEXT.md"), "context");
+  assert.equal(changeKind("BUSINESS_CONTEXT.md"), "context");
+  // invar.yaml holds the limit: a full refresh, which asks for the sizes too.
+  assert.equal(changeKind("invar.yaml"), "render");
+  assert.equal(changeKind(".invar/plans/SHOP-214-x/spec.md"), "render");
+  assert.equal(changeKind(".invar/tests/SHOP-214/test-plan.md"), "render");
+  assert.equal(changeKind(".invar"), "render");
+  assert.equal(changeKind(".invar/decisions/2026-10-06-163700-orders-shop-1.md"), "files");
+  assert.equal(changeKind(".invar/approvers"), "files");
+  // Only the files at the folder's root are the context files.
+  assert.equal(changeKind("docs/AI_CONTEXT.md"), "files");
 });

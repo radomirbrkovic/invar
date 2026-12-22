@@ -8,6 +8,12 @@
             "command": "sh",
             "args": ["${CLAUDE_PLUGIN_ROOT}/bin/invar", "context", "show", "--binding"],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/bin/invar", "context", "size", "--hook"],
+            "timeout": 10
           }
         ]
       }

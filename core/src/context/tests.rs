@@ -10,8 +10,9 @@ use std::fs;
 use tempfile::TempDir;
 
 use super::{
-    Binding, ContextError, Decisions, Kind, MARKER, MAX_CHARS, MAX_ENTRIES, State, classify,
-    load_binding, load_decisions, planner_output,
+    Binding, ContextError, Decisions, FileSize, FileState, Kind, Level, MARKER, MAX_CHARS,
+    MAX_ENTRIES, Measured, State, classify, load_binding, load_decisions, planner_output,
+    warning_line,
 };
 use crate::format::decision::{Entry, FileName, Type};
 use crate::fs::ProjectRoot;
@@ -727,4 +728,182 @@ fn the_conventions_limit_is_on_exactly_what_is_printed_and_names_only_ai_context
         "{message}"
     );
     assert!(!message.contains("BUSINESS_CONTEXT.md"), "{message}");
+}
+
+// --- the measurement (#245) -----------------------------------------------------------
+
+/// Each state a context file can be in, as a text to write, or `None` for absent.
+const STATES: [(&str, Option<&str>); 4] = [
+    ("absent", None),
+    (
+        "empty",
+        Some("<!-- invar-context: v1 -->\n## Heading\n<!-- a comment -->\n"),
+    ),
+    ("unrecognized", Some("no marker here\n")),
+    (
+        "loaded",
+        Some("<!-- invar-context: v1 -->\nThe team's rule, ćirilica: ж.\n"),
+    ),
+];
+
+#[test]
+fn the_measurement_is_exactly_what_show_prints_for_every_state_of_both_files() {
+    for (ai_state, ai) in STATES {
+        for (business_state, business) in STATES {
+            let (_dir, root) = project();
+            if let Some(text) = ai {
+                write(&root, "AI_CONTEXT.md", text);
+            }
+            if let Some(text) = business {
+                write(&root, "BUSINESS_CONTEXT.md", text);
+            }
+            let found = binding(&root);
+            for kind in [Kind::Binding, Kind::Conventions] {
+                let case =
+                    format!("{kind:?}: AI_CONTEXT {ai_state}, BUSINESS_CONTEXT {business_state}");
+                let measured = found.measure(kind);
+                // What `context show` prints is what was measured, to the character.
+                let shown = found.render_as_within(kind, 10_000).unwrap();
+                assert_eq!(measured.text, shown, "{case}");
+                assert_eq!(measured.total, shown.chars().count(), "{case}");
+                let in_files: usize = measured.files.iter().map(|f| f.chars).sum();
+                assert_eq!(in_files + measured.framing, measured.total, "{case}");
+                let names: Vec<&str> = measured.files.iter().map(|f| f.name).collect();
+                let expected: &[&str] = match kind {
+                    Kind::Binding => &["AI_CONTEXT.md", "BUSINESS_CONTEXT.md"],
+                    Kind::Conventions => &["AI_CONTEXT.md"],
+                };
+                assert_eq!(names, expected, "{case}");
+                assert_eq!(measured.files[0].state.as_str(), ai_state, "{case}");
+                if kind == Kind::Binding {
+                    assert_eq!(measured.files[1].state.as_str(), business_state, "{case}");
+                }
+                for file in &measured.files {
+                    if file.state != FileState::Loaded {
+                        assert_eq!(file.chars, 0, "{case}: {}", file.name);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_loaded_file_counts_its_text_after_the_marker_in_characters() {
+    let (_dir, root) = project();
+    write(&root, "AI_CONTEXT.md", &marked(&"ć".repeat(40)));
+    let measured = binding(&root).measure(Kind::Binding);
+    assert_eq!(measured.files[0].chars, 40);
+    assert_eq!(measured.files[0].state, FileState::Loaded);
+}
+
+#[test]
+fn above_ninety_percent_and_above_the_limit_are_integer_boundaries() {
+    for (total, level) in [
+        (0, Level::Ok),
+        (900, Level::Ok),
+        (901, Level::Near),
+        (1000, Level::Near),
+        (1001, Level::Over),
+    ] {
+        assert_eq!(Level::of(total, 1000), level, "{total} of 1000");
+    }
+    // The default limit, 9000: 90% is 8100.
+    for (total, level) in [
+        (8100, Level::Ok),
+        (8101, Level::Near),
+        (9000, Level::Near),
+        (9001, Level::Over),
+    ] {
+        assert_eq!(Level::of(total, 9000), level, "{total} of 9000");
+    }
+    // A limit whose 90% is not whole: 10 * 905 = 9050 > 9 * 1005 = 9045.
+    assert_eq!(Level::of(904, 1005), Level::Ok);
+    assert_eq!(Level::of(905, 1005), Level::Near);
+}
+
+fn measured(kind: Kind, total: usize) -> Measured {
+    let ai = total / 2;
+    let business = if kind == Kind::Binding { total / 4 } else { 0 };
+    let mut files = vec![FileSize {
+        name: "AI_CONTEXT.md",
+        chars: ai,
+        state: FileState::Loaded,
+    }];
+    if kind == Kind::Binding {
+        files.push(FileSize {
+            name: "BUSINESS_CONTEXT.md",
+            chars: business,
+            state: FileState::Loaded,
+        });
+    }
+    Measured {
+        kind,
+        text: String::new(),
+        total,
+        framing: total - ai - business,
+        files,
+    }
+}
+
+#[test]
+fn the_warning_line_names_what_is_near_and_the_conventions_over() {
+    let line = |binding: usize, conventions: usize| {
+        warning_line(
+            &measured(Kind::Binding, binding),
+            &measured(Kind::Conventions, conventions),
+            1000,
+        )
+    };
+
+    // Nothing at 90% or below.
+    assert_eq!(line(900, 900), None);
+
+    // The binding context above 90%: named, with its files and framing.
+    let near = line(901, 100).unwrap();
+    assert!(near.starts_with("invar: binding context is 901 of 1000 characters, above 90% of the limit (AI_CONTEXT.md 450, BUSINESS_CONTEXT.md 225, labels and framing 226)"), "{near}");
+    assert!(!near.contains("conventions"), "{near}");
+    assert!(near.contains("`invar context size`"), "{near}");
+    assert!(!near.contains('\n'), "one line: {near}");
+    assert!(
+        line(1000, 100)
+            .unwrap()
+            .contains("binding context is 1000 of 1000")
+    );
+
+    // The binding context over the limit: `context show --binding` says so already.
+    assert_eq!(line(1001, 100), None);
+
+    // The conventions above 90%, and over: named either way; over says it is refused.
+    let conventions = line(100, 901).unwrap();
+    assert!(conventions.starts_with("invar: the conventions output is 901 of 1000 characters, above 90% of the limit (AI_CONTEXT.md 450, labels and framing 451)"), "{conventions}");
+    assert!(!conventions.contains("binding context"), "{conventions}");
+    let over = line(100, 1001).unwrap();
+    assert!(over.contains("the conventions output is 1001 characters, over the limit of 1000, so it will be refused when an agent starts"), "{over}");
+
+    // Both: the binding context near and the conventions over, in one line.
+    let both = line(950, 1001).unwrap();
+    assert!(both.contains("binding context is 950 of 1000"), "{both}");
+    assert!(
+        both.contains("; the conventions output is 1001 characters, over the limit"),
+        "{both}"
+    );
+    assert!(!both.contains('\n'), "{both}");
+
+    // The binding context over and the conventions over: only the conventions.
+    let only = line(1100, 1001).unwrap();
+    assert!(!only.contains("binding context"), "{only}");
+    assert!(only.contains("the conventions output is 1001"), "{only}");
+}
+
+#[test]
+fn a_file_not_loaded_is_left_out_of_the_warning_line() {
+    let (_dir, root) = project();
+    write(&root, "AI_CONTEXT.md", &marked(&"a".repeat(100)));
+    let found = binding(&root);
+    let binding = found.measure(Kind::Binding);
+    let conventions = found.measure(Kind::Conventions);
+    let line = warning_line(&binding, &conventions, binding.total).unwrap();
+    assert!(line.contains("AI_CONTEXT.md 100"), "{line}");
+    assert!(!line.contains("BUSINESS_CONTEXT.md"), "{line}");
 }

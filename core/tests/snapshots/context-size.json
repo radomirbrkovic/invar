@@ -1,0 +1,37 @@
+{
+  "size": "1.0.0",
+  "limit": 1000,
+  "outputs": [
+    {
+      "kind": "binding",
+      "total": 906,
+      "framing": 276,
+      "level": "near",
+      "files": [
+        {
+          "name": "AI_CONTEXT.md",
+          "state": "loaded",
+          "characters": 630
+        },
+        {
+          "name": "BUSINESS_CONTEXT.md",
+          "state": "unrecognized",
+          "characters": 0
+        }
+      ]
+    },
+    {
+      "kind": "conventions",
+      "total": 899,
+      "framing": 269,
+      "level": "ok",
+      "files": [
+        {
+          "name": "AI_CONTEXT.md",
+          "state": "loaded",
+          "characters": 630
+        }
+      ]
+    }
+  ]
+}

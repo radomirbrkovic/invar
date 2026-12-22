@@ -1,6 +1,7 @@
 // The nodes of the Invar views, and what the Plans view holds for a folder. Nothing
 // here uses `vscode`, so it can be tested.
 
+import { fileSize, viewDescription, type FileSize } from "./contextSize";
 import type { Entry } from "./entries";
 import { sectionLine } from "./testPlans";
 import type { Listed } from "./testPlanRender";
@@ -12,7 +13,7 @@ export type Node =
   | { kind: "group"; folder: Folder; group: "plans" | "testPlans" }
   | { kind: "testPlan"; folder: Folder; listed: Listed }
   | { kind: "message"; label: string; detail: string; icon: string }
-  | { kind: "entry"; entry: Entry; newestFirst: boolean };
+  | { kind: "entry"; entry: Entry; newestFirst: boolean; size?: FileSize };
 
 /**
  * A folder's Plans view: its Plans, as before; in a test repository, a Plans group
@@ -50,4 +51,30 @@ export function testPlansContents(folder: Folder): Node[] {
       return nodes;
     }
   }
+}
+
+/**
+ * A folder's Settings view: its context files, each with its size when `invar context
+ * size` gave one. A file the sizes do not name (`invar.yaml`, `.invar/approvers`), or any
+ * file with an invar too old to say, is listed as before.
+ */
+export function settingsContents(folder: Folder, entries: readonly Entry[]): Node[] {
+  const size = folder.context?.kind === "read" ? folder.context.size : undefined;
+  return entries.map((entry): Node => {
+    const sized = size === undefined || entry.dir ? undefined : fileSize(size, entry.name);
+    return sized === undefined ? { kind: "entry", entry, newestFirst: false } : { kind: "entry", entry, newestFirst: false, size: sized };
+  });
+}
+
+/** `<binding> / <limit>` for a folder, when its sizes were read. */
+export function settingsDescription(folder: Folder): string | undefined {
+  return folder.context?.kind === "read" ? viewDescription(folder.context.size) : undefined;
+}
+
+/**
+ * The Settings view's own description: one folder's `<binding> / <limit>`. With several
+ * folders each folder's line says it instead, and the view's says nothing.
+ */
+export function settingsViewDescription(folders: readonly Folder[]): string | undefined {
+  return folders.length === 1 ? settingsDescription(folders[0]) : undefined;
 }
