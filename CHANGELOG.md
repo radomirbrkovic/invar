@@ -2,8 +2,38 @@
 
 ## Unreleased
 
+One engineer, two repositories. A tester plans a ticket's end-to-end tests in a
+repository of their own, from the Plan approved in the application's pull
+request: a test plan they approve, tests an agent writes from it, and a result
+per test case from the JUnit report. When review changes the Plan, the test
+plan is refreshed and shows what changed. A pull request can be reviewed at its
+head commit, and the report posted on it. The VS Code extension shows test
+plans and their results. The whole flow, who acts at each step, is in
+[`docs/WORKFLOW.md`](docs/WORKFLOW.md). There is no 1.1.0 of the CLI: this
+release follows 1.0.0 as 1.2.0, the version the VS Code extension's test plans
+need.
+
+### Upgrading from 1.0.0
+
+Update the plugin as usual (`claude plugin marketplace update invar`, then
+`claude plugin update invar@invar`). Every Plan, lock line, decision entry and
+`invar.yaml` written by 1.0.0 reads as before; nothing has to be migrated, and
+an application repository needs no new key. A test repository needs a `tests`
+section in its `invar.yaml`
+([setting it up](docs/WORKFLOW.md#a-test-repository-in-five-minutes)).
+`/invar:test-plan` and `/invar:review --pr` read the pull request with `gh api`:
+log in with `gh auth login` first. The VS Code extension shows test plans only
+with `invar` 1.2.0 or later.
+
 ### Added
 
+- **The whole flow, one engineer, two repositories** (#236). `docs/WORKFLOW.md`:
+  who acts at each step, the developer, the tester, the person reviewing the
+  pull request, each agent and the CLI, in two diagrams and a table with every
+  command linked to its entry in `docs/COMMANDS.md`; which steps must come
+  before `/invar:done`; a test repository in five minutes, with Playwright; and
+  what has not been run on a real ticket yet. A test checks that every command
+  the page names exists and that every link into `COMMANDS.md` resolves.
 - **Test plans in VS Code** (#235). `invar test-plan list --json` lists a test
   repository's test plans, each with its state, and says whether `invar.yaml`
   has a usable `tests` section; `invar test-plan render <TICKET> --json
