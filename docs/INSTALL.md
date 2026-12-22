@@ -106,6 +106,32 @@ warning colour.
 hook output above 10,000 characters into a file the agent is not asked to read, so a
 longer context would stop arriving without a sign. Trim or split the files instead.
 
+### The PR description
+
+Before the cycle closes, the session renders the approved Plan as a PR description with
+`invar pr-body <TICKET> --as-configured`. `done` in `invar.yaml` decides where it goes:
+
+```yaml
+done:
+  pr_body: print   # file (the default), print or off
+```
+
+| Value | What the session does |
+|---|---|
+| `file` (or no key) | writes `.invar/out/<TICKET>-pr.md` and tells you its path |
+| `print` | prints the description in the session, to expand and copy into the PR; the agent does not repeat it. One longer than 25,000 characters is refused, with the command that writes it to a file instead: Claude Code shows about 30,000 characters of a command's output, and a description cut short would be worse than none |
+| `off` | renders nothing, and says so in one line |
+
+**What `off` gives up.** `/invar:done` deletes the Plan. After it, the PR description is
+the one place a reviewer reads the approved Plan without going through the branch's
+history. With `off`, you write the description yourself, and nothing checks that it says
+what was approved. `invar config check` treats a change to `off` as a weakening
+([Refuse a weakened configuration](#refuse-a-weakened-configuration)); `file` and `print`
+can be swapped freely.
+
+Any other value, `Off` or `false` for instance, is read as `file`, with a warning that
+names it.
+
 ## For a teammate: nothing to install
 
 Pull the repository and start Claude Code in it. When Claude Code asks whether
@@ -594,7 +620,8 @@ section makes `acceptance verify` warn and exit 0. `invar config check` compares
   thing (removing one passes);
 - `approval.signed` turned from `true` to `false`;
 - a pattern removed from `cycle.required_paths`;
-- `review.offer` turned from `true` to `false`.
+- `review.offer` turned from `true` to `false`;
+- `done.pr_body` turned to `off` from `file` or `print`.
 
 ```yaml
 - name: The configuration is not weakened
