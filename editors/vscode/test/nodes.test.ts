@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type * as vscode from "vscode";
-import { plansContents, testPlansContents } from "../src/nodes";
+import { plansContents, settingsContents, settingsTooltip, testPlansContents } from "../src/nodes";
 import type { Folder, Plan } from "../src/workspace";
 import { listSnapshot } from "./testPlanSnapshots";
 
@@ -60,4 +60,27 @@ test("an invar too old for Test plans is one line in the group", () => {
   assert.deepEqual(nodes, [
     { kind: "message", label: "invar needs updating", detail: "needs invar 1.2.0 or later", icon: "warning" },
   ]);
+});
+
+test("in the Settings view, invar.yaml's tooltip and the folder's say which invar is used", () => {
+  const f: Folder = {
+    ...folder({ kind: "hidden" }),
+    found: {
+      kind: "found",
+      binary: "/c/blog/bin/invar",
+      via: "plugin",
+      plugin: { id: "invar@invar", version: "1.2.0", tier: "other", projectPath: "/work/blog" },
+    },
+  };
+  const line = "invar 1.2.0 (invar@invar) from the installation for /work/blog: /c/blog/bin/invar";
+  const nodes = settingsContents(f, [
+    { path: "/work/shop-e2e/invar.yaml", name: "invar.yaml", dir: false },
+    { path: "/work/shop-e2e/AI_CONTEXT.md", name: "AI_CONTEXT.md", dir: false },
+  ]);
+  assert.deepEqual(
+    nodes.map((n) => (n.kind === "entry" ? n.tooltip : undefined)),
+    [line, undefined],
+  );
+  assert.equal(settingsTooltip(f), line);
+  assert.equal(settingsTooltip({ ...f, found: { kind: "none" } }), undefined);
 });

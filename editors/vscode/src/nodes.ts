@@ -3,6 +3,7 @@
 
 import { fileSize, viewDescription, type FileSize } from "./contextSize";
 import type { Entry } from "./entries";
+import { foundLine } from "./find";
 import { sectionLine } from "./testPlans";
 import type { Listed } from "./testPlanRender";
 import type { Folder, Plan } from "./workspace";
@@ -13,7 +14,7 @@ export type Node =
   | { kind: "group"; folder: Folder; group: "plans" | "testPlans" }
   | { kind: "testPlan"; folder: Folder; listed: Listed }
   | { kind: "message"; label: string; detail: string; icon: string }
-  | { kind: "entry"; entry: Entry; newestFirst: boolean; size?: FileSize };
+  | { kind: "entry"; entry: Entry; newestFirst: boolean; size?: FileSize; tooltip?: string };
 
 /**
  * A folder's Plans view: its Plans, as before; in a test repository, a Plans group
@@ -62,8 +63,17 @@ export function settingsContents(folder: Folder, entries: readonly Entry[]): Nod
   const size = folder.context?.kind === "read" ? folder.context.size : undefined;
   return entries.map((entry): Node => {
     const sized = size === undefined || entry.dir ? undefined : fileSize(size, entry.name);
-    return sized === undefined ? { kind: "entry", entry, newestFirst: false } : { kind: "entry", entry, newestFirst: false, size: sized };
+    const node: Node =
+      sized === undefined ? { kind: "entry", entry, newestFirst: false } : { kind: "entry", entry, newestFirst: false, size: sized };
+    // invar.yaml is what the binary reads: its tooltip says which invar that is.
+    const line = entry.name === "invar.yaml" ? foundLine(folder.found) : undefined;
+    return line === undefined ? node : { ...node, tooltip: line };
   });
+}
+
+/** A folder's line in the Settings view, when there are several: which invar it uses. */
+export function settingsTooltip(folder: Folder): string | undefined {
+  return foundLine(folder.found);
 }
 
 /** `<binding> / <limit>` for a folder, when its sizes were read. */

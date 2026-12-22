@@ -5,6 +5,7 @@
 // so that it can be tested.
 
 import { execFile } from "node:child_process";
+import { installationOf, type Found } from "./find";
 
 /** The first release of invar whose `init` has `--acceptance-run` and `--no-acceptance`. */
 export const MINIMUM_INIT = "1.0.0";
@@ -69,17 +70,23 @@ export function readVersion(binary: string): Promise<string | undefined> {
   });
 }
 
-const WHERE = {
-  setting: "the setting invar.path",
-  path: "on PATH",
-  plugin: "the Claude Code plugin",
-} as const;
+/** Where the binary was found, as Initialize says it. */
+function where(found: Extract<Found, { kind: "found" }>): string {
+  switch (found.via) {
+    case "setting":
+      return "the setting invar.path";
+    case "path":
+      return "on PATH";
+    case "plugin":
+      return `the Claude Code plugin ${found.plugin.id} ${installationOf(found.plugin)}`;
+  }
+}
 
 /** What Initialize says when the invar found is older than `MINIMUM_INIT`, or does not say its version. */
-export function tooOld(version: string | undefined, binary: string, via: keyof typeof WHERE): string {
-  const found = version ?? "of a version it does not say";
+export function tooOld(version: string | undefined, found: Extract<Found, { kind: "found" }>): string {
+  const shown = version ?? "of a version it does not say";
   return (
-    `Initialize needs invar ${MINIMUM_INIT} or later; the invar found is ${found} (${binary}, ${WHERE[via]}). ` +
+    `Initialize needs invar ${MINIMUM_INIT} or later; the invar found is ${shown} (${found.binary}, ${where(found)}). ` +
     "Update the Claude Code plugin, or set invar.path."
   );
 }
