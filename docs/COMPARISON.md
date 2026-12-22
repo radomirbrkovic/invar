@@ -166,6 +166,11 @@ What the code does today.
   approved Plan or a locked test is refused until you approve again
   ([`plan-header.md`](../contracts/formats/plan-header.md),
   [`acceptance-lock.md`](../contracts/formats/acceptance-lock.md)).
+- **For a tester.** In a repository of end-to-end tests, a tester plans a ticket's
+  tests from the Plan approved in the application's pull request, and approves the
+  test plan; an agent writes the tests from it, and `invar test-plan results` reports
+  each test case from the JUnit report. An agent is denied the approval
+  ([`WORKFLOW.md`](WORKFLOW.md)).
 - **What stays.** The locked acceptance tests, the decision log in
   `.invar/decisions/`, and the PR description, which keeps the approved Plan as
   history. The Plan file itself is deleted by `/invar:done`, on purpose.

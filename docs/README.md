@@ -8,6 +8,9 @@ Project documentation.
   terminal CLI, troubleshooting, and publishing a release.
 - [`USAGE.md`](USAGE.md): the cycle, step by step: every command the developer
   runs, and what each agent does.
+- [`WORKFLOW.md`](WORKFLOW.md): the whole flow, one engineer, two repositories:
+  who acts at each step, from the ticket to the end-to-end tests, and a test
+  repository in five minutes.
 - [`COMMANDS.md`](COMMANDS.md): the command reference: one entry per slash
   command and per CLI command, checked against the code.
 - [`DESIGN.md`](DESIGN.md): how Invar works: its parts, the cycle in detail,

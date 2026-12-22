@@ -897,7 +897,8 @@ cycle; viewers run it for you. The format is
 A QA team that keeps its end-to-end tests in a repository of their own, such as
 `shop-e2e`, plans and writes them per ticket from the application's approved Plan. The
 tester decides what is tested; agents do the writing; `invar` checks every step. The
-cycle in the application repository does not wait for any of it.
+cycle in the application repository does not wait for any of it. Who acts at each step,
+in both repositories, is in [`WORKFLOW.md`](WORKFLOW.md).
 
 ### Setting up the test repository
 
