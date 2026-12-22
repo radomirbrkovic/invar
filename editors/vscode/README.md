@@ -61,7 +61,12 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   - **Outputs**: what Invar wrote under `.invar/out/`, such as Plan audits and
     PR descriptions;
   - **Settings**: what the team fills in once, `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`, `invar.yaml` and
-    `.invar/approvers`.
+    `.invar/approvers`. Each context file shows its size as the agents receive it, and the
+    view's description the binding context against its limit, `8312 / 9000`, both from
+    `invar context size --json`. A context file whose output is above 90% of the limit has
+    a warning icon, and one over it, which invar refuses, an error icon; the tooltip says
+    which output and how long. Sizes need `invar` 1.2.0 or later; with an older one the
+    files are listed as before.
 
   Click a file to open it.
 - **Review**, on the Plans view and on each Plan: asks whether to review this

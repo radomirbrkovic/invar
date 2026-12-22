@@ -8,7 +8,8 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { contextEntries, DECISIONS, listEntries, OUTPUTS } from "./entries";
-import { plansContents, testPlansContents, type Node } from "./nodes";
+import { levelIcon } from "./contextSize";
+import { plansContents, settingsContents, settingsDescription, testPlansContents, type Node } from "./nodes";
 import { planLabel } from "./plans";
 import { contextValue, testPlanLabel } from "./testPlans";
 import type { Folder, Plan, Workspace } from "./workspace";
@@ -66,7 +67,7 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
       case "outputs":
         return entries(path.join(root, OUTPUTS));
       case "settings":
-        return contextEntries(root).map((entry) => ({ kind: "entry", entry, newestFirst: false }));
+        return settingsContents(folder, contextEntries(root));
     }
   }
 
@@ -75,6 +76,7 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
       case "folder": {
         const item = new vscode.TreeItem(node.folder.folder.name, vscode.TreeItemCollapsibleState.Expanded);
         item.iconPath = vscode.ThemeIcon.Folder;
+        if (this.section === "settings") item.description = settingsDescription(node.folder);
         return item;
       }
       case "plan": {
@@ -120,6 +122,13 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
           entry.dir ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None,
         );
         item.contextValue = entry.dir ? "directory" : "file";
+        if (node.size !== undefined) {
+          // The view's description is plain text: the colour is on the file's icon.
+          item.description = node.size.description;
+          item.tooltip = node.size.tooltip;
+          const icon = levelIcon(node.size.level);
+          if (icon !== undefined) item.iconPath = new vscode.ThemeIcon(icon.id, new vscode.ThemeColor(icon.color));
+        }
         if (!entry.dir) item.command = { command: "vscode.open", title: "Open", arguments: [uri] };
         return item;
       }

@@ -5,12 +5,14 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { runContextSize, type SizeOutcome } from "./contextSize";
 import { usesInvar } from "./entries";
 import { findInvar, type Environment, type Found } from "./find";
 import { listPlans } from "./plans";
 import { runRender, type Outcome } from "./run";
 import { notShown, runTestPlanList } from "./runTestPlans";
 import { showsTestPlans } from "./testPlans";
+import { TESTS } from "./watched";
 import type { TestPlanList } from "./testPlanRender";
 
 export interface Plan {
@@ -34,10 +36,11 @@ export interface Folder {
   found: Found;
   plans: Plan[];
   testPlans: TestPlans;
+  /** What `invar context size --json` said; absent when invar was not found. */
+  context?: SizeOutcome;
 }
 
-/** Where test plans live: whether the folder has it is all the extension checks itself. */
-export const TESTS = ".invar/tests";
+export { TESTS };
 
 function hasTestsDir(root: string): boolean {
   try {
@@ -131,13 +134,29 @@ export class Workspace implements vscode.Disposable {
     if (specs.length === 0 && !usesInvar(folder.uri.fsPath)) return undefined;
     const found = this.find(folder);
     if (found.kind !== "found") return { folder, found, plans: [], testPlans: { kind: "hidden" } };
-    const [plans, testPlans] = await Promise.all([
+    const [plans, testPlans, context] = await Promise.all([
       Promise.all(
         specs.map(async (spec) => ({ folder, spec, outcome: await runRender(found.binary, folder.uri.fsPath, spec, []) })),
       ),
       this.loadTestPlans(found.binary, folder.uri.fsPath),
+      runContextSize(found.binary, folder.uri.fsPath),
     ]);
-    return { folder, found, plans, testPlans };
+    return { folder, found, plans, testPlans, context };
+  }
+
+  /**
+   * A context file changed: only the sizes are asked again, for every folder, and no
+   * Plan is rendered.
+   */
+  async refreshContext(): Promise<void> {
+    const generation = this.generation;
+    const sized = await Promise.all(
+      this.folders.map((f) => (f.found.kind === "found" ? runContextSize(f.found.binary, f.folder.uri.fsPath) : Promise.resolve(undefined))),
+    );
+    // A full refresh started meanwhile has newer sizes.
+    if (generation !== this.generation) return;
+    this.folders = this.folders.map((f, i) => ({ ...f, context: sized[i] }));
+    this.changed.fire();
   }
 
   /**

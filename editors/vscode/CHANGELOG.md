@@ -8,6 +8,14 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **Context sizes in Settings** (#245). Each context file shows its size as the agents
+  receive it, and the Settings view's description shows the binding context against
+  `context.binding_limit`, `8312 / 9000`, from `invar context size --json`. Above 90% of
+  the limit a context file's icon is the theme's warning, over it the theme's error. A
+  view's description cannot be coloured, so the colour is on the files. Editing
+  `AI_CONTEXT.md` or `BUSINESS_CONTEXT.md` asks for the sizes again, and renders no Plan.
+  Needs `invar` 1.2.0 or later; with an older one the files are listed as before.
+
 - **Test plans** (#235). In a test repository, the Plans view shows a **Test
   plans** group: each test plan under `.invar/tests/` with its state, as
   `invar test-plan check` classifies it, from `invar test-plan list --json`.
