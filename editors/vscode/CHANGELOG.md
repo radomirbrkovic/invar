@@ -8,6 +8,16 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **invar from any installation of the plugin** (#247). After the setting, `PATH`,
+  the installation for this folder and yours, the extension uses an installation of
+  the plugin for any other project on this machine: `invar@invar` before another
+  marketplace's, the newest version first. Initialize Invar now works in a new folder
+  when the plugin is installed for any project. The Output channel says which one it
+  uses, once and when it changes, and so does the tooltip of `invar.yaml` in Settings;
+  a message about an old `invar` names its installation. When none is found, the
+  message copies the commands that install the plugin for this folder or for every
+  folder on this machine, exactly as `docs/INSTALL.md` gives them.
+
 - **Context sizes in Settings** (#245). Each context file shows its size as the agents
   receive it, and the Settings view's description shows the binding context against
   `context.binding_limit`, `8312 / 9000`, from `invar context size --json`. Above 90% of

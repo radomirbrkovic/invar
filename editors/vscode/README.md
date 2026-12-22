@@ -153,7 +153,15 @@ The `invar` binary, 0.4.0 or later (1.2.0 or later for Test plans), found in thi
 
 1. the setting `invar.path`;
 2. `invar` on `PATH`;
-3. the binary of the Invar plugin installed in Claude Code.
+3. the binary of the Invar plugin installed in Claude Code: the installation for this
+   folder, then yours for every folder, then one for any other project on this
+   machine, `invar@invar` before another marketplace's and the newest version first.
+
+The **Invar** Output channel says which one it uses, once and again when it changes:
+`invar 1.2.0 (invar@invar) from the installation for /home/rade/shop`. The tooltip of
+`invar.yaml` in the Settings view says it too. When none is found, the message offers
+to copy the two commands that install the plugin for this folder (`--scope project`,
+shared through the repository) or for every folder on this machine.
 
 See [installing Invar](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code).
 

@@ -3145,8 +3145,20 @@ extension reads which directory is current from Claude Code's own record.
 - `installPath` is the versioned directory, `~/.claude/plugins/cache/invar/invar/0.3.0`, and
   `bin/invar` under it is the launcher, with the three platform binaries beside it.
 
-What the extension does with it: any `invar@<marketplace>` id; an installation for this
-workspace before the user's, then `installPath/bin/invar` if it is executable. The
+What the extension does with it (#247), in order: an installation for this workspace, then
+the user's, then **any other** (another project's), each `installPath/bin/invar` only if it
+is executable. In the first two, any `invar@<marketplace>` id counts, as before; among other
+projects' installations, `invar@invar` comes before every other marketplace, because nobody
+chose that installation for this folder, and another marketplace there is usually a
+development build or a fork whose higher version should not silently win. Within each step
+the newest first: a `version` that is semver (`MAJOR.MINOR.PATCH`, optional `-pre-release`,
+`+build` ignored) by semver precedence, above any that is missing or not semver; those by
+`lastUpdated`, newest first, one that is no date last; then the order in the file. The
+extension says which one it uses: one line in the Output channel, once per folder and again
+when it changes, never on every refresh, and the tooltip of `invar.yaml` in Settings
+(`invar 1.2.0 (invar@invar) from the installation for /home/rade/shop`); the "outdated"
+messages name it too. There is no watch on the file: every lookup reads it again, so an
+installation made meanwhile is seen at the next refresh or command. The
 launcher picks the platform's binary, as it does for a hook. `CLAUDE_CONFIG_DIR`, when set,
 replaces `~/.claude`.
 
@@ -3154,15 +3166,32 @@ replaces `~/.claude`.
 shape above, as checked on Claude Code **2.1.309**, and treats anything else as "not found",
 never as an error: a missing or unreadable file, text that is not JSON, `plugins` that is
 not an object keyed by id, or an id whose value is not a list. An installation without a
-string `scope` and `installPath` is skipped. `version` is not read: a bump alone, with the
-same shape, must not stop the lookup. When a later Claude
+string `scope` and `installPath` is skipped. The file's own top-level `version` is not
+read: a bump alone, with the same shape, must not stop the lookup. An entry's `version` and
+`lastUpdated` only order the installations; one without them is still used. When a later Claude
 Code changes the file, the extension stops finding the plugin's binary and says so, and
 `invar` on `PATH` or `invar.path` still works; check the new shape and record it here.
 
-**Not checked:** a project-scope or local-scope installation. The extension takes its
-workspace from a `projectPath` key, which no installation here has; if Claude Code records
-it under another name, such an installation is skipped and the user's is used, or none.
-Check with `claude plugin install invar@invar --scope project` and record the shape here.
+**Checked on 2026-12-22, Claude Code 2.1.309, Linux** (#247), with a scratch
+`CLAUDE_CONFIG_DIR` and `invar@invar` 1.0.0 from `radomirbrkovic/invar#dist`:
+
+- `claude plugin install invar@invar --scope project` and `--scope local` add an entry with
+  `"scope": "project"` or `"local"` and a `projectPath`, beside the same keys as the user's.
+  A `user` entry has no `projectPath`.
+- `projectPath` is the directory the command ran in, **not** the repository's root:
+  installed from `proj-c/sub` of a repository at `proj-c`, it is `…/proj-c/sub`.
+- Every installation of one version shares one `installPath`,
+  `<config>/plugins/cache/invar/invar/1.0.0`.
+- `claude plugin marketplace add radomirbrkovic/invar#dist`, with or without
+  `--scope project`, when the marketplace is already added (for another project, for this
+  one, or for the user) prints "Marketplace 'invar' already on disk — declared in … settings"
+  and **exits 0**. `claude plugin install` of an installed plugin prints "is already
+  installed" and exits 0. So `&&` would not skip the install; the extension still copies
+  the two commands as two lines, exactly as `docs/INSTALL.md` gives them (a test holds
+  them to it), which also runs in a shell without `&&`, such as Windows PowerShell 5.1.
+
+The extension still tolerates an installation without `projectPath`: it is not this
+folder's, and is used as another project's.
 
 **Not checked either, from the issue:** that `vscode://anthropic.claude-code/open?prompt=…`
 pre-fills Claude Code's prompt box without submitting it. The extension builds that URI from
