@@ -277,8 +277,18 @@ runs it, not you: do not start the reviewer yourself. It is advisory; if the
 developer declines, go on.
 
 **3. Render the PR description** while the Plan still exists:
-`invar pr-body <TICKET> --out .invar/out/<TICKET>-pr.md`. Tell the developer its
-path.
+`invar pr-body <TICKET> --as-configured`. The command does what `done.pr_body` in
+`invar.yaml` asks; do not read the setting yourself. Relay what it printed:
+
+- a path (`file`, the default): tell the developer the description is in that
+  file;
+- the description itself (`print`): do not repeat it or summarise it. Say in one
+  line that the PR description is in the command's output above, to expand and
+  copy;
+- a line that begins `pr-body: off:`: relay that line.
+
+If it refuses because the description is too long to print, relay its line,
+which names the `--out` command that writes it to a file instead. Then go on.
 
 **4. Push, and the PR is reviewed** — by people, on the pull request, with the
 Plan in its diff. Pushing is the developer's, or yours when they ask. Review
@@ -415,7 +425,7 @@ implementing it.
 | `/invar:log` | the developer's: drafts the decision entry, at the end of Phase 2, after `BLOCKED`, or `revised` after the developer chose review comments |
 | `invar decision validate <TICKET>` | form of a draft entry (`/invar:log` runs it) |
 | `/invar:log-approve` | the developer's: records the draft and removes it; a `failed` or `revised` one returns the Plan to `draft` |
-| `invar pr-body <TICKET> --out .invar/out/<TICKET>-pr.md` | the PR description, before the Plan is deleted |
+| `invar pr-body <TICKET> --as-configured` | the PR description, before the Plan is deleted: a file, printed, or none, as `done.pr_body` says |
 | `/invar:done` | the developer's: runs `invar done`, which deletes the Plan and stages it; you tell them the cycle is ready to close |
 | `invar cycle required <path>...` | yours, after a change you made with the cycle skipped; `cycle: required` means the PR needs a cycle or the developer's `Invar-Skip:` trailer |
 | `invar context show --binding` | the binding context, which you already have |

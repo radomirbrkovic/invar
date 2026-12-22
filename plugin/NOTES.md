@@ -1182,6 +1182,47 @@ word limit in the prompt.
 answering with the other cut, and the second proposal; the full round through
 the skill (`SPLIT` first, then "propose the split").
 
+### Change: the PR description as configured (#246)
+
+Closing step 3 ran `invar pr-body <TICKET> --out .invar/out/<TICKET>-pr.md` for
+every project. A team that pastes the description into the PR by hand wanted it
+in the session, and a team that writes its own wanted none. `done.pr_body` in
+`invar.yaml` (invar-yaml.md §3.12) is `file`, the default, `print` or `off`, and
+the skill now runs `invar pr-body <TICKET> --as-configured`, which reads the
+setting and does what it says. The skill does not read `invar.yaml`: the CLI is
+the system, and a value the skill parsed itself would drift from the one the CLI
+reads.
+
+What the skill relays, by output: the path (`file`); one line saying the
+description is in the command's output above, to expand and copy (`print`); or
+the `pr-body: off:` line (`off`). **In `print` the model does not repeat the
+description.** It is already in the Bash tool's output, which the developer sees
+and can expand; repeating it doubles a long text in the context and invites a
+model to tidy or shorten what should be copied exactly as rendered.
+
+`print` refuses a description longer than 25,000 characters with one line and
+exit 1, and never cuts it or switches to a file (D-32). The Bash tool shows
+output inline "up to roughly 30,000 characters by default. Past that, the path
+of a file saved to the session directory … plus a preview of up to 2,000
+characters" (https://code.claude.com/docs/en/tools-reference, "Output limits",
+read 2026-12-22); the limit can be changed by `BASH_MAX_OUTPUT_LENGTH`. 25,000
+leaves room under the default; a description that would not be shown whole is
+refused rather than half shown. The refusal names the `--out` command to run
+instead.
+
+**What CI holds** (`core/tests/plugin_prompts.rs`): the skill names
+`invar pr-body <TICKET> --as-configured`, no other form of step 3, and no
+`pr_body:` value of its own; each output has its relay line; the `print` line
+says not to repeat or summarise the description, and the skill nowhere asks to
+show, paste, repeat or print it; a refusal is relayed. `core/tests/pr_body.rs`
+holds the command's output in each mode, the 25,000 boundary and the refusal.
+
+**What only a real session shows:** how a printed description looks in the
+Bash tool's output and whether a developer finds it easy to expand and copy;
+whether the model keeps to one line after `print`, rather than quoting or
+summarising the description it has just seen; whether a refusal is relayed
+with its `--out` command and the cycle goes on. Not yet run.
+
 ### Not exercised
 
 - [ ] A plugin agent is invoked by name (`planner`, or `invar:planner`) from the
