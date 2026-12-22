@@ -5,7 +5,7 @@
 
 import * as vscode from "vscode";
 import { typeForClaude, type ClaudeTerminals } from "./approval";
-import type { Found } from "./find";
+import { whoFound, type Found } from "./find";
 import { claudeWith } from "./pulls";
 import { notShown, runTestPlanRender } from "./runTestPlans";
 import {
@@ -61,7 +61,7 @@ export async function treeAction(
   if (found.kind !== "found") return;
   const outcome = await runTestPlanRender(found.binary, folder.folder.uri.fsPath, ticket, []);
   if (outcome.kind !== "read") {
-    const { title, detail } = notShown(outcome);
+    const { title, detail } = notShown(outcome, whoFound(found));
     void vscode.window.showErrorMessage(`${title}: ${detail}`);
     return;
   }

@@ -76,13 +76,17 @@ export function runTestPlanRender(
 }
 
 /** What the Test plans group or a preview says when there is no document to show. */
-export function notShown(outcome: Exclude<TestPlanOutcome<unknown>, { kind: "read" }>): { title: string; detail: string } {
+export function notShown(
+  outcome: Exclude<TestPlanOutcome<unknown>, { kind: "read" }>,
+  /** The binary as `whoFound` names it; its path when not given. */
+  who?: string,
+): { title: string; detail: string } {
   switch (outcome.kind) {
     case "outdated":
       return {
         title: "invar needs updating",
         detail:
-          `${outcome.binary} has no "test-plan list" or "test-plan render", which Test plans read: ` +
+          `${who ?? outcome.binary} has no "test-plan list" or "test-plan render", which Test plans read: ` +
           `they need invar ${MINIMUM_TEST_PLANS} or later. Plans work as before. ` +
           "Update the Invar plugin in Claude Code, or point the setting invar.path at a newer binary.",
       };

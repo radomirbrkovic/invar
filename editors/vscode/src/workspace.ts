@@ -7,7 +7,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { runContextSize, type SizeOutcome } from "./contextSize";
 import { usesInvar } from "./entries";
-import { findInvar, type Environment, type Found } from "./find";
+import { findInvar, foundLine, whoFound, type Environment, type Found } from "./find";
 import { listPlans } from "./plans";
 import { runRender, type Outcome } from "./run";
 import { notShown, runTestPlanList } from "./runTestPlans";
@@ -95,6 +95,11 @@ export class Workspace implements vscode.Disposable {
   folders: Folder[] = [];
   private generation = 0;
   private lastBadSetting: string | undefined;
+  /** What the Output channel last said each folder's invar is, by folder URI. */
+  private readonly announced = new Map<string, string>();
+
+  /** `log` is the Output channel's: one line when a folder's invar changes. */
+  constructor(private readonly log: (line: string) => void = () => {}) {}
 
   /** The workspace folders that do not use Invar: neither `.invar/` nor `invar.yaml`. */
   uninitialized(): vscode.WorkspaceFolder[] {
@@ -126,6 +131,7 @@ export class Workspace implements vscode.Disposable {
     );
     await vscode.commands.executeCommand("setContext", "invar.notFound", missing !== undefined);
     this.warnBadSetting(missing?.found);
+    this.announce();
     this.changed.fire();
   }
 
@@ -138,7 +144,7 @@ export class Workspace implements vscode.Disposable {
       Promise.all(
         specs.map(async (spec) => ({ folder, spec, outcome: await runRender(found.binary, folder.uri.fsPath, spec, []) })),
       ),
-      this.loadTestPlans(found.binary, folder.uri.fsPath),
+      this.loadTestPlans(found, folder.uri.fsPath),
       runContextSize(found.binary, folder.uri.fsPath),
     ]);
     return { folder, found, plans, testPlans, context };
@@ -164,13 +170,27 @@ export class Workspace implements vscode.Disposable {
    * say, the group shows why only in a folder that has `.invar/tests/`: in any other,
    * an invar too old for Test plans is not a problem.
    */
-  private async loadTestPlans(binary: string, root: string): Promise<TestPlans> {
-    const outcome = await runTestPlanList(binary, root);
+  private async loadTestPlans(found: Extract<Found, { kind: "found" }>, root: string): Promise<TestPlans> {
+    const outcome = await runTestPlanList(found.binary, root);
     if (outcome.kind === "read") {
       return showsTestPlans(outcome.value) ? { kind: "list", list: outcome.value } : { kind: "hidden" };
     }
     if (!hasTestsDir(root)) return { kind: "hidden" };
-    return { kind: "message", ...notShown(outcome) };
+    return { kind: "message", ...notShown(outcome, whoFound(found)) };
+  }
+
+  /**
+   * Says in the Output channel which invar each folder uses: once, and again only
+   * when it changes, never at every refresh.
+   */
+  private announce(): void {
+    for (const f of this.folders) {
+      const line = foundLine(f.found);
+      const key = f.folder.uri.toString();
+      if (line === undefined || this.announced.get(key) === line) continue;
+      this.announced.set(key, line);
+      this.log(`${f.folder.name}: ${line}`);
+    }
   }
 
   /** Says once, not at every refresh, that `invar.path` names nothing to run. */

@@ -281,10 +281,24 @@ It needs the `invar` binary, 0.4.0 or later, and looks for it in this order:
 1. the setting `invar.path`, in your user settings (a workspace cannot set it);
 2. `invar` on your `PATH` ([the CLI in your terminal](#optional-the-cli-in-your-terminal));
 3. the binary of the Invar plugin installed in Claude Code, as above. Nothing more
-   to install.
+   to install. An installation for this folder comes first, then yours for every
+   folder, then one for any other project on this machine: `invar@invar` before
+   another marketplace's, and the newest version first. It is the same plugin.
 
-When none is found, the **Plans** view says so; when the one found is older
-than 0.4.0, the preview says what to update. To show test results in the
+The plugin is installed in one of two scopes. **For a project**, `--scope project`
+as in [step 1](#for-a-team-set-up-a-project-once), it is shared with the team
+through the repository, and only that folder has it. **For yourself**, without
+`--scope` as in [For yourself only](#for-yourself-only-install-for-every-project), it
+is in every folder on this machine. **Initialize Invar** in a new folder therefore
+needs either an installation for yourself, or one in some other project, which it
+then uses: the **Invar** Output channel names it, `invar 1.2.0 (invar@invar) from
+the installation for /home/rade/shop`, and so does the tooltip of `invar.yaml` in
+the Settings view.
+
+When none is found, Initialize and the **Plans** view say so, and copy either pair
+of commands for you: run both lines in a terminal in that folder, then Refresh.
+When the one found is older than 0.4.0, the preview says what to update, and which
+installation it came from. To show test results in the
 preview, list your JUnit reports, relative to the workspace folder, in the setting
 `invar.results`.
 

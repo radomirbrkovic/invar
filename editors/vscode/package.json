@@ -111,6 +111,16 @@
         "title": "Refresh Test Plan from PR…",
         "category": "Invar",
         "icon": "$(sync)"
+      },
+      {
+        "command": "invar.copyInstallForFolder",
+        "title": "Copy the Commands That Install Invar for This Folder",
+        "category": "Invar"
+      },
+      {
+        "command": "invar.copyInstallForUser",
+        "title": "Copy the Commands That Install Invar for This Machine",
+        "category": "Invar"
       }
     ],
     "views": {
@@ -141,7 +151,7 @@
       },
       {
         "view": "invar.plans",
-        "contents": "`invar` was not found: not in the setting `invar.path`, not on PATH, and not in an installed Claude Code plugin.\n[Install Invar](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code)\n[Set invar.path](command:workbench.action.openSettings?%5B%22invar.path%22%5D)",
+        "contents": "`invar` was not found: not in the setting `invar.path`, not on PATH, and not in any Claude Code installation of the Invar plugin.\nInstall the plugin for this folder, shared with your team through the repository, or for every folder on this machine. Each takes two commands: run both in this folder, then Refresh.\n[Copy for this folder](command:invar.copyInstallForFolder)\n[Copy for this machine](command:invar.copyInstallForUser)\n[Install Invar](https://github.com/radomirbrkovic/invar/blob/main/docs/INSTALL.md#optional-the-plan-preview-in-vs-code)\n[Set invar.path](command:workbench.action.openSettings?%5B%22invar.path%22%5D)",
         "when": "invar.notFound && !invar.uninitialized"
       },
       {
@@ -241,6 +251,14 @@
         {
           "command": "invar.planTests",
           "when": "invar.hasTestPlans"
+        },
+        {
+          "command": "invar.copyInstallForFolder",
+          "when": "false"
+        },
+        {
+          "command": "invar.copyInstallForUser",
+          "when": "false"
         }
       ],
       "view/item/context": [

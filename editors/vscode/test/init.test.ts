@@ -85,9 +85,14 @@ test("an invar 0.4.0 is found too old before init is run, and says where it was 
   assert.equal(version, "0.4.0");
   assert.equal(readFileSync(path.join(dir, "args"), "utf8"), "--version\n");
   assert.equal(
-    tooOld(version, "/home/dev/.claude/plugins/cache/invar/bin/invar", "plugin"),
+    tooOld(version, {
+      kind: "found",
+      binary: "/home/dev/.claude/plugins/cache/invar/bin/invar",
+      via: "plugin",
+      plugin: { id: "invar@invar", version: "0.4.0", tier: "other", projectPath: "/home/dev/blog" },
+    }),
     "Initialize needs invar 1.0.0 or later; the invar found is 0.4.0 " +
-      "(/home/dev/.claude/plugins/cache/invar/bin/invar, the Claude Code plugin). " +
+      "(/home/dev/.claude/plugins/cache/invar/bin/invar, the Claude Code plugin invar@invar from the installation for /home/dev/blog). " +
       "Update the Claude Code plugin, or set invar.path.",
   );
 });
@@ -96,6 +101,6 @@ test("an invar that does not say its version is not run either", async () => {
   const { binary } = fakeInvar(`echo "error: unexpected argument '--version'" >&2; exit 2`);
   const version = await readVersion(binary);
   assert.equal(version, undefined);
-  assert.match(tooOld(version, "/usr/bin/invar", "path"), /is of a version it does not say \(\/usr\/bin\/invar, on PATH\)/);
+  assert.match(tooOld(version, { kind: "found", binary: "/usr/bin/invar", via: "path" }), /is of a version it does not say \(\/usr\/bin\/invar, on PATH\)/);
   assert.equal(await readVersion("/nonexistent/invar"), undefined);
 });

@@ -14,6 +14,7 @@ import { testPlanBody } from "./testPlanHtml";
 import { opensFile, type TestPlanRender } from "./testPlanRender";
 import type { Action } from "./testPlans";
 import { INSTALL, results, testResults, type Workspace } from "./workspace";
+import { HOW_TO_INSTALL, INSTALL_COMMANDS, NOT_FOUND, whoFound } from "./find";
 
 export type Target = { kind: "plan"; spec: string } | { kind: "testPlan"; ticket: string };
 
@@ -97,14 +98,16 @@ export class Previews implements vscode.Disposable {
     let body: string;
     if (found.kind !== "found") {
       preview.outcome = undefined;
-      body = messageBody(
-        "invar was not found",
+      body =
         found.kind === "bad setting"
-          ? `invar.path is set to ${found.binary}, which is not an executable file.`
-          : "Not in the setting invar.path, not on PATH, and not in an installed Claude Code plugin.",
-        "",
-        { href: INSTALL, label: "Installing Invar" },
-      );
+          ? messageBody("invar was not found", `invar.path is set to ${found.binary}, which is not an executable file.`, "", {
+              href: INSTALL,
+              label: "Installing Invar",
+            })
+          : messageBody("invar was not found", `${NOT_FOUND}\n${HOW_TO_INSTALL}`, INSTALL_COMMANDS, {
+              href: INSTALL,
+              label: "Installing Invar",
+            });
     } else if (preview.target.kind === "testPlan") {
       const outcome = await runTestPlanRender(
         found.binary,
@@ -116,18 +119,19 @@ export class Previews implements vscode.Disposable {
       body =
         outcome.kind === "read"
           ? testPlanBody(outcome.value)
-          : (({ title, detail }) => messageBody(title, detail))(notShown(outcome));
+          : (({ title, detail }) => messageBody(title, detail))(notShown(outcome, whoFound(found)));
     } else {
       const outcome = await runRender(found.binary, preview.folder.uri.fsPath, preview.target.spec, results(preview.folder));
       preview.outcome = outcome;
-      body = this.body(outcome);
+      body = this.body(outcome, whoFound(found));
       if (outcome.kind === "render") preview.panel.title = `Plan ${outcome.render.ticket}`;
     }
     preview.panel.webview.html = this.page(preview.panel.webview, body);
     this.changed.fire();
   }
 
-  private body(outcome: Outcome): string {
+  /** `who` names the binary, and for the plugin's, which installation it is. */
+  private body(outcome: Outcome, who: string): string {
     switch (outcome.kind) {
       case "render":
         return renderBody(outcome.render);
@@ -144,7 +148,7 @@ export class Previews implements vscode.Disposable {
       case "outdated":
         return messageBody(
           "invar needs updating",
-          `${outcome.binary} has no "plan render", which this extension reads: it needs invar ${MINIMUM_INVAR} or later. ` +
+          `${who} has no "plan render", which this extension reads: it needs invar ${MINIMUM_INVAR} or later. ` +
             "Update the Invar plugin in Claude Code, or point the setting invar.path at a newer binary.",
           "claude plugin marketplace update invar\nclaude plugin update invar@invar",
         );

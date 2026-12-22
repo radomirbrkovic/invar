@@ -9,7 +9,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { contextEntries, DECISIONS, listEntries, OUTPUTS } from "./entries";
 import { levelIcon } from "./contextSize";
-import { plansContents, settingsContents, settingsDescription, testPlansContents, type Node } from "./nodes";
+import { plansContents, settingsContents, settingsDescription, settingsTooltip, testPlansContents, type Node } from "./nodes";
 import { planLabel } from "./plans";
 import { contextValue, testPlanLabel } from "./testPlans";
 import type { Folder, Plan, Workspace } from "./workspace";
@@ -76,7 +76,10 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
       case "folder": {
         const item = new vscode.TreeItem(node.folder.folder.name, vscode.TreeItemCollapsibleState.Expanded);
         item.iconPath = vscode.ThemeIcon.Folder;
-        if (this.section === "settings") item.description = settingsDescription(node.folder);
+        if (this.section === "settings") {
+          item.description = settingsDescription(node.folder);
+          item.tooltip = settingsTooltip(node.folder);
+        }
         return item;
       }
       case "plan": {
@@ -129,6 +132,7 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
           const icon = levelIcon(node.size.level);
           if (icon !== undefined) item.iconPath = new vscode.ThemeIcon(icon.id, new vscode.ThemeColor(icon.color));
         }
+        if (node.tooltip !== undefined) item.tooltip = node.tooltip;
         if (!entry.dir) item.command = { command: "vscode.open", title: "Open", arguments: [uri] };
         return item;
       }

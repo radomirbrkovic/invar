@@ -27,6 +27,13 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **VS Code: invar from any installation of the plugin** (#247). The extension falls
+  back to the plugin installed for any other project on this machine, `invar@invar`
+  first and the newest version first, and says which one it uses, so Initialize
+  Invar works in a folder that does not use Invar yet. When none is found it names
+  both ways to install it, for the project or for every folder, and copies the
+  commands. `docs/INSTALL.md` says what the two scopes mean for a new folder.
+
 - **The PR description: a file, printed, or off** (#246). `done.pr_body` in
   `invar.yaml` is `file`, the default and the behavior so far, `print` or `off`.
   Closing runs `invar pr-body <TICKET> --as-configured`, which writes

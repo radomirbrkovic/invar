@@ -30,14 +30,15 @@ import type { Action } from "./testPlans";
 import { InvarTree, ticketOf, type Node, type Section } from "./tree";
 import { Watcher } from "./watch";
 import { INSTALL, Workspace, type Plan } from "./workspace";
+import { foundLine, HOW_TO_INSTALL, INSTALL_FOR_PROJECT, INSTALL_FOR_USER, NOT_FOUND } from "./find";
 
 const SECTIONS: readonly Section[] = ["plans", "logs", "outputs", "settings"];
 
 export function activate(context: vscode.ExtensionContext): void {
-  const workspace = new Workspace();
+  const output = vscode.window.createOutputChannel("Invar");
+  const workspace = new Workspace((line) => output.appendLine(line));
   const claude = new ClaudeTerminals();
   const previews = new Previews(context.extensionUri, workspace, claude);
-  const output = vscode.window.createOutputChannel("Invar");
   context.subscriptions.push(
     workspace,
     claude,
@@ -70,6 +71,8 @@ export function activate(context: vscode.ExtensionContext): void {
         if (node?.kind === "testPlan") void treeAction(workspace, claude, node.folder, node.listed.ticket, action);
       }),
     ),
+    vscode.commands.registerCommand("invar.copyInstallForFolder", () => copyInstall(INSTALL_FOR_PROJECT)),
+    vscode.commands.registerCommand("invar.copyInstallForUser", () => copyInstall(INSTALL_FOR_USER)),
     vscode.commands.registerCommand("invar.init", () => initialize(workspace, previews, output, false)),
     vscode.commands.registerCommand("invar.initWithTests", () => initialize(workspace, previews, output, true)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => refresh(workspace, previews)),
@@ -218,7 +221,7 @@ async function initialize(
   const version = await readVersion(found.binary);
   if (version === undefined || !atLeast(version, MINIMUM_INIT)) {
     const install = "Install Invar";
-    const choice = await vscode.window.showErrorMessage(tooOld(version, found.binary, found.via), install);
+    const choice = await vscode.window.showErrorMessage(tooOld(version, found), install);
     if (choice === install) await vscode.env.openExternal(vscode.Uri.parse(INSTALL));
     return;
   }
@@ -234,6 +237,7 @@ async function initialize(
     shown = `invar init --acceptance-run -- ${text.trim()}`;
   }
 
+  output.appendLine(`${folder.name}: ${foundLine(found)}`);
   output.appendLine(`$ cd ${root}`);
   output.appendLine(`$ ${shown}`);
   const outcome = await runInit(found.binary, root, command);
@@ -305,17 +309,37 @@ async function pickUninitialized(workspace: Workspace): Promise<vscode.Workspace
   return picked?.folder;
 }
 
-/** The sidebar's "invar was not found" message, with its two ways out. */
+/**
+ * The "invar was not found" message: the two ways to install the plugin, each a
+ * button that copies its commands, and the setting.
+ */
 async function notFound(badSetting: string | undefined): Promise<void> {
-  const install = "Install Invar";
   const setting = "Set invar.path";
-  const message =
-    badSetting === undefined
-      ? "invar was not found: not in the setting invar.path, not on PATH, and not in an installed Claude Code plugin."
-      : `invar.path is set to ${badSetting}, which is not an executable file.`;
-  const choice = await vscode.window.showErrorMessage(message, install, setting);
-  if (choice === install) await vscode.env.openExternal(vscode.Uri.parse(INSTALL));
+  if (badSetting !== undefined) {
+    const install = "Install Invar";
+    const choice = await vscode.window.showErrorMessage(
+      `invar.path is set to ${badSetting}, which is not an executable file.`,
+      install,
+      setting,
+    );
+    if (choice === install) await vscode.env.openExternal(vscode.Uri.parse(INSTALL));
+    if (choice === setting) await vscode.commands.executeCommand("workbench.action.openSettings", "invar.path");
+    return;
+  }
+  const forFolder = "Copy for this folder";
+  const forUser = "Copy for this machine";
+  const choice = await vscode.window.showErrorMessage(`${NOT_FOUND} ${HOW_TO_INSTALL}`, forFolder, forUser, setting);
+  if (choice === forFolder) await copyInstall(INSTALL_FOR_PROJECT);
+  if (choice === forUser) await copyInstall(INSTALL_FOR_USER);
   if (choice === setting) await vscode.commands.executeCommand("workbench.action.openSettings", "invar.path");
+}
+
+/** Copies one pair of install commands, and says what to do with them. */
+async function copyInstall(commands: string): Promise<void> {
+  await vscode.env.clipboard.writeText(`${commands}\n`);
+  void vscode.window.showInformationMessage(
+    "The two commands are copied. Run both in a terminal in this folder, then Refresh, or run Initialize Invar again.",
+  );
 }
 
 async function failed(message: string, output: vscode.OutputChannel): Promise<void> {
