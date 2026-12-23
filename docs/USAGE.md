@@ -158,9 +158,48 @@ and the code, and either asks questions or writes a Plan:
 .invar/plans/SHOP-214-cancel-unpaid-order/spec.md
 ```
 
-Questions come to you as they are. Answer them, and the planner revises. A
-question about a regional or per-tenant value (a currency, a deadline, a tax
-rule) is always asked, because the right answer is not in the code.
+**The planner assumes nothing.** A point is settled only when the ticket, a
+context file, the decision log or the code says it; anything else is a question
+for you. What the code already answers is never asked. A question about a
+regional or per-tenant value (a currency, a deadline, a tax rule) is always
+asked, because the right answer is not in the code.
+
+Questions come to you as they are, at most five a round, the most important
+first. When more are open, the next round comes after your answers, until none
+is left; no Plan is written while one is open. A question lists the options the
+planner sees, with none marked as recommended, so you choose rather than accept:
+
+```
+QUESTIONS
+Round 1; about 2 more after these.
+1. Can a customer cancel an unpaid order whose payment is pending at the provider? Options: refused · cancelled, and the payment voided.
+   Once for all tickets: BUSINESS_CONTEXT.md, "- An order whose payment is pending at the provider {is never cancelled / is cancelled, and its payment voided}." (the team writes it; I never do)
+2. Who else may cancel an unpaid order? Options: no one · a team admin of the same account · support staff.
+```
+
+Answer in a word, or with something that is not on the list. A **once for all
+tickets** line marks a question that will come back on other tickets: once your
+team adds that line to `BUSINESS_CONTEXT.md` or `AI_CONTEXT.md`, the planner
+reads it and stops asking. For a choice tied to the module's history rather than
+a rule, it proposes `/invar:log` instead, an entry you draft and record with
+`/invar:log-approve`. The planner writes neither file and never runs `/invar:log`.
+
+You may leave a choice to the planner on purpose ("you decide", "either"). It
+chooses, and the Plan says so: `A: left to the planner: <the choice>, because
+<one reason>`, and the summary counts these. Read those lines at the gate.
+
+In the Plan, `## Open questions / answers` holds every question and your answer,
+then the points settled without asking that could have gone either way, each
+answer starting with its source, so you see what was not asked and why:
+
+```
+- Q: Who may cancel? A: settled by the code (app/Policies/OrderPolicy.php:9): the owner only.
+- Q: Which currency? A: stated in the ticket: EUR.
+```
+
+The planner's summary ends with a line such as `Questions: 6 asked in 2 rounds;
+3 settled by the ticket, the context, the log or the code; 1 left to the
+planner.`
 
 **A ticket too large for one cycle.** Before it asks or writes anything, the
 planner works out what the ticket changes. If it holds several things that could

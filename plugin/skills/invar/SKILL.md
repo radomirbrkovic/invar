@@ -70,10 +70,26 @@ every file you changed. Its last line decides:
    written** — the Plan embeds it verbatim — and nothing else. Do not read the code
    for it, and do not summarize the ticket.
 3. The planner answers with one of three things.
-   - **`QUESTIONS`** — put every question to the developer, as they are, in one
-     message. Do not answer them yourself and do not assume. Then call the planner
-     again with the ticket, the developer's answers verbatim, and the same ticket
-     id. Repeat until it returns a Plan.
+   - **`QUESTIONS`** — put every question to the developer, as they are, with
+     their options and any `Once for all tickets:` line, in one message. Do not
+     answer them yourself, do not pick an option for them, and do not assume. Then
+     call the planner again with the same ticket id, the ticket text exactly as
+     written, and **every earlier round's questions and answers, verbatim**, not
+     only the last round's: the planner starts fresh on every call, and what it is
+     not given again it asks again, or forgets. Lay them out so:
+
+     ```
+     Answers so far:
+     Round 1
+     Q1. <the question, as the planner asked it>
+     A1. <the developer's answer, verbatim>
+     Round 2
+     Q1. …
+     ```
+
+     An answer that leaves the choice to the planner ("you decide", "either") is
+     passed as it is. The planner asks at most five questions a round; repeat until
+     it returns a Plan.
    - **`SPLIT`** — the planner recommends not implementing the ticket in one
      cycle. Put its `Why:` to the developer as it is, and ask what they want: the
      split proposed as tasks to paste into their tracker, or the ticket planned
@@ -90,9 +106,11 @@ every file you changed. Its last line decides:
    - **`PLAN <path>`** — go on.
 4. Tell the developer the Plan's path and the planner's summary, and ask them to
    read the Plan, **the acceptance criteria above all**: they are what the code
-   will be held to. If the summary says `NOT VALID YET`, or names an assumption to
-   check, say so plainly. If the planner ran on a model other than its default,
-   say which, here, before the gate (see Models).
+   will be held to. If the summary says `NOT VALID YET`, say so plainly. If its
+   `Questions:` line counts answers left to the planner, say how many, so the
+   developer reads those lines of `## Open questions / answers`. If the planner
+   ran on a model other than its default, say which, here, before the gate (see
+   Models).
 5. If the developer wants changes, call the planner again with the ticket and the
    changes they ask for; it revises the draft. **You do not edit the Plan.**
 
