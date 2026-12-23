@@ -119,8 +119,12 @@ pub fn begin(
 }
 
 /// `invar plan audit input` (§5.1): what the auditor reads, the same bytes for the same
-/// files. Refused without a baseline. `limit` is `context.binding_limit`.
-pub fn input(root: &ProjectRoot, spec: &Path, limit: usize) -> Result<String, AuditError> {
+/// files. Refused without a baseline.
+///
+/// The binding context is printed whole, whatever `context.binding_limit` says (#261):
+/// that limit exists for Claude Code's cap on hook output, and the auditor reads this
+/// through a command, as the planner reads its context.
+pub fn input(root: &ProjectRoot, spec: &Path) -> Result<String, AuditError> {
     let text = read(spec)?;
     let ticket = Plan::check(&text)
         .ticket
@@ -136,7 +140,7 @@ pub fn input(root: &ProjectRoot, spec: &Path, limit: usize) -> Result<String, Au
         });
     }
     let shown = |path: &Path| shown(root, path);
-    let binding = context::load_binding(root)?.render_as_within(Kind::Binding, limit)?;
+    let binding = context::load_binding(root)?.render_as(Kind::Binding);
     let invariants = invariants::load(root)?;
     let uncovered = uncovered_in(root, &Plan::check(&text).criteria.unwrap_or_default());
 

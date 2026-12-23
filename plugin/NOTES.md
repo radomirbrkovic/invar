@@ -2855,14 +2855,18 @@ only `--restart`, from the developer, takes a new one. The baseline is the whole
 `.invar/out/`, which an agent with a shell can still rewrite: like the guard, this stops
 the ordinary case, and the report is advisory.
 
-**The model: `fable`.** The planner writes on `opus`. Two agents on the same model are
-likelier to miss the same things (DESIGN §13d), and the auditor exists to catch what the
-planner missed, so it runs on a strong model that is not the planner's.
-`claude plugin validate --strict` accepts `model: fable` (Claude Code 2.1.309,
-2026-11-26), and `plugin_prompts.rs` allows it and asserts it differs from the planner's;
-as §17 records, the validator accepts any string, so whether the account can use it is
-learned on the first run. If it is not available there, the protocol skill's rule for an
-unavailable model applies: say so, never switch silently.
+**The model: `opus`** (since #261; `fable` before). The auditor exists to catch what the
+planner missed. It ran on `fable` so that it was not the planner's model (DESIGN §13d:
+two agents on the same model are likelier to miss the same things). But the independence
+that matters is its context, not its weights: it never sees the planner's session, its
+reasons or the decision log, and it starts from the ticket line alone. Two runs of the
+same model with different inputs, and an auditor told to look for how the Plan fails
+rather than to confirm it, do not share the planner's blind spots the way a second
+reading of the same session would. `opus` is the model the planner, the test-writer and
+the reviewer already need, so an account that can run the cycle can run the audit, and
+the audit is not the one step that fails on a model the account cannot use.
+`plugin_prompts.rs` asserts `opus`; the test that it differed from the planner's is gone.
+The main session can still run it on another model per call (§17, D-17.4), and says so.
 
 **Decided while building.**
 - **The auditor runs `report` itself, once, at the end.** There is no other way for it
@@ -2950,6 +2954,89 @@ say nothing the two passes make wrong.
 four blind spots as well as the four defects of #167, and its first run found all eight
 (iteration log, 2026-12-06). How the auditor does on real drafts is learned by running it
 on them. Record what changes in the iteration log.
+
+### How the Plan could fail, and no context limit (#261)
+
+**The gap.** The auditor was asked to check the Plan, and a check tends to confirm: it
+reads what is there and finds it right. Its goal is now stated first, the other way round:
+it does not confirm that the Plan is valid, it looks for every way the Plan could fail
+the agent that implements it or the people who rely on it.
+
+**A second pass, between blind spots and feasibility.** Four questions (AI fluency's four
+Ds), each with named notes (`plan-audit.md` 1.2.0, §4.1):
+
+| Question | Asks | Kinds |
+|---|---|---|
+| Description | is each criterion clear enough to implement without guessing, with a measurable outcome? | `criterion-vague` |
+| Delegation | what should not be done by an agent without a person? | `needs-human` |
+| Discernment | can each criterion be checked, and would a wrong result be seen? | `criterion-not-verifiable`, `failure-unseen` |
+| Diligence | security, personal data, destructive operations, who may do what | `privacy-risk`, `authorization-unclear`, `destructive-operation`, `security-risk` |
+
+It sits second, not inside the first pass: the first asks what the Plan does not say, the
+four questions read what it says, as a contract. It comes before feasibility for the
+reason of D-5: a Plan checked against the code first looks finished.
+
+**Decided with the developer.**
+- **All notes.** The closed blocking list does not change. Each of these may be
+  deliberate or matter little, and a verdict on them would move a judgement into the gate.
+- **`privacy-risk`, `destructive-operation` and `security-risk` only on what the Plan
+  introduces or changes.** Code the Plan does not touch is the review's; findings about it
+  would fill the report with what is unrelated to the ticket.
+- **Kept short:** at most three notes per question, the most important first; one line per
+  problem across criteria; nothing the Plan or the binding context already settles. The
+  caps are on this pass only: a blocking blind spot or feasibility finding is always
+  reported.
+- **No findings is a correct result**, said in the prompt's first lines and again where
+  the findings file is written. Looking for flaws must not invent them; a finding without
+  evidence is not written.
+- **`authorization-unclear` is not `actor-uncovered`**, and `needs-human` is not
+  `existing-data-unhandled`: the prompt says which is which, so the same gap is not
+  reported twice under two names.
+
+**No context limit.** `plan audit input` printed the binding context with
+`render_as_within(…, context.binding_limit)`, and refused above it. The limit exists for
+Claude Code's cap on hook output (§5); the auditor reads `input` through its own Bash
+call, as the planner reads its context, so the limit does not apply. `input` now uses
+`render_as`, and prints the same bytes as before for every context within the limit. The
+issue named `begin`; the check was in `input`, and `begin` never read the context.
+
+**The skill did not change.** `/invar:plan-audit` gives the ticket line alone and shows the
+report; nothing in it depends on the passes.
+
+**VS Code.** An Audit button on a draft with no problems, in the tree and the preview,
+types `/invar:plan-audit <TICKET>`, not sent, through `typeForClaude` as Approve does. Only
+a valid draft: `begin` refuses a Plan whose `Status` is `approved` (which `changed after
+approval` and `approved without its values` still are) and one `plan validate` refuses,
+so the button never offers a command certain to fail. Never `--restart`: a second audit
+discards the first one's findings, and the developer types that.
+
+#### The walkthrough — not exercised
+
+To be run by the developer on two or three real draft Plans of their own projects, with
+the plugin from this branch. For each, record the ticket (by a placeholder, never a real
+project's name), the number of findings per pass, and how many of the second pass's were
+useful and how many were noise.
+
+| Plan | Blind spots | How it could fail (useful / noise) | Feasibility | Notes |
+|---|---|---|---|---|
+| 1 | not exercised | not exercised | not exercised | |
+| 2 | not exercised | not exercised | not exercised | |
+| 3 | not exercised | not exercised | not exercised | |
+
+What to watch for:
+- [ ] At most three notes per question, the most important first, and one line for a
+      problem that touches several criteria.
+- [ ] No `security-risk`, `privacy-risk` or `destructive-operation` about code the Plan
+      does not touch.
+- [ ] Every finding has evidence; a criterion's wording cites its line in `spec.md`.
+- [ ] A Plan the auditor finds nothing wrong with gets an empty findings file and
+      `READY`, not a finding made up to fill it.
+- [ ] The second pass does not take over the first: the blocking blind spots of
+      `eval/plan-audit-seeds.sh` are still all found.
+- [ ] In a project whose binding context is above `context.binding_limit`, the audit
+      runs and the auditor quotes an invariant from the end of `BUSINESS_CONTEXT.md`.
+- [ ] VS Code: the button on a draft, none on an approved or changed Plan; the command
+      typed and not sent.
 
 ### Iteration log
 

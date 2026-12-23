@@ -243,6 +243,31 @@ fn input_is_the_plan_the_context_and_the_rules_and_nothing_from_the_log() {
     assert_snapshot("plan-audit-input-shop-214.txt", &first);
 }
 
+#[test]
+fn input_prints_a_binding_context_above_the_limit_whole() {
+    // #261: `context.binding_limit` is for Claude Code's cap on hook output; the auditor
+    // reads its input through a command, as the planner reads its context.
+    let project = Project::new(&draft());
+    project.write("invar.yaml", "context:\n  binding_limit: 100\n");
+    let long = format!(
+        "{BUSINESS}- INV-3: {}the end of a long invariant\n",
+        "a refund is never larger than the order; ".repeat(10)
+    );
+    assert!(long.chars().count() > 100);
+    project.write("BUSINESS_CONTEXT.md", &long);
+    // The limit still holds where it is for: the hook's output.
+    project
+        .invar(&["context", "show", "--binding"])
+        .failure()
+        .stderr(contains("over the limit of 100"));
+    project.audit(&["begin", "SHOP-214"]).success();
+    let out = stdout(&project.audit(&["input", "SHOP-214"]).success());
+    // Each file whole, as `context show` prints it: after its marker line.
+    let body = |text: &str| text.split_once('\n').unwrap().1.trim().to_owned();
+    assert!(out.contains(&body(&long)), "{out}");
+    assert!(out.contains(&body(AI)), "{out}");
+}
+
 // --- report -------------------------------------------------------------------------
 
 const FINDINGS: &str = ".invar/out/SHOP-214-audit/findings.md";
@@ -394,6 +419,57 @@ fn a_blocking_blind_spot_counts_like_any_blocking_finding() {
     );
     // The Plan is unchanged: the proposal stays in the finding.
     assert_eq!(project.read(SPEC).unwrap(), draft());
+}
+
+/// The named notes of the second pass (plan-audit.md §4.1, 1.2.0, #261).
+const SECOND_PASS_NOTES: [&str; 8] = [
+    "criterion-vague",
+    "needs-human",
+    "criterion-not-verifiable",
+    "failure-unseen",
+    "privacy-risk",
+    "authorization-unclear",
+    "destructive-operation",
+    "security-risk",
+];
+
+#[test]
+fn the_second_pass_kinds_are_notes_and_change_no_verdict() {
+    let findings: String = SECOND_PASS_NOTES
+        .iter()
+        .map(|kind| {
+            format!("finding: {kind} | note | Acceptance criteria | ticket | AC1: {kind}\n")
+        })
+        .collect();
+    let project = audited(&draft(), &findings);
+    let out = stdout(&project.audit(&["report", "SHOP-214"]).success());
+    let notes: String = SECOND_PASS_NOTES
+        .iter()
+        .map(|kind| format!("  {kind} (Acceptance criteria, ticket): AC1: {kind}\n"))
+        .collect();
+    assert!(
+        out.contains(&format!(
+            "blocking findings:\n  none\nnotes:\n{notes}body: sha256:"
+        )),
+        "{out}"
+    );
+    assert!(out.contains("plan audit SHOP-214: READY\n"), "{out}");
+}
+
+#[test]
+fn a_second_pass_kind_cannot_be_blocking() {
+    // The closed list of §4 did not change: `blocking` on a named note is an error.
+    for kind in SECOND_PASS_NOTES {
+        let project = audited(
+            &draft(),
+            &format!("finding: {kind} | blocking | Acceptance criteria | ticket | AC1\n"),
+        );
+        project
+            .audit(&["report", "SHOP-214"])
+            .failure()
+            .stderr(contains(format!("{FINDINGS}:1:")))
+            .stderr(contains("not a blocking kind"));
+    }
 }
 
 #[test]

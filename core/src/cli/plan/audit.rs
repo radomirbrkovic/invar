@@ -38,7 +38,9 @@ pub enum Command {
     /// ids, the input combinations no case row covers, what it may change, the form of
     /// its findings and the blocking kinds.
     ///
-    /// Nothing from the decision log. Refused before `begin`.
+    /// The binding context is printed whole: `context.binding_limit` does not apply,
+    /// since it is read through this command and not a hook. Nothing from the decision
+    /// log. Refused before `begin`.
     Input {
         /// A ticket id (`SHOP-214`), or the path of a Plan.
         target: String,
@@ -87,8 +89,8 @@ pub fn run(command: Command) -> Result<()> {
         ),
         Command::Input { target } => {
             let (root, spec) = target::resolve(&target, &cwd)?;
-            let config = crate::cli::config(&root)?;
-            let text = plan_audit::input(&root, &spec, config.context.binding_limit)?;
+            crate::cli::config(&root)?;
+            let text = plan_audit::input(&root, &spec)?;
             print!("{text}");
             Ok(())
         }

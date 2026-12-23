@@ -67,6 +67,12 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "invar.audit",
+        "title": "Audit…",
+        "category": "Invar",
+        "icon": "$(search)"
+      },
+      {
         "command": "invar.init",
         "title": "Initialize Invar",
         "category": "Invar",
@@ -233,6 +239,10 @@
           "when": "false"
         },
         {
+          "command": "invar.audit",
+          "when": "false"
+        },
+        {
           "command": "invar.testApprove",
           "when": "false"
         },
@@ -263,13 +273,18 @@
       ],
       "view/item/context": [
         {
+          "command": "invar.audit",
+          "when": "view == invar.plans && viewItem =~ /^plan( |$).*\\baudit\\b/",
+          "group": "inline@0"
+        },
+        {
           "command": "invar.review",
-          "when": "view == invar.plans && viewItem == plan",
+          "when": "view == invar.plans && viewItem =~ /^plan( |$)/",
           "group": "inline@1"
         },
         {
           "command": "invar.comments",
-          "when": "view == invar.plans && viewItem == plan",
+          "when": "view == invar.plans && viewItem =~ /^plan( |$)/",
           "group": "inline@2"
         },
         {

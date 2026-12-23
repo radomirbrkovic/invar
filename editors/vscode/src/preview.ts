@@ -3,7 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { approve, type ClaudeTerminals } from "./approval";
+import { approve, audit, type ClaudeTerminals } from "./approval";
 import { readFlags } from "./approve";
 import { isHttps, messageBody, page, renderBody } from "./html";
 import { opens } from "./render";
@@ -188,6 +188,8 @@ export class Previews implements vscode.Disposable {
       const found = this.workspace.find(preview.folder);
       return approve(preview.folder, render.ticket, readFlags(m.flags), found, this.claude);
     }
+    // The command is the render's, for a draft with no problems; never the page's.
+    if (m.type === "audit") return audit(preview.folder, render, this.claude);
     // Opens a file the preview links to: the Plan, or a test the render lists. Nothing else.
     if (m.type !== "open" || typeof m.path !== "string" || !opens(render, m.path)) return;
     await openAt(preview.folder, m.path, m.line);

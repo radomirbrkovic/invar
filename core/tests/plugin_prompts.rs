@@ -2872,7 +2872,7 @@ fn no_prompt_tells_an_agent_to_write_the_skip_trailer() {
     }
 }
 
-// --- the plan auditor and /invar:plan-audit (#167, #180) ---------------------------------------
+// --- the plan auditor and /invar:plan-audit (#167, #180, #261) ---------------------------------------
 
 #[test]
 fn the_auditor_edits_two_sections_only_and_names_the_ones_it_never_edits() {
@@ -2949,27 +2949,31 @@ fn auditor_step(body: &str, from: &str) -> String {
 }
 
 #[test]
-fn the_auditor_looks_for_blind_spots_first_then_for_feasibility() {
-    // plan-audit.md §4.2, D-5: the gap pass is finished before feasibility begins.
+fn the_auditor_looks_for_blind_spots_first_then_how_it_could_fail_then_for_feasibility() {
+    // plan-audit.md §4.2, D-5, D-9: the gap pass, then the four questions, are finished
+    // before feasibility begins.
     let (_, body) = frontmatter("agents/plan-auditor.md");
     let first = body
         .find("### 3. First pass: blind spots")
         .expect("the first pass");
     let second = body
-        .find("### 4. Second pass: feasibility")
+        .find("### 4. Second pass: how the Plan could fail")
         .expect("the second pass");
+    let third = body
+        .find("### 5. Third pass: feasibility")
+        .expect("the third pass");
     let corrections = body
         .find("#### Correct the facts you can, in two sections only")
         .unwrap();
-    let findings = body.find("### 5. Write the findings file").unwrap();
-    assert!(first < second && second < corrections && corrections < findings);
+    let findings = body.find("### 6. Write the findings file").unwrap();
+    assert!(first < second && second < third && third < corrections && corrections < findings);
 
-    // The first pass corrects nothing; only the second corrects, and reports.
+    // The first two passes correct nothing; only the third corrects, and reports.
     let intro = body.split("## Procedure").next().unwrap();
     let intro = intro.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(intro.contains(
-        "The first pass **only reports**: it changes nothing in the Plan. The second does \
-         two things, and keeps them apart"
+        "The first two passes **only report**: they change nothing in the Plan. The third \
+         does two things, and keeps them apart"
     ));
     assert!(!intro.contains("In both, you do two things"));
 
@@ -2992,11 +2996,125 @@ fn the_auditor_looks_for_blind_spots_first_then_for_feasibility() {
         "criterion-cannot-pass",
         "invariant-not-named",
         "fact-contradicted",
-    ] {
+    ]
+    .iter()
+    .chain(SECOND_PASS_NOTES.iter())
+    {
         assert!(!pass.contains(&format!("(`{kind}`)")), "{kind}");
     }
     let order = |text: &str| body.find(text).unwrap_or_else(|| panic!("{text}"));
-    assert!(order("(`error-path-missing`)") < order("(`criterion-cannot-pass`)"));
+    assert!(order("(`error-path-missing`)") < order("(`criterion-vague`)"));
+    assert!(order("(`security-risk`)") < order("(`criterion-cannot-pass`)"));
+
+    let second = auditor_step(&body, "### 4. Second pass: how the Plan could fail");
+    let flat = second.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("**Finish this pass before you start the third.**"));
+    for kind in [
+        "error-path-missing",
+        "criterion-cannot-pass",
+        "fact-contradicted",
+    ] {
+        assert!(!second.contains(&format!("(`{kind}`)")), "{kind}");
+    }
+}
+
+/// The named notes of the second pass, one question at a time (plan-audit.md §4.1, #261).
+const SECOND_PASS_NOTES: [&str; 8] = [
+    "criterion-vague",
+    "needs-human",
+    "criterion-not-verifiable",
+    "failure-unseen",
+    "privacy-risk",
+    "authorization-unclear",
+    "destructive-operation",
+    "security-risk",
+];
+
+#[test]
+fn the_auditor_looks_for_every_way_the_plan_could_fail_and_may_find_nothing() {
+    let (_, body) = frontmatter("agents/plan-auditor.md");
+    let intro = body.split("## Procedure").next().unwrap();
+    let intro = intro.split_whitespace().collect::<Vec<_>>().join(" ");
+    // The goal comes first: not to confirm the Plan, but to look for how it could fail.
+    assert!(intro.starts_with(
+        "You are the **plan auditor** of the invar cycle. You do not confirm that the Plan \
+         is valid. You look for **every way the Plan could fail**: the agent that implements \
+         it, or the people who rely on it."
+    ));
+    // And no findings is a correct result.
+    assert!(intro.contains(
+        "**No findings is a correct result.** Looking for flaws must not invent them: a \
+         finding without evidence is not written"
+    ));
+    let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("A finding without evidence is a guess, and is not written."));
+    assert!(flat.contains("That is a correct result, not a failed audit."));
+}
+
+#[test]
+fn the_second_pass_asks_four_questions_each_with_its_notes_and_is_kept_short() {
+    let (_, body) = frontmatter("agents/plan-auditor.md");
+    let contract = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/formats/plan-audit.md"),
+    )
+    .unwrap();
+    let pass = auditor_step(&body, "### 4. Second pass: how the Plan could fail");
+    let flat = pass.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // Every kind under its question, in order, and named in the contract's §4.1.
+    let questions = [
+        ("**Description**", &["criterion-vague"][..]),
+        ("**Delegation**", &["needs-human"][..]),
+        (
+            "**Discernment**",
+            &["criterion-not-verifiable", "failure-unseen"][..],
+        ),
+        (
+            "**Diligence**",
+            &[
+                "privacy-risk",
+                "authorization-unclear",
+                "destructive-operation",
+                "security-risk",
+            ][..],
+        ),
+    ];
+    let mut at = 0;
+    for (question, kinds) in questions {
+        let q = at
+            + pass[at..]
+                .find(question)
+                .unwrap_or_else(|| panic!("{question}"));
+        for kind in kinds {
+            let k = pass
+                .find(&format!("(`{kind}`)"))
+                .unwrap_or_else(|| panic!("{kind}"));
+            assert!(k > q, "{kind} before {question}");
+            assert!(contract.contains(&format!("| `{kind}` |")), "{kind}");
+        }
+        at = q;
+    }
+    // All notes: none is in the contract's closed blocking list, and the prompt says so.
+    assert!(flat.contains("Ask four questions. Each has its kinds, all **notes**"));
+    let blocking = contract.split("### 4.1 Named notes").next().unwrap();
+    let blocking = blocking.split("## 4. Blocking kinds").nth(1).unwrap();
+    for kind in SECOND_PASS_NOTES {
+        assert!(!blocking.contains(&format!("`{kind}`")), "{kind}");
+    }
+    // Only what the Plan introduces or changes; the code it does not touch is the review's.
+    assert!(flat.contains(
+        "`privacy-risk`, `destructive-operation` and `security-risk` concern **only what the \
+         Plan introduces or changes**."
+    ));
+    // Short: three per question, one line per problem, blocking kinds uncapped.
+    assert!(flat.contains("**At most three notes per question**, the most important first."));
+    assert!(flat.contains("**One finding per problem.**"));
+    assert!(flat.contains(
+        "The caps are on this pass only. A blind spot or a feasibility finding of a blocking \
+         kind is always reported."
+    ));
+    // Evidence, as plan-audit.md §3 reads it.
+    assert!(flat.contains("`BUSINESS_CONTEXT.md:<line>`, or `ticket`"));
 }
 
 #[test]
@@ -3020,7 +3138,7 @@ fn the_auditor_takes_uncovered_combinations_from_the_cli_and_proposes_rows_in_te
     assert!(flat.contains("**end with what you propose**, after `propose:`"));
     assert!(flat.contains(
         "**You never add it to the Plan yourself.** You never edit `## Acceptance criteria`, \
-         a case row, a transition or a diagram, in this pass or the next"
+         a case row, a transition or a diagram, in this pass or a later one"
     ));
     assert!(flat.contains(
         "**Fill a blind spot yourself**: never add or change a criterion, a case row or a \
@@ -3073,13 +3191,11 @@ fn the_auditor_begins_nothing_approves_nothing_and_never_reads_the_log() {
 }
 
 #[test]
-fn the_auditor_runs_on_another_model_than_the_planner() {
-    // DESIGN §13d: two agents on the same model are likelier to miss the same things.
-    // The planner writes on opus; the auditor reads on fable (plugin/NOTES.md §23).
+fn the_auditor_runs_on_opus() {
+    // #261: its independence from the planner is its own context, not another model: it
+    // never sees the planner's session or the decision log (plugin/NOTES.md §23).
     let (auditor, _) = frontmatter("agents/plan-auditor.md");
-    let (planner, _) = frontmatter("agents/planner.md");
-    assert_eq!(auditor["model"], "fable");
-    assert_ne!(auditor["model"], planner["model"]);
+    assert_eq!(auditor["model"], "opus");
 }
 
 #[test]

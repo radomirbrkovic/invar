@@ -129,7 +129,8 @@ an empty or repeated column name, or no `|---|` line under its header is an
 error. Prose in the section is not checked, and you may write several tables.
 
 Keep both short. They are loaded into every session, and anything over the
-limit (`context.binding_limit`, 9000 characters by default) is refused.
+limit (`context.binding_limit`, 9000 characters by default) is refused. The planner
+and the plan-auditor read them through a command instead, whole.
 
 ## Is a ticket a job for the cycle?
 
@@ -265,13 +266,23 @@ can have another agent read the draft against the code:
 /invar:plan-audit SHOP-214
 ```
 
+In the VS Code extension, a draft Plan with no problems has an **Audit** button, in
+the Plans view and in its preview. It types the same command into Claude Code, and
+does not send it. An approved Plan, one changed after approval, and a draft that
+`plan validate` refuses have no button: the audit would refuse them.
+
 It is worth it for a Plan that names a lot of code you have not read lately, or
 touches several invariants. It is never required: nothing waits for it.
 
-The **plan-auditor** runs on a different model from the planner, so the two are
-less likely to miss the same things. It sees the Plan, the code and the binding
-context, and never the planner's session or the decision log. It works in two
-passes, in this order:
+The **plan-auditor** does not set out to confirm that the Plan is valid. It looks for
+every way the Plan could fail the agent that implements it, or the people who rely on
+it. **An audit that finds nothing is a correct result**: it does not invent findings to
+fill the report, and every finding cites its evidence, a `file:line` or the ticket.
+
+It runs on `opus`, as the planner does. What keeps it independent of the planner is
+its own context: it sees the Plan, the code and the binding context, the whole of it
+whatever `context.binding_limit` says, and never the planner's session or the decision
+log. It works in three passes, in this order:
 
 1. **Blind spots**: what the Plan does not say and should. These findings block:
    an error path the ticket implies with no criterion or case (a validation error,
@@ -280,7 +291,20 @@ passes, in this order:
    result contradicts an invariant. These are notes: a combination of inputs no
    row covers that matters, a kind of actor no criterion covers, existing rows that
    need a migration or a backfill, a term used differently from `## Terms`.
-2. **Feasibility**: what the Plan says, against the code. This is the pass that
+2. **How it could fail**: four questions about what the Plan says. All its findings
+   are notes, at most three per question, the most important first:
+   - *Description*: is each criterion clear enough to implement without guessing?
+     (`criterion-vague`)
+   - *Delegation*: what should not be done by an agent without a person, such as a
+     migration of production data, access rights, legal text or prices?
+     (`needs-human`)
+   - *Discernment*: can each criterion be checked, and would a wrong result be seen?
+     (`criterion-not-verifiable`, `failure-unseen`)
+   - *Diligence*: personal data, who may do what, destructive operations, security
+     (`privacy-risk`, `authorization-unclear`, `destructive-operation`,
+     `security-risk`). These concern only what the Plan introduces or changes: the
+     code it does not touch is the review's.
+3. **Feasibility**: what the Plan says, against the code. This is the pass that
    corrects facts and reports criteria that cannot pass (below).
 
 The order is on purpose: a Plan checked against the code first looks finished,

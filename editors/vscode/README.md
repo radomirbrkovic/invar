@@ -97,6 +97,11 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   Code, or a new terminal with `invar plan approve <TICKET>` typed in and not
   run. Review and Comments work the same way; their new terminal gets
   `claude '<command>'` typed in and not run.
+- **Audit**, on a draft Plan with no problems, in the Plans view and in the
+  preview: puts `/invar:plan-audit <TICKET>` in Claude Code's prompt box, **not
+  sent**, the same way. Approved Plans, Plans changed after approval and drafts
+  with problems have no Audit button, since the audit begins only on a valid
+  draft. It never adds `--restart`: to audit again, type it yourself.
 
 - **Test plans**, in a test repository: a folder whose `invar.yaml` has a
   `tests` section. The Plans view shows a **Test plans** group, beside a

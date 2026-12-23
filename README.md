@@ -91,9 +91,11 @@ agent writes the code:
   `.claude/settings.json` or rewriting a Plan audit's baseline, and running the
   commands that are yours: approve, unlock, record, done.
 - **The Plan audit, optional.** `/invar:plan-audit <TICKET>` has a second agent
-  read the draft against the code before you approve. It corrects names and
-  paths, each with the `file:line` it read, and reports a criterion that cannot
-  pass or two that contradict. Invar computes the report; approving stays
+  read the draft against the code before you approve, looking for every way the
+  Plan could fail. It corrects names and paths, each with the `file:line` it read,
+  and reports what is missing, what could be misread, left to an agent or left
+  unchecked, and a criterion that cannot pass. A report with no findings is a
+  correct result. Invar computes the report; approving stays
   yours.
 
 **What this guarantees, and where it stops.** These checks on disk catch an

@@ -32,8 +32,9 @@ give the same verdict whichever model ran.
 ## Can the reviewer be another model?
 
 Each agent's file sets a model as an alias: the reviewer `opus`, the planner `opus`,
-the test-writer `opus`, the coder `sonnet`, and the plan-auditor `fable`, a different
-model from the planner's on purpose. A test in `core/tests/plugin_prompts.rs` allows
+the test-writer `opus`, the coder `sonnet`, and the plan-auditor `opus`. The
+plan-auditor's independence from the planner comes from its own context, not its
+model: it never sees the planner's session or the decision log. A test in `core/tests/plugin_prompts.rs` allows
 only `opus`, `sonnet`, `haiku`, `fable` or `inherit` there. For one call, the main
 session can run any agent on another of those with the `Agent` tool's `model`
 parameter, and it says so aloud when the planner or the test-writer ran on anything

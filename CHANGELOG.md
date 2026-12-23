@@ -27,6 +27,11 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **VS Code: an Audit button** (#261). On a draft Plan with no problems, in the Plans
+  view and in its preview, **Audit** types `/invar:plan-audit <TICKET>` into Claude
+  Code without sending it, the way Approve does. An approved Plan, one changed after
+  approval and a draft `plan validate` refuses have none: the audit would refuse them.
+
 - **VS Code: invar from any installation of the plugin** (#247). The extension falls
   back to the plugin installed for any other project on this machine, `invar@invar`
   first and the newest version first, and says which one it uses, so Initialize
@@ -178,6 +183,24 @@ with `invar` 1.2.0 or later.
   already written for a row instead of adding a second one, and lists tests of
   retired or removed rows as `Stale:`. Without `--refresh`, a different Plan under an approved test plan
   is still refused. Contract `test-plan.md` 1.3.0.
+
+### Changed
+
+- **The Plan audit looks for how the Plan could fail** (#261). The plan-auditor no
+  longer sets out to confirm the Plan: it looks for every way it could fail the agent
+  that implements it or the people who rely on it. A new second pass, between blind
+  spots and feasibility, asks four questions (description, delegation, discernment,
+  diligence), each with named notes: `criterion-vague`, `needs-human`,
+  `criterion-not-verifiable`, `failure-unseen`, `privacy-risk`,
+  `authorization-unclear`, `destructive-operation` and `security-risk`. The last
+  three apply only to what the Plan introduces or changes. At most three notes per
+  question, and a report with no findings is a correct result. The blocking kinds and
+  the verdict are unchanged. Contract `plan-audit.md` 1.2.0.
+- **The plan-auditor runs on `opus`** (#261), as the planner does. Its independence
+  is its own context: it never sees the planner's session or the decision log.
+- **The audit reads the binding context whole** (#261). `invar plan audit input` no
+  longer refuses a binding context above `context.binding_limit`: that limit is for
+  Claude Code's cap on hook output, and the auditor reads its input through a command.
 
 ## 1.0.0 — 2026-12-13
 
