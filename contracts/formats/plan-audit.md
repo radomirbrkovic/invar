@@ -1,11 +1,12 @@
 # Contract: the Plan audit
 
-**Version:** 1.1.1 — Stability rule for Invar 1.0; no rule changes; see §10
+**Version:** 1.2.0 — a second pass, how the Plan could fail, with eight named notes; the binding context printed in full; see §10
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #167 (an agent corrects a draft Plan's facts against the code, and reports
 what it cannot correct); #180 (the audit looks first for what the Plan does not say, and
-the core lists the input combinations no case row covers); builds on `plan-header.md`
+the core lists the input combinations no case row covers); #261 (the audit asks how the
+Plan could fail the agent that implements it and the people who rely on it); builds on `plan-header.md`
 (sections, criterion and invariant ids, case tables §6.7) and `business-context.md`
 (invariant ids, facts tables §6)
 **Read by:** the core (`invar plan audit begin | input | report`; `invar plan approve`,
@@ -34,7 +35,9 @@ refuse because of it.
 
 *New in 1.1.0.* The audit asks two questions, in a fixed order (§4.2, D-5): first **what
 the Plan does not say and should** (its blind spots), then **whether what it says is right
-about the code** (its feasibility). For a case table the core computes one part of the
+about the code** (its feasibility). *New in 1.2.0.* Between them it asks **how the Plan
+could fail** the agent that implements it or the people who rely on it (§4.2, D-9). An
+audit that finds nothing is a correct result. For a case table the core computes one part of the
 first question itself: the combinations of input values no row covers (§5.3, D-6).
 
 This contract defines the files (§2), the findings the agent writes (§3, §4), the commands
@@ -160,17 +163,50 @@ error, §3).
 | `existing-data-unhandled` | rows created before the change need a migration or a backfill the Plan does not mention |
 | `term-misused` | a term used differently from how `## Terms` of `BUSINESS_CONTEXT.md` defines it |
 
+*New in 1.2.0.* Kinds the auditor is given for the second pass (§4.2), one or more per
+question, always as `note` (D-9):
+
+| Kind | Question | Meaning |
+|---|---|---|
+| `criterion-vague` | description | a criterion two agents could implement differently and both claim to pass |
+| `needs-human` | delegation | a step the Plan leaves to the agent that a person should decide or carry out: a migration of production data, access rights, legal text, prices |
+| `criterion-not-verifiable` | discernment | a criterion no test or review could tell passed from failed |
+| `failure-unseen` | discernment | a criterion done wrong that nothing would show |
+| `privacy-risk` | diligence | personal data the Plan introduces or changes, with no criterion for who sees it, how long it is kept, or where it goes |
+| `authorization-unclear` | diligence | a criterion that says what is done and not who may do it, when more than one kind of actor exists (`actor-uncovered` is an actor no criterion speaks of at all) |
+| `destructive-operation` | diligence | a deletion, an overwrite or an irreversible change the Plan introduces, with no criterion for what is kept, confirmed or undone |
+| `security-risk` | diligence | any other security risk the Plan introduces |
+
+`privacy-risk`, `destructive-operation` and `security-risk` concern only what the Plan
+introduces or changes, never code the Plan does not touch: that is the review's.
+
+```
+finding: criterion-vague | note | Acceptance criteria | .invar/plans/SHOP-214-cancel/spec.md:34 | AC1: "shows when it was cancelled" names no format or timezone; propose: - AC1: …, then it shows the cancellation time as the order list does.
+finding: needs-human | note | Implementation context | database/migrations/2026_03_01_create_orders.php:18 | backfilling `cancelled_at` on existing orders rewrites production rows; a person should decide when and how it runs
+finding: criterion-not-verifiable | note | Acceptance criteria | .invar/plans/SHOP-214-cancel/spec.md:36 | AC2: "cancelling is fast" has no threshold, so no test or review can tell pass from fail
+finding: failure-unseen | note | Acceptance criteria | app/Jobs/ReleaseStock.php:14 | AC3: stock is released by a queued job, and no criterion says what shows that it never ran
+finding: privacy-risk | note | Acceptance criteria | BUSINESS_CONTEXT.md:31 | AC4: the new cancellation e-mail quotes the delivery address, which is personal data
+finding: authorization-unclear | note | Acceptance criteria | app/Policies/OrderPolicy.php:9 | AC2: "a user" cancels, and the policy knows the owner and a team admin; propose: - AC2: Given an order, when its owner or a team admin cancels it, …
+finding: destructive-operation | note | Acceptance criteria | ticket | AC2: cancelling deletes the order's line items, and no criterion says what is kept
+finding: security-risk | note | Acceptance criteria | ticket | AC2 adds a free-text reason shown to other users, and no criterion says it is escaped; propose: - AC5: Given a reason with HTML in it, when another user opens the order, then the reason is shown as text.
+```
+
 ### 4.2 Two passes, in this order
 
-The auditor works in two passes, and finishes the first before it starts the second (D-5):
+The auditor works in three passes, and finishes each before it starts the next (D-5, D-9;
+two passes before 1.2.0):
 
 1. **Blind spots.** What the Plan does not say and should: the first three kinds of §4,
-   the named notes of §4.1, and the uncovered combinations the core lists (§5.3), of which
-   the auditor reports only those that matter, each with why.
-2. **Feasibility.** What the Plan says, against the code: the edits of §5.2 and the last six
+   the first four named notes of §4.1, and the uncovered combinations the core lists
+   (§5.3), of which the auditor reports only those that matter, each with why.
+2. **How it could fail** (*new in 1.2.0*). Four questions about what the Plan says:
+   description, delegation, discernment and diligence, with the second-pass notes of §4.1.
+   At most three notes per question, the most important first, and one finding per
+   problem however many criteria it touches. The cap is on this pass only.
+3. **Feasibility.** What the Plan says, against the code: the edits of §5.2 and the last six
    kinds of §4.
 
-In both passes the auditor **never edits `## Acceptance criteria`**, a case row or a
+In every pass the auditor **never edits `## Acceptance criteria`**, a case row or a
 transition: what it would add is a proposal in a finding's text (§3.2), and the developer
 decides what to pass to the planner. The order is of the auditor's work, not of
 `findings.md`: entries may stand in any order, and the report lists them as §7.1 says.
@@ -193,7 +229,8 @@ With `--skill`, a refusal is printed on stdout as `error: …` and the exit code
 ### 5.1 What the auditor reads: `invar plan audit input <TICKET | PATH>`
 
 Refused without a baseline. Prints, in this order and nothing else: the Plan as it is now;
-the binding context, as `invar context show --binding` prints it; the invariant ids of
+the binding context, as `invar context show --binding` prints it, but whole: not refused
+above `context.binding_limit`, which is a ceiling for hook output (*new in 1.2.0*, D-9); the invariant ids of
 `BUSINESS_CONTEXT.md` with their first lines, when it has ids; the uncovered input
 combinations (§5.3), under `=== Uncovered input combinations ===` and a blank line, when
 there is any (*new in 1.1.0*); what the auditor may change (§5.2); the path and grammar of
@@ -481,7 +518,39 @@ judge a row it has no reason to read. A `findings.md` written under 1.0.0 is val
 proposal and the developer's decision, and an auditor that fills its own gaps would grade
 its own work.
 
+**D-9 — How the Plan could fail, and an empty report is correct** (1.2.0). An audit
+that sets out to confirm a Plan finds what it expects. The auditor's goal is the other
+way round: every way the Plan could fail the agent that implements it or the people who
+rely on it. Four questions give that goal its places to look: is each criterion clear
+enough to implement without guessing (description), what should not be done by an agent
+without a person (delegation), can each criterion be checked and would a wrong result be
+seen (discernment), and security, personal data, destructive operations and who may do
+what (diligence). They read the Plan as a contract, not against the code, so they come
+before feasibility for the reason of D-5. Their kinds are notes: each may be deliberate,
+or matter little, and a verdict on them would move a judgement into the gate. The closed
+list of §4 does not change. Two limits keep the report one the developer reads: at most
+three notes per question, one line per problem, and the diligence kinds only on what the
+Plan introduces or changes, since the code the Plan does not touch is the review's. A
+search for flaws must not invent them: a finding needs its evidence, and an audit that
+finds nothing is a correct result. The binding context reaches the auditor through
+`input`, a command it runs, not a hook, so `context.binding_limit`, which exists for
+Claude Code's cap on hook output, does not apply to it, as it does not to the planner's.
+
 ## 10. Version history
+
+**1.2.0** — how the Plan could fail (#261). A second pass between blind spots and
+feasibility (§4.2): four questions, with eight named notes (§4.1): `criterion-vague`,
+`needs-human`, `criterion-not-verifiable`, `failure-unseen`, `privacy-risk`,
+`authorization-unclear`, `destructive-operation` and `security-risk`; the last three
+only on what the Plan introduces or changes. `input` prints the binding context whole,
+not refused above `context.binding_limit` (§5.1).
+*Why:* the auditor confirmed what the Plan said instead of looking for how it could fail,
+and an audit of a project with a large context was refused for a limit that exists for
+hook output (D-9).
+*Compatibility:* the grammar of `findings.md`, the closed list of §4, the verdict and the
+line of §8 are unchanged; every `findings.md` valid under 1.1.x is valid with the same
+verdict. `input` prints the same bytes as under 1.1.x for every context within the limit,
+and prints instead of refusing above it.
 
 **1.1.1 — Stability rule for Invar 1.0; no rule changes (#207).**
 
