@@ -1077,10 +1077,17 @@ wrong. Each names the first thing to change.
    longer description: §5c puts the critical rules in the `SessionStart` hook, where
    they arrive deterministically, and M1-17's hook carries only the binding context.
    A short protocol summary printed by the CLI is the lever.
-5. **Asking too much, or too little.** More than five questions, or questions the
-   code answers, mean the "ask nothing the code already answers" line is not holding;
-   a regional fact the ticket only implies (a currency, a date format) and no question
-   means the table was not read. *Lever:* quote the table's columns in the rule.
+5. **Asking noise, or assuming** (rewritten for #262). Two failures, in opposite
+   directions. *Noise:* a question the ticket, a context file, the decision log or
+   the code already answers; the "never asked" line is not holding, and a developer
+   who meets noise stops reading the questions. *An assumption:* a Plan that holds a
+   choice nobody was asked about and no source settles, or a delegated answer that is
+   not written as `A: left to the planner: …`; a regional fact the ticket only implies
+   (a currency, a date format) with no question is the commonest case, and means the
+   table was not read. **More than five questions is no longer a failure**: they come
+   in rounds of at most five. *Lever:* the settled points in `## Open questions /
+   answers`, each with its source, which show the developer at the gate what was not
+   asked and why; then quoting the table's columns in the regional rule.
 6. **The log leaks through a question.** A question that begins "an earlier decision
    said…" is the planner's own words and the main session's context. One sentence is
    the allowance; a pasted entry is the failure.
@@ -1223,13 +1230,96 @@ whether the model keeps to one line after `print`, rather than quoting or
 summarising the description it has just seen; whether a refusal is relayed
 with its `--out` command and the cycle goes on. Not yet run.
 
+### Change: the planner assumes nothing (#262)
+
+**The gap.** The planner asked only "when the answer changes what you would write", at
+most five questions, could offer a default ("Default: all customers. OK?"), and listed
+in its summary "which assumptions you made that the developer should check". A developer
+who accepts a default without reading it approves a Plan built on a guess, and the guess
+is then held to like a requirement.
+
+**What changed in `planner.md`.**
+- **Step 4 states the rule first:** a point is settled only when the ticket, a context
+  file (at a line), the decision log or the code (at a file and line) says it. Anything
+  else is a question, however often the same kind comes back; what the code answers is
+  still never asked.
+- **No default.** A question may list the options it sees, after `Options:`, in the
+  order the code or the ticket gives them, with none marked as recommended.
+- **Rounds.** At most five questions a round, the most important first; the next round
+  after the answers, until none is left; never a Plan while one is open. The line after
+  `QUESTIONS` says the round and about how many remain.
+- **Settled points are listed** in `## Open questions / answers`, only those that could
+  have gone either way, each answer starting with its source: `A: stated in the ticket:
+  …`, `A: settled by BUSINESS_CONTEXT.md:12: …`, `A: settled by the code (<file>:<line>):
+  …`, `A: settled by an earlier decision: …`. The last never carries the entry's id: the
+  Plan reaches the coder, which never sees the log, so the id goes in the summary only.
+  Same Q/A grammar: `plan-header.md` does not change.
+- **Delegated answers** ("you decide", "either", "the first") are valid, and are written
+  as `A: left to the planner: <the choice>, because <one reason>`, never silently.
+- **The summary** has a `Questions:` line (asked, rounds, settled, left to the planner)
+  instead of "assumptions".
+- **Once for all tickets.** Beside a question of a kind that would come back, one line
+  proposes what would settle it: a line for `BUSINESS_CONTEXT.md` (a lasting business
+  rule) or `AI_CONTEXT.md` (a convention), or `/invar:log` for a choice tied to the
+  module's history. The planner writes neither file and never runs `/invar:log`. A
+  regional question gets no such line: the facts table already is the context.
+- **The regional rule** is now the general rule's special case: it stays mandatory even
+  when the ticket only implies the parameter, keeps its one exception, the criteria per
+  value and the rows against the table.
+- **SPLIT** is unchanged: decided before any question, and the questions about the parts
+  belong to the smaller tickets. If a later round's answers show the ticket is too
+  large, `SPLIT` is still allowed.
+
+**The skill carries every round.** The planner is a fresh agent on every call. With
+several rounds, a call given only the last round's answers asks again what was already
+answered, or drops an answer. Phase 1 step 3 now passes every earlier round's questions
+and answers verbatim, under `Answers so far:`, as `Round <n>` / `Q<k>.` / `A<k>.`, and
+the planner's "What you are given" reads that layout. Step 4 of the skill no longer
+relays "an assumption to check"; it says how many answers were left to the planner.
+
+**A prompt rule, not a check.** No CLI check can tell an assumption from a fact: whether
+a sentence in a Plan was settled by the code or guessed is a reading, not a digest
+(CLAUDE.md principle 3). So this is a convenience, held by the prompt and by
+`plugin_prompts.rs`, and made visible at the gate by the source each settled answer
+names. The developer is the check.
+
+**What CI holds** (`plugin_prompts.rs`): the rule first in step 4 and the four sources;
+no `Default:` or `OK?` anywhere in the prompt, and the example's options unmarked;
+rounds of five until none is left, and no Plan while one is open; no "assumption" in the
+summary paragraph, and the `Questions:` line; the forms of settled and delegated
+answers, with the example Plan holding one and still passing `plan validate`; the
+once-for-all-tickets line, the ban on writing the context files and on `/invar:log`, and
+none for a regional question; the skill passing every round verbatim in that layout.
+
+#### The walkthrough — not exercised
+
+To be run by the developer on real tickets of their own projects, with the plugin from
+this branch; tickets named by placeholder only. Run some before and after the team adds
+a proposed line to the context, to see whether the questions fall.
+
+| Ticket | Questions | Rounds | Noise (already settled) | Settled points listed | Left to the planner | Context lines proposed / added |
+|---|---|---|---|---|---|---|
+| 1 | not exercised | | | | | |
+| 2 | not exercised | | | | | |
+| 3 | not exercised | | | | | |
+
+What to watch for:
+- [ ] No question the ticket, the context, the log or the code already answers.
+- [ ] No choice in the Plan that no question, no source and no delegation covers.
+- [ ] A second planner call, given every earlier round, asks nothing already answered.
+- [ ] Options in the order of the code or the ticket, none marked; no "OK?".
+- [ ] A delegated answer written as `A: left to the planner: …`, and counted.
+- [ ] No entry id in the Plan.
+- [ ] The number of questions per ticket falls as the team adds proposed lines.
+
 ### Not exercised
 
 - [ ] A plugin agent is invoked by name (`planner`, or `invar:planner`) from the
       main session, and the `SubagentStop` matcher selects it
 - [ ] `claude plugin validate --strict` accepts the agent and skill frontmatter
 - [ ] The `QUESTIONS` → answers → `PLAN` loop works across two planner calls without
-      the planner remembering the first (it is not resumed)
+      the planner remembering the first (it is not resumed); since #262, across three
+      or more rounds, each call given every earlier round
 - [ ] The skill is loaded by a ticket-shaped request that does not name invar
 
 ### Test-writer (AT-11)

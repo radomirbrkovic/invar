@@ -270,7 +270,7 @@ fn the_planner_decides_whether_a_ticket_is_one_cycle_before_it_asks_or_writes() 
         .find("### 3. Decide whether the ticket is one cycle")
         .expect("the planner prompt lost the step that decides it");
     let read = body.find("### 2. Read the code, narrowly").unwrap();
-    let ask = body.find("### 4. Decide what you cannot know").unwrap();
+    let ask = body.find("### 4. Ask every gap; assume nothing").unwrap();
     let write = body.find("### 5. Write the Plan").unwrap();
     assert!(read < decide && decide < ask && ask < write);
     for part in [
@@ -3430,6 +3430,211 @@ fn the_planner_never_writes_business_context() {
             );
         }
     }
+}
+
+// --- the planner assumes nothing (#262) ------------------------------------------------
+
+/// The planner's step 4, from its heading to the next `### `.
+fn planner_step_4(body: &str) -> String {
+    let from = "### 4. Ask every gap; assume nothing";
+    let after = &body[body.find(from).expect("step 4")..];
+    let end = after[from.len()..].find("\n### ").unwrap() + from.len();
+    after[..end].to_owned()
+}
+
+#[test]
+fn the_planner_assumes_nothing_and_names_what_counts_as_settled() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let step = planner_step_4(&body);
+    let flat = one_line(&step);
+
+    // The rule comes first in the step.
+    let rule = "**You assume nothing.** A point the Plan depends on is **settled** only when one \
+                of these says it:";
+    assert!(
+        one_line(step.split_once('\n').unwrap().1.trim_start()).starts_with(rule),
+        "{step}"
+    );
+    // The four sources, the context and the code with their line.
+    for source in [
+        "**the ticket** says it;",
+        "**a context file** says it: `BUSINESS_CONTEXT.md` or `AI_CONTEXT.md`, at a line you \
+         can name;",
+        "**the decision log** records it;",
+        "**the code** shows it, at a file and line you read.",
+    ] {
+        assert!(flat.contains(source), "{source}");
+    }
+    assert!(flat.contains(
+        "Anything else is a **question for the developer**, however often the same kind of \
+         question comes back"
+    ));
+    assert!(flat.contains("What the code already answers is **never asked**"));
+
+    // The old rule is gone: asking only "when the answer changes what you would write".
+    assert!(!body.contains("Ask when the answer changes what you would write"));
+    assert!(!body.contains("### 4. Decide what you cannot know"));
+}
+
+#[test]
+fn no_question_offers_a_default() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let flat = one_line(&planner_step_4(&body));
+    assert!(flat.contains("**No default stands in for the answer.**"));
+    assert!(flat.contains(
+        "list them after `Options:`, separated by ` · `, in the order the code or the ticket \
+         gives them, **without marking one as recommended**"
+    ));
+    // The old form is gone from the whole prompt, and from the example.
+    assert!(
+        !body.contains("Default:"),
+        "a question still offers a default"
+    );
+    assert!(!body.contains("OK?)"), "a question still asks to accept");
+    assert!(!body.contains("sensible default"));
+    // The example question lists options and marks none.
+    let example = planner_step_4(&body);
+    let example = example
+        .split_once("```\nQUESTIONS\n")
+        .expect("step 4 has an example")
+        .1;
+    let example = example.split_once("\n```").unwrap().0;
+    assert!(example.starts_with("Round 1; about 2 more after these.\n"));
+    assert!(example.contains("Options: refused · cancel only the unshipped lines."));
+    for word in ["recommended", "default", "OK?", "(preferred)"] {
+        assert!(!example.contains(word), "{word}");
+    }
+}
+
+#[test]
+fn the_planner_asks_in_rounds_of_five_until_none_is_left() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let flat = one_line(&planner_step_4(&body));
+    assert!(flat.contains(
+        "**Ask in rounds.** At most five questions in one `QUESTIONS` answer, the most \
+         important first"
+    ));
+    assert!(flat.contains(
+        "If more are open, ask the next ones after the answers, round by round, until none is \
+         left."
+    ));
+    assert!(flat.contains("**Never write a Plan while a question is open.**"));
+    // The answer shape says the round.
+    assert!(
+        body.contains("QUESTIONS\nRound <n>; <about m more after these | none after these>.\n")
+    );
+    // Every earlier round is given, and settled.
+    let given = one_line(&body);
+    assert!(given.contains(
+        "the questions you asked in earlier rounds, **every round**, under `Answers so far:`"
+    ));
+    assert!(given.contains("never ask again what an earlier round answered"));
+    // The old cap on all questions at once is gone.
+    assert!(!body.contains("Ask all your questions at once"));
+}
+
+#[test]
+fn the_summary_counts_the_questions_and_lists_no_assumptions() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let summary = body
+        .split_once("The summary says:")
+        .expect("the summary paragraph")
+        .1;
+    let summary = one_line(summary.split_once("\n\n").unwrap().0);
+    assert!(!summary.to_lowercase().contains("assumption"), "{summary}");
+    assert!(summary.contains(
+        "`Questions: <n> asked in <m> rounds; <k> settled by the ticket, the context, the log \
+         or the code; <j> left to the planner.`"
+    ));
+    // A log entry's id goes in the summary, never in the Plan.
+    assert!(summary.contains("The id goes here only, never in the Plan."));
+}
+
+#[test]
+fn settled_and_delegated_answers_say_their_source_in_the_plan() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let flat = one_line(&body);
+    for form in [
+        "`A: stated in the ticket: …`",
+        "`A: settled by BUSINESS_CONTEXT.md:12: …`, or `AI_CONTEXT.md:<line>`",
+        "`A: settled by the code (app/Policies/OrderPolicy.php:9): …`",
+        "`A: settled by an earlier decision: …`, in your own words and **never with the \
+         entry's id**",
+        "`A: left to the planner: <the choice>, because <one reason>`",
+    ] {
+        assert!(flat.contains(form), "{form}");
+    }
+    assert!(flat.contains("each point settled without asking that **could have gone either way**"));
+    // A delegated answer is valid, and never silent.
+    assert!(flat.contains(
+        "The developer may delegate on purpose: \"you decide\", \"either\", \"the first\". That \
+         is a valid answer, and you choose; but the choice must not become a silent assumption."
+    ));
+    assert!(flat.contains("**Assume.** A point no source settles is a question"));
+    // The example Plan shows a settled point in that form, and still validates
+    // (the_example_plan_in_the_prompt_passes_plan_validate).
+    assert!(
+        example_plan().contains("A: settled by the code\n  (app/Policies/CustomerPolicy.php:41)")
+    );
+}
+
+#[test]
+fn a_recurring_question_proposes_the_context_or_the_log_and_the_planner_writes_neither() {
+    let (_, body) = frontmatter("agents/planner.md");
+    let step = planner_step_4(&body);
+    let flat = one_line(&step);
+    assert!(flat.contains(
+        "**Once for all tickets.** When a question is of a kind that would come back on other \
+         tickets, say so on one line under it"
+    ));
+    assert!(flat.contains(
+        "a lasting rule of the business: `BUSINESS_CONTEXT.md`; a convention of the code: \
+         `AI_CONTEXT.md`."
+    ));
+    assert!(flat.contains("a choice tied to this module's history, not a rule: `/invar:log`"));
+    assert!(step.contains(
+        "   Once for all tickets: BUSINESS_CONTEXT.md, \"- A partly shipped order {is never / \
+         may be partly} cancelled.\" (the team writes it; I never do)"
+    ));
+    // Never written, never run.
+    assert!(flat.contains(
+        "you never write `BUSINESS_CONTEXT.md` or `AI_CONTEXT.md`, the team writes them, and you \
+         never run `/invar:log`."
+    ));
+    assert!(one_line(&body).contains("nor `/invar:log` or `/invar:log-approve`"));
+    // Not for a regional question: the table already is the context.
+    let regional = one_line(
+        body.split_once("## Questions you must ask")
+            .unwrap()
+            .1
+            .split_once("\n## ")
+            .unwrap()
+            .0,
+    );
+    assert!(regional.contains("A regional question gets no `Once for all tickets:` line"));
+    assert!(regional.contains("The rule of step 4 holds everywhere."));
+}
+
+#[test]
+fn the_skill_passes_every_earlier_round_verbatim() {
+    let (_, body) = skill();
+    let flat = one_line(&body);
+    assert!(flat.contains(
+        "call the planner again with the same ticket id, the ticket text exactly as written, and \
+         **every earlier round's questions and answers, verbatim**, not only the last round's"
+    ));
+    assert!(body.contains(
+        "     Answers so far:\n     Round 1\n     Q1. <the question, as the planner asked it>\n     \
+         A1. <the developer's answer, verbatim>\n     Round 2\n"
+    ));
+    assert!(flat.contains("do not pick an option for them"));
+    assert!(flat.contains("An answer that leaves the choice to the planner (\"you decide\", \"either\") is passed as it is."));
+    // The planner reads the same layout.
+    let (_, planner) = frontmatter("agents/planner.md");
+    assert!(one_line(&planner).contains("laid out `Round 1`, `Q1.`, `A1.`"));
+    // No assumption to relay any more; answers left to the planner are pointed at.
+    assert!(!flat.contains("names an assumption"));
+    assert!(flat.contains("`Questions:` line counts answers left to the planner"));
 }
 
 #[test]
