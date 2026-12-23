@@ -128,7 +128,7 @@ flowchart TD
     end
 
     V -- valid --> AuditQ{👤 audit first?}
-    AuditQ -- "/invar:plan-audit" --> Audit[plan-auditor<br/>blind spots, then feasibility<br/>corrects facts in two sections<br/>reports findings]
+    AuditQ -- "/invar:plan-audit" --> Audit[plan-auditor<br/>blind spots, how it could fail,<br/>then feasibility<br/>corrects facts in two sections<br/>reports findings]
     Audit --> Report[⚙ invar plan audit report<br/>diff, uncovered combinations,<br/>findings, READY / NOT READY]
     Report --> Approve
     AuditQ -- no --> Approve
@@ -212,7 +212,7 @@ drift from the ticket, and output that can be reviewed against one document.
 | Agent | Default model | Reads | Produces | Answers |
 |---|---|---|---|---|
 | **planner** | opus | ticket, `AI_CONTEXT.md`, `BUSINESS_CONTEXT.md`, decision log, the code the ticket touches | a draft Plan, or a proposed split | `QUESTIONS`, `SPLIT`, or the Plan's path |
-| **plan-auditor** | fable | the draft Plan, both context files, the code, the uncovered combinations Invar lists; never the planner's session or the log | findings of its blind spots, then corrections in two sections of the draft and findings of feasibility | findings in a fixed shape; Invar writes the report |
+| **plan-auditor** | opus | the draft Plan, both context files, the code, the uncovered combinations Invar lists; never the planner's session or the log | findings of its blind spots, then of how the Plan could fail, then corrections in two sections of the draft and findings of feasibility | findings in a fixed shape; Invar writes the report |
 | **test-writer** | opus | approved Plan, `AI_CONTEXT.md` | one outside-in test per criterion, locked | `LOCKED` or `BLOCKED` |
 | **coder** | sonnet | approved Plan, `AI_CONTEXT.md`, the code in Scope | the implementation | `DONE`, `BLOCKED`, `BLOCKED-TEST` |
 | **reviewer** | opus | Plan criteria, both context files, the branch diff | an advisory report | a report in a fixed shape |
@@ -220,8 +220,8 @@ drift from the ticket, and output that can be reviewed against one document.
 The defaults follow risk. The planner and the reviewer get a strong model
 because a weak Plan weakens the gate itself and the reviewer is the safety net
 for a missed invariant. The plan-auditor, which only runs when you ask, runs on
-a different model from the planner, so the two are less likely to miss the
-same things. The coder may run on a cheaper model because
+`opus` too: what keeps it from missing what the planner missed is its own
+context, since it never sees the planner's session or the decision log. The coder may run on a cheaper model because
 everything it produces is checked on disk. The main session can choose
 another model per call, and tells you before the gate when the planner ran on
 anything other than its default. **No verdict depends on which model ran.**
@@ -420,14 +420,19 @@ approval.
 A Plan can be well-formed and still wrong: a column that does not exist, a path
 with a typo, a criterion that cannot pass. `plan validate` checks the form, not
 the facts. `/invar:plan-audit <TICKET>`, run by the developer before approval,
-has the plan-auditor read the draft against the code, in two passes and in this
-order. First the **blind spots**, what the Plan does not say and should: a
-missing error path, a missing or unstated refused transition, a case row that
-contradicts an invariant (these block), and an uncovered combination, actor,
-existing data or misused term (notes). Then **feasibility**, what it says against
-the code. The order is the point: a Plan checked for feasibility first looks
+has the plan-auditor read the draft against the code. It does not set out to
+confirm the Plan: it looks for every way the Plan could fail the agent that
+implements it or the people who rely on it, and an audit that finds nothing is a
+correct result. It works in three passes, in this order. First the **blind
+spots**, what the Plan does not say and should: a missing error path, a missing
+or unstated refused transition, a case row that contradicts an invariant (these
+block), and an uncovered combination, actor, existing data or misused term
+(notes). Then **how it could fail**, four questions about what the Plan says:
+description, delegation, discernment and diligence, all notes, at most three per
+question, and the diligence ones only on what the Plan introduces or changes.
+Then **feasibility**, what it says against the code. The order is the point: a Plan checked for feasibility first looks
 finished, and the Plans that come back for re-approval fail on what nobody wrote
-down. In both passes the auditor proposes rows and criteria only in a finding's
+down. In every pass the auditor proposes rows and criteria only in a finding's
 text and never edits the criteria. It may change two sections only, and only facts
 with one right answer in the code, each with the `file:line` it read: names in
 *Implementation context* (including a wrong `INV-<n>`) and paths in *Scope*.

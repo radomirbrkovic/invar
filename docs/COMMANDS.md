@@ -60,7 +60,11 @@ recorded.
 
 Audit a draft Plan against the code before you approve it. Runs
 `invar plan audit begin`, then the plan-auditor agent, then
-`invar plan audit report`, and shows the report. Advisory: nothing waits for it.
+`invar plan audit report`, and shows the report. Advisory: nothing waits for it. The
+auditor looks for every way the Plan could fail, in three passes: blind spots, four
+questions (description, delegation, discernment, diligence), then feasibility. A report
+with no findings is a correct result. In VS Code, the **Audit** button on a draft with no
+problems types this command without sending it.
 
 - **Usage**: `/invar:plan-audit <ticket> [--restart]`
 - **Who runs it**: you; developer-only.
@@ -925,7 +929,8 @@ Print the context an agent reads, each source labelled with its origin. Refused 
 
 Print what the plan-auditor reads: the Plan, the binding context, the invariant ids, the
 uncovered combinations, what it may change, and the form of its findings. Nothing from
-the decision log.
+the decision log. The binding context is printed whole: `context.binding_limit` is a
+ceiling for hook output, and does not apply here.
 
 - **Usage**: `invar plan audit input <TICKET>`
 - **Who runs it**: the plan-auditor agent.
