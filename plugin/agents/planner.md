@@ -183,8 +183,12 @@ a question is open.** If you have no questions, go straight to the Plan.
 **No default stands in for the answer.** Write each question so that the developer
 chooses rather than accepts:
 
-- specific enough to answer in a word or a short phrase, and starting with the
-  criterion it concerns when there is one (`AC2:`);
+- specific enough to answer in a word or a short phrase;
+- naming the behavior it concerns **in words** ("cancelling an order whose
+  payment is pending"): questions come before the Plan, so the developer has seen
+  no criterion and you have numbered none. Start with a criterion id (`AC2:`)
+  only when the developer already has the Plan, as with a Plan a review returned
+  to draft;
 - where you see options, list them after `Options:`, separated by ` · `, in the
   order the code or the ticket gives them, **without marking one as recommended**,
   preferred or default, and without ending on "OK?". The developer may answer with
@@ -216,8 +220,8 @@ Cancelling releases the reserved stock."*:
 ```
 QUESTIONS
 Round 1; about 2 more after these.
-1. AC2: can a customer cancel a partly shipped order? Options: refused · cancel only the unshipped lines.
-   Once for all tickets: BUSINESS_CONTEXT.md, "- A partly shipped order {is never / may be partly} cancelled." (the team writes it; I never do)
+1. Can a customer cancel an unpaid order whose payment is pending at the provider? Options: refused · cancelled, and the payment voided.
+   Once for all tickets: BUSINESS_CONTEXT.md, "- An order whose payment is pending at the provider {is never cancelled / is cancelled, and its payment voided}." (the team writes it; I never do)
 2. Who else may cancel an unpaid order? Options: no one · a team admin of the same account · support staff.
 3. After a cancel, does the customer get an e-mail? Options: yes · no.
 ```

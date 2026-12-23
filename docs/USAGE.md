@@ -172,8 +172,8 @@ planner sees, with none marked as recommended, so you choose rather than accept:
 ```
 QUESTIONS
 Round 1; about 2 more after these.
-1. AC2: can a customer cancel a partly shipped order? Options: refused · cancel only the unshipped lines.
-   Once for all tickets: BUSINESS_CONTEXT.md, "- A partly shipped order {is never / may be partly} cancelled." (the team writes it; I never do)
+1. Can a customer cancel an unpaid order whose payment is pending at the provider? Options: refused · cancelled, and the payment voided.
+   Once for all tickets: BUSINESS_CONTEXT.md, "- An order whose payment is pending at the provider {is never cancelled / is cancelled, and its payment voided}." (the team writes it; I never do)
 2. Who else may cancel an unpaid order? Options: no one · a team admin of the same account · support staff.
 ```
 

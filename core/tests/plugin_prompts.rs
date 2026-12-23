@@ -3500,7 +3500,25 @@ fn no_question_offers_a_default() {
         .1;
     let example = example.split_once("\n```").unwrap().0;
     assert!(example.starts_with("Round 1; about 2 more after these.\n"));
-    assert!(example.contains("Options: refused · cancel only the unshipped lines."));
+    assert!(example.contains(
+        "1. Can a customer cancel an unpaid order whose payment is pending at the provider? \
+         Options: refused · cancelled, and the payment voided."
+    ));
+    // Questions come before the Plan: they name the behavior, not a criterion id,
+    // unless the developer already has the Plan.
+    assert!(flat.contains(
+        "naming the behavior it concerns **in words** (\"cancelling an order whose payment is \
+         pending\"): questions come before the Plan, so the developer has seen no criterion and \
+         you have numbered none. Start with a criterion id (`AC2:`) only when the developer \
+         already has the Plan, as with a Plan a review returned to draft;"
+    ));
+    for question in example.lines().filter(|l| l.starts_with(char::is_numeric)) {
+        let text = question.split_once(". ").unwrap().1;
+        assert!(
+            !text.starts_with("AC"),
+            "the example names a criterion id: {question}"
+        );
+    }
     for word in ["recommended", "default", "OK?", "(preferred)"] {
         assert!(!example.contains(word), "{word}");
     }
@@ -3593,8 +3611,9 @@ fn a_recurring_question_proposes_the_context_or_the_log_and_the_planner_writes_n
     ));
     assert!(flat.contains("a choice tied to this module's history, not a rule: `/invar:log`"));
     assert!(step.contains(
-        "   Once for all tickets: BUSINESS_CONTEXT.md, \"- A partly shipped order {is never / \
-         may be partly} cancelled.\" (the team writes it; I never do)"
+        "   Once for all tickets: BUSINESS_CONTEXT.md, \"- An order whose payment is pending at \
+         the provider {is never cancelled / is cancelled, and its payment voided}.\" (the team \
+         writes it; I never do)"
     ));
     // Never written, never run.
     assert!(flat.contains(
