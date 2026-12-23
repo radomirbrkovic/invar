@@ -186,6 +186,19 @@ with `invar` 1.2.0 or later.
 
 ### Changed
 
+- **The planner assumes nothing** (#262). A point is settled only when the ticket,
+  a context file, the decision log or the code says it; anything else is asked,
+  and what the code answers is still never asked. A question lists the options
+  the planner sees with none marked as recommended; no default stands in for the
+  answer. Questions come in rounds of at most five, until none is left, and no
+  Plan is written while one is open; the main session passes every earlier
+  round's questions and answers to the planner, verbatim. `## Open questions /
+  answers` also lists the points settled without asking, each answer starting with
+  its source (`A: settled by the code (<file>:<line>): …`), and a choice you leave
+  to the planner as `A: left to the planner: …`. The summary's `Questions:` line
+  replaces its list of assumptions. Beside a question that would come back on other
+  tickets, the planner proposes the line that would settle it for
+  `BUSINESS_CONTEXT.md` or `AI_CONTEXT.md`, or `/invar:log`; it writes neither file.
 - **The Plan audit looks for how the Plan could fail** (#261). The plan-auditor no
   longer sets out to confirm the Plan: it looks for every way it could fail the agent
   that implements it or the people who rely on it. A new second pass, between blind
