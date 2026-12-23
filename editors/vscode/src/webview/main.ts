@@ -119,6 +119,11 @@ form?.addEventListener("submit", (event) => {
   vscode.postMessage({ type: "approve", flags: flags() });
 });
 
+// The ticket is not sent: the extension builds the command from the render.
+document.querySelector("#audit-button")?.addEventListener("click", () => {
+  vscode.postMessage({ type: "audit" });
+});
+
 window.addEventListener("scroll", () => save({ scrollY: window.scrollY }));
 
 void drawDiagrams().then(() => {

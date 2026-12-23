@@ -5,6 +5,7 @@
 
 import MarkdownIt from "markdown-it";
 import { DEFAULT_FLAGS, skillCommand } from "./approve";
+import { auditable, auditCommand } from "./audit";
 import type { Case, Criterion, Render, Result } from "./render";
 
 // A Plan is written by an agent, so nothing in its text runs: `html: false`
@@ -254,6 +255,23 @@ function audit(render: Render): string {
 }
 
 /**
+ * The Audit button, on a draft with no problems only: the one Plan an audit
+ * can begin on (plan-audit.md §5). The command under it is what will be
+ * typed; the extension builds it again from the render, never from the page.
+ */
+function auditForm(render: Render): string {
+  if (!auditable(render)) return "";
+  return (
+    `<section class="begin-audit"><h2 class="part">Audit</h2>` +
+    `<p>An optional check of this draft against the code, before you approve it.</p>` +
+    `<pre id="audit-command">${escapeHtml(auditCommand(render.ticket))}</pre>` +
+    `<button type="button" id="audit-button">Audit…</button>` +
+    `<p class="note">Typed into Claude Code's prompt, or a terminal you pick, and not sent: you read it and press Enter.</p>` +
+    `</section>`
+  );
+}
+
+/**
  * The Approve button and the flags `/invar:approve` takes. The command line
  * under them is what will be typed; the extension builds it again from the
  * render's ticket and the flags, never from the page.
@@ -289,6 +307,7 @@ export function renderBody(render: Render): string {
     criteria(render),
     invariants(render),
     audit(render),
+    auditForm(render),
     approveForm(render),
   ].join("\n");
 }

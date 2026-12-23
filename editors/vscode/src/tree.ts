@@ -10,6 +10,7 @@ import * as vscode from "vscode";
 import { contextEntries, DECISIONS, listEntries, OUTPUTS } from "./entries";
 import { levelIcon } from "./contextSize";
 import { plansContents, settingsContents, settingsDescription, settingsTooltip, testPlansContents, type Node } from "./nodes";
+import { planContextValue } from "./audit";
 import { planLabel } from "./plans";
 import { contextValue, testPlanLabel } from "./testPlans";
 import type { Folder, Plan, Workspace } from "./workspace";
@@ -89,7 +90,8 @@ export class InvarTree implements vscode.TreeDataProvider<Node> {
         item.description = label.description;
         item.iconPath = new vscode.ThemeIcon(label.icon);
         item.tooltip = plan.spec;
-        item.contextValue = "plan";
+        // `plan audit` on a draft with no problems: the Audit button is shown only there.
+        item.contextValue = planContextValue(plan.outcome.kind === "render" ? plan.outcome.render : undefined);
         item.command = { command: "invar.openPreview", title: "Open Plan Preview", arguments: [node] };
         return item;
       }

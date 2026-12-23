@@ -1,4 +1,4 @@
-// Where the Approve, Comments and Review buttons type their command. In order: Claude Code's VS Code
+// Where the Approve, Audit, Comments and Review buttons type their command. In order: Claude Code's VS Code
 // extension, by its URI; a terminal the developer picks, those seen running
 // Claude Code first; a new terminal with the CLI's own command. In every case
 // the command is typed and not sent, and the developer presses Enter.
@@ -13,7 +13,10 @@ import {
   typeInto,
   type Flags,
 } from "./approve";
+import { auditable, auditCommand } from "./audit";
 import type { Found } from "./find";
+import { claudeWith } from "./pulls";
+import type { Render } from "./render";
 
 const CLAUDE_CODE = "anthropic.claude-code";
 
@@ -64,6 +67,21 @@ export async function approve(
   await typeForClaude(folder, prompt, cliCommand(binary, ticket, flags), claude, {
     title: "Where should the approval be typed?",
     terminalName: `Approve ${ticket}`,
+  });
+}
+
+/**
+ * `/invar:plan-audit <TICKET>`, from the render and never from the page or the tree:
+ * nothing is typed unless the render is of a draft with no problems. Without Claude
+ * Code, a new terminal gets `claude` with the command: the audit needs the agent, so the
+ * CLI alone cannot run it.
+ */
+export async function audit(folder: vscode.WorkspaceFolder, render: Render, claude: ClaudeTerminals): Promise<void> {
+  if (!auditable(render)) return;
+  const prompt = auditCommand(render.ticket);
+  await typeForClaude(folder, prompt, claudeWith(prompt), claude, {
+    title: "Where should /invar:plan-audit be typed?",
+    terminalName: `Audit ${render.ticket}`,
   });
 }
 

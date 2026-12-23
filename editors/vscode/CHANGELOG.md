@@ -8,6 +8,15 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **Audit** (#261). On a draft Plan with no problems, an **Audit** button in the
+  Plans view and in the Plan's preview types `/invar:plan-audit <TICKET>` into Claude
+  Code's prompt box, **not sent**, through the same path as Approve; without Claude
+  Code's extension, a new terminal gets `claude '/invar:plan-audit <TICKET>'` typed in
+  and not run. The command is built from the render, never from the page. An approved
+  Plan, one changed after approval or approved without its values, and a draft with
+  problems have no button: the audit begins only on a valid draft. Never with
+  `--restart`: auditing again discards the earlier findings, so you type that yourself.
+
 - **invar from any installation of the plugin** (#247). After the setting, `PATH`,
   the installation for this folder and yours, the extension uses an installation of
   the plugin for any other project on this machine: `invar@invar` before another

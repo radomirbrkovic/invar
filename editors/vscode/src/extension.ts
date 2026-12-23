@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { ClaudeTerminals, typeForClaude } from "./approval";
+import { audit, ClaudeTerminals, typeForClaude } from "./approval";
 import { splitCommand } from "./argv";
 import { contextEntries } from "./entries";
 import { atLeast, MINIMUM_INIT, readVersion, runInit, tooOld } from "./init";
@@ -53,6 +53,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("invar.openPreview", (target?: Node | vscode.Uri) => openPreview(previews, target)),
     vscode.commands.registerCommand("invar.comments", (node?: Node) => comments(workspace, claude, node)),
     vscode.commands.registerCommand("invar.review", (node?: Node) => review(workspace, claude, node)),
+    // From the tree only, on a Plan it shows the button for; the render decides again.
+    vscode.commands.registerCommand("invar.audit", (node?: Node) => {
+      if (node?.kind === "plan" && node.plan.outcome.kind === "render") {
+        void audit(node.plan.folder, node.plan.outcome.render, claude);
+      }
+    }),
     vscode.commands.registerCommand("invar.openTestPlanPreview", (node?: Node) => {
       if (node?.kind === "testPlan") void previews.showTestPlan(node.folder.folder, node.listed.ticket);
     }),
