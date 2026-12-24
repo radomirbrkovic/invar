@@ -284,6 +284,66 @@ test("for this folder and for the user, any marketplace counts as before", () =>
   assert.equal(binaryOf(findInvar(env)), launcher("/c/team"));
 });
 
+// --- a beta for this folder (#273) ---------------------------------------------------
+
+/** A tester's machine: the beta from `dist-beta` for this folder, the stable elsewhere. */
+const BETA_HERE = {
+  scope: "project",
+  projectPath: "/work/shop",
+  installPath: "/home/dev/.claude/plugins/cache/invar-beta/invar/1.2.0-beta.1",
+  version: "1.2.0-beta.1",
+};
+
+test("a beta installed for this folder is used, though the stable one for another project is a newer version", () => {
+  const stable = "/home/dev/.claude/plugins/cache/invar/invar/1.2.0";
+  const env = environment({
+    [INSTALLED]: installed({
+      "invar@invar": [{ scope: "project", projectPath: "/work/blog", installPath: stable, version: "1.2.0" }],
+      "invar@invar-beta": [BETA_HERE],
+    }),
+    [launcher(stable)]: true,
+    [launcher(BETA_HERE.installPath)]: true,
+  });
+  const found = findInvar(env);
+  assert.deepEqual(found, {
+    kind: "found",
+    binary: launcher(BETA_HERE.installPath),
+    via: "plugin",
+    plugin: { id: "invar@invar-beta", version: "1.2.0-beta.1", tier: "folder", projectPath: undefined },
+  });
+  assert.ok(found.kind === "found");
+  assert.equal(describeFound(found), "invar 1.2.0-beta.1 (invar@invar-beta) from the installation for this folder");
+});
+
+test("a beta installed for this folder is used, though the stable one is installed for the user", () => {
+  const stable = "/home/dev/.claude/plugins/cache/invar/invar/1.0.0";
+  const env = environment({
+    [INSTALLED]: installed({
+      "invar@invar": [{ scope: "user", installPath: stable, version: "1.0.0" }],
+      "invar@invar-beta": [BETA_HERE],
+    }),
+    [launcher(stable)]: true,
+    [launcher(BETA_HERE.installPath)]: true,
+  });
+  assert.equal(binaryOf(findInvar(env)), launcher(BETA_HERE.installPath));
+});
+
+test("in another folder, the stable one for the user is used, not the beta installed for the tester's project", () => {
+  const stable = "/home/dev/.claude/plugins/cache/invar/invar/1.0.0";
+  const env = environment(
+    {
+      [INSTALLED]: installed({
+        "invar@invar": [{ scope: "user", installPath: stable, version: "1.0.0" }],
+        "invar@invar-beta": [BETA_HERE],
+      }),
+      [launcher(stable)]: true,
+      [launcher(BETA_HERE.installPath)]: true,
+    },
+    { workspace: "/work/blog" },
+  );
+  assert.equal(binaryOf(findInvar(env)), launcher(stable));
+});
+
 // --- where the record is, and what it may look like ----------------------------------
 
 test("CLAUDE_CONFIG_DIR moves where the installation is recorded", () => {

@@ -53,6 +53,11 @@ jobs:
         run: python3 tools/check.py --check
         working-directory: contracts/fixtures/junit
 
+      # The script release.yml asks which branch a tag publishes on (#273):
+      # `dist` for a stable tag only, `dist-beta` for a pre-release.
+      - name: Release channel
+        run: python3 -I .github/release/test_channel.py
+
   core:
     name: core (Linux)
     runs-on: ubuntu-latest

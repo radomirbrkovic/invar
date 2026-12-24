@@ -1,8 +1,24 @@
 name: Release plugin
 
 # Builds the `invar` binary for each platform the plugin supports and publishes
-# the plugin, binaries included, on the `dist` branch, which is the marketplace
-# developers install from (plugin/NOTES.md section 13).
+# the plugin, binaries included, on a branch that is itself a marketplace
+# (plugin/NOTES.md section 13). The tag decides which (#273):
+#
+#   v1.2.0         stable: branch `dist`, marketplace `invar`, the one every
+#                  user installs from
+#   v1.2.0-beta.1  any tag with a pre-release part: branch `dist-beta`,
+#                  marketplace `invar-beta`, and a GitHub pre-release
+#
+# The marketplace needs a name of its own on `dist-beta`: Claude Code knows a
+# marketplace by that name, and adding a second `invar` is "already on disk",
+# exit 0, which leaves a tester on the stable version (NOTES.md section 28).
+# The plugin is `invar` in both, so its commands stay `/invar:...`.
+#
+# `.github/release/channel.py` makes that choice, and refuses a tag, a
+# `plugin.json` and a `Cargo.toml` that do not name the same version, before
+# anything is built; `test_channel.py` beside it tests it, here and in ci.yml.
+# Only a pushed tag publishes: a manual run builds and checks the same way and
+# publishes nothing, so nothing but a stable tag ever changes `dist`.
 #
 # Why a branch and not the binaries in `main`: a binary in git is one nobody
 # reviewed that every clone carries forever (and `core/tests/plugin.rs` fails if
@@ -32,8 +48,31 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  channel:
+    name: channel and version
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      version: ${{ steps.decide.outputs.version }}
+      branch: ${{ steps.decide.outputs.branch }}
+      marketplace: ${{ steps.decide.outputs.marketplace }}
+      prerelease: ${{ steps.decide.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The script that decides is the one its tests pass on, on this commit.
+      - name: Test the channel script
+        run: python3 -I .github/release/test_channel.py
+
+      # Reads GITHUB_EVENT_NAME, GITHUB_REF_TYPE and GITHUB_REF_NAME from the
+      # environment; fails on a malformed tag or versions that disagree.
+      - name: Decide the channel
+        id: decide
+        run: python3 -I .github/release/channel.py decide --root . >> "$GITHUB_OUTPUT"
+
   build:
     name: build ${{ matrix.name }}
+    needs: channel
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -84,8 +123,8 @@ jobs:
           if-no-files-found: error
 
   dist:
-    name: publish the plugin on `dist`
-    needs: build
+    name: publish the plugin
+    needs: [channel, build]
     runs-on: ubuntu-latest
     permissions:
       # Pushing `dist` and creating the release.
@@ -101,16 +140,19 @@ jobs:
         with:
           path: artifacts
 
-      # The marketplace is `dist` itself: `.claude-plugin/marketplace.json` at
-      # its root, the plugin in `invar/`. Only what runs is copied, the
-      # licenses that cover it, and the user-facing README: `README.dist.md`
-      # becomes `invar/README.md`, which the plugin directory shows as the
-      # listing's description. No notes and no contributor README.
+      # The marketplace is the branch itself: `.claude-plugin/marketplace.json`
+      # at its root, named for the channel, the plugin in `invar/`. Only what
+      # runs is copied, the licenses that cover it, and the user-facing README:
+      # `README.dist.md` becomes `invar/README.md`, which the plugin directory
+      # shows as the listing's description. No notes and no contributor README.
       - name: Assemble the marketplace
+        env:
+          MARKETPLACE: ${{ needs.channel.outputs.marketplace }}
         run: |
           set -eu
           mkdir -p dist/.claude-plugin dist/invar
-          cp plugin/marketplace.json dist/.claude-plugin/marketplace.json
+          python3 -I .github/release/channel.py marketplace --name "$MARKETPLACE" \
+            --source plugin/marketplace.json --out dist/.claude-plugin/marketplace.json
           cp LICENSE-MIT LICENSE-APACHE dist/
           cp LICENSE-MIT LICENSE-APACHE dist/invar/
           cp plugin/README.dist.md dist/invar/README.md
@@ -133,9 +175,18 @@ jobs:
           done
 
       # The one binary this runner can run: through the launcher, as a hook
-      # would.
+      # would. It must say the version the channel job checked.
       - name: Smoke test
-        run: dist/invar/bin/invar --version
+        env:
+          VERSION: ${{ needs.channel.outputs.version }}
+        run: |
+          set -eu
+          printed=$(dist/invar/bin/invar --version)
+          echo "$printed"
+          if [ "$printed" != "invar $VERSION" ]; then
+            echo "::error::the binary prints '$printed', expected 'invar $VERSION'"
+            exit 1
+          fi
 
       - name: Checksums
         run: |
@@ -146,7 +197,9 @@ jobs:
 
       # Signed statement that each binary was built by this workflow, from this
       # commit. Checked with `gh attestation verify <file> --repo <owner>/invar`.
+      # From here on, only a pushed tag: a manual run stops after the checks.
       - name: Attest build provenance
+        if: needs.channel.outputs.publish == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/invar/bin/invar-*
@@ -154,37 +207,55 @@ jobs:
       # The check a user would run, here first: a release that cannot be
       # verified is not published.
       - name: Verify the attestations
+        if: needs.channel.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -eu
           for f in dist/invar/bin/invar-*; do
-            gh attestation verify "$f" --repo "${{ github.repository }}"
+            gh attestation verify "$f" --repo "$GH_REPO"
           done
 
-      - name: Publish on dist
+      # The branch the channel job chose. Checked once more here, where it
+      # matters: `dist` only for a release without a pre-release part.
+      - name: Publish on the channel's branch
+        if: needs.channel.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ needs.channel.outputs.branch }}
+          PRERELEASE: ${{ needs.channel.outputs.prerelease }}
         run: |
           set -eu
+          case "$BRANCH:$PRERELEASE" in
+            dist:false | dist-beta:true) ;;
+            *) echo "::error::refusing to publish on '$BRANCH' (pre-release: $PRERELEASE)"; exit 1 ;;
+          esac
           cd dist
-          git init -q -b dist
+          git init -q -b "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "invar plugin ${GITHUB_REF_NAME}"
-          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:dist
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$BRANCH"
 
       # For the CLI outside Claude Code and for CI: the same binaries as on
-      # `dist`, with their checksums, without cloning a branch. Only on a tag;
-      # a manual run publishes `dist` alone.
+      # the branch, with their checksums, without cloning it. A beta's release
+      # is a pre-release and never the latest, so `releases/latest`, which
+      # docs/INSTALL.md links to, stays the last stable one.
       - name: GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: needs.channel.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.channel.outputs.prerelease }}
         run: |
           set -eu
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "${{ github.repository }}" \
-            --verify-tag \
-            --title "invar $GITHUB_REF_NAME" \
-            --notes "See CHANGELOG.md. Verify a binary with: gh attestation verify <file> --repo ${{ github.repository }}" \
+          set -- --verify-tag --title "invar $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md. Verify a binary with: gh attestation verify <file> --repo $GH_REPO"
+          if [ "$PRERELEASE" = "true" ]; then
+            set -- "$@" --prerelease --latest=false
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GH_REPO" "$@" \
             dist/invar/bin/invar-* SHA256SUMS
