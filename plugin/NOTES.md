@@ -3986,8 +3986,11 @@ marketplace named `invar-beta`; the plugin stays `invar`, so the commands stay
 **Where the choice is made.** `.github/release/channel.py`, not the workflow's shell:
 the tag, `plugin.json` and `Cargo.toml` must name one version, and the tag must be
 `vMAJOR.MINOR.PATCH` with an optional `-pre-release` (no `+build`). Only a pushed tag
-publishes; a manual run, even one started on a tag, builds and checks and publishes
-nothing. `test_channel.py` runs it as the workflow does, in `ci.yml` and again at the
+publishes; a manual run of this workflow, even one started on a tag, builds and checks
+and publishes nothing. **Only of this workflow:** GitHub runs the `release.yml` of the
+ref a run starts from, so Run workflow from a tag or branch older than this change, or
+a `v*` tag pushed on such a commit, runs the old one, which force-pushes `dist`.
+`docs/INSTALL.md`, "For maintainers", warns about it. `test_channel.py` runs it as the workflow does, in `ci.yml` and again at the
 start of the release. The publish step checks once more that `dist` goes only with a
 release that is not a pre-release.
 
@@ -4021,11 +4024,16 @@ the workflow assembles it, its `marketplace.json` written by `channel.py` with t
   until `cargo update -p invar --offline` updates `Cargo.lock`, and the binary then
   prints `invar 1.2.0-beta.1`, the `--version` the release's smoke test now requires.
 
-**The VS Code extension** needs no change (`find.test.ts`, three tests): an
-installation for this folder comes first whatever its marketplace, so a beta there wins
-over a stable version for the user or for another project, also when that one is a
-higher semver (`1.2.0` is above `1.2.0-beta.1`); in another folder the stable one is
-used. Its only version comparison is Initialize's, against 1.0.0, which a beta passes;
+**The VS Code extension** needs no change (`find.test.ts`, three tests): among the
+plugin's installations, one for this folder comes first whatever its marketplace, so a
+beta there wins over a stable version for the user or for another project, also when
+that one is a higher semver (`1.2.0` is above `1.2.0-beta.1`); in another folder the
+stable one is used. That is only the plugin step: `findInvar` checks the setting
+`invar.path` first, then `invar` on `PATH`, so a stable `invar` in either wins over the
+beta. Testers set `invar.path` to the beta's launcher, or clear it and take the stable
+one off `PATH`, and confirm the version in the **Invar** Output channel
+(`docs/INSTALL.md`, "Installing a beta"). The `.vsix` given to testers has the
+published extension's version, so a bug report has to say it came from the `.vsix`. Its only version comparison is Initialize's, against 1.0.0, which a beta passes;
 test plans are detected by what `invar` answers, not by its version.
 
 **Not checked yet, to do on the first real beta** (`v1.2.0-beta.1`): that `dist` keeps
