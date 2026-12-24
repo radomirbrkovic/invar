@@ -3971,3 +3971,69 @@ Step 2 is the one the documentation leaves open: whether a `SessionStart` hook's
 stderr with exit 2, which the documentation says is shown for `SessionStart` ("Shows stderr
 to user only", in the table under "Exit code 2 behavior per event"); that would need a
 change here and a run to confirm.
+
+## 34. A beta on `dist-beta` (#273)
+
+**Why a branch and a name.** `release.yml` published every `v*` tag on `dist`, which
+every user installs from, so a beta would have replaced the stable version for
+everyone. A second branch alone is not enough: Claude Code knows a marketplace by the
+`name` in its `marketplace.json`, and adding a second `invar` is "already on disk",
+exit 0 (§28), which leaves a tester on the stable version while they believe they are
+testing the beta. So a tag with a pre-release part publishes on `dist-beta` with the
+marketplace named `invar-beta`; the plugin stays `invar`, so the commands stay
+`/invar:…` and the plugin id is `invar@invar-beta`.
+
+**Where the choice is made.** `.github/release/channel.py`, not the workflow's shell:
+the tag, `plugin.json` and `Cargo.toml` must name one version, and the tag must be
+`vMAJOR.MINOR.PATCH` with an optional `-pre-release` (no `+build`). Only a pushed tag
+publishes; a manual run, even one started on a tag, builds and checks and publishes
+nothing. `test_channel.py` runs it as the workflow does, in `ci.yml` and again at the
+start of the release. The publish step checks once more that `dist` goes only with a
+release that is not a pre-release.
+
+**Checked on 2026-12-24, Claude Code 2.1.309, Linux**, with a scratch
+`CLAUDE_CONFIG_DIR`, `invar@invar` 1.0.0 from `radomirbrkovic/invar#dist` for the
+user, and **a stand-in for `dist-beta`**: a local directory marketplace assembled as
+the workflow assembles it, its `marketplace.json` written by `channel.py` with the name
+`invar-beta`. Not the published branch, and no session was started, so no hook ran:
+
+- `claude plugin marketplace add <beta> --scope project` added `invar-beta` beside
+  the user's `invar`, and `claude plugin install invar@invar-beta --scope project`
+  installed it, at `<config>/plugins/cache/invar-beta/invar/<version>`. Both wrote
+  `.claude/settings.json`.
+- In that project `claude plugin list` then shows `invar@invar` (user) and
+  `invar@invar-beta` (project) both **enabled**. In another project the beta is
+  disabled and the stable one enabled.
+- `claude plugin disable invar@invar --scope local` in the project writes only
+  `.claude/settings.local.json` (`"invar@invar": false`); `plugin list` there shows
+  the stable one disabled, and in the other project still enabled. The same holds
+  when the stable one is installed for the project as well as for the user: both
+  `invar@invar` entries show disabled there.
+- With `--scope local` instead of `--scope project`, both commands write only
+  `.claude/settings.local.json`. That is the way to test in a team's project without
+  committing the beta for everyone.
+- Back: `claude plugin uninstall invar@invar-beta --scope project`, then
+  `claude plugin marketplace remove invar-beta --scope project` (without `--scope`
+  it removes the marketplace from every scope), then
+  `claude plugin enable invar@invar --scope local`, leave only `invar@invar` installed
+  and enabled.
+- A bump to `1.2.0-beta.1` in a throwaway worktree: `cargo build --locked` refuses
+  until `cargo update -p invar --offline` updates `Cargo.lock`, and the binary then
+  prints `invar 1.2.0-beta.1`, the `--version` the release's smoke test now requires.
+
+**The VS Code extension** needs no change (`find.test.ts`, three tests): an
+installation for this folder comes first whatever its marketplace, so a beta there wins
+over a stable version for the user or for another project, also when that one is a
+higher semver (`1.2.0` is above `1.2.0-beta.1`); in another folder the stable one is
+used. Its only version comparison is Initialize's, against 1.0.0, which a beta passes;
+test plans are detected by what `invar` answers, not by its version.
+
+**Not checked yet, to do on the first real beta** (`v1.2.0-beta.1`): that `dist` keeps
+its commit and the release is a pre-release that `releases/latest` skips; the
+install on a machine without Invar; that another project keeps the stable version
+after `claude plugin update invar@invar`; with the stable version for the user,
+whether a session in the test project runs each hook twice before the stable one is
+disabled, and once after; that `1.2.0-beta.2` arrives with
+`claude plugin marketplace update invar-beta` and `claude plugin update
+invar@invar-beta`. Record the results here, and correct `docs/INSTALL.md`, "Installing
+a beta", where they differ.

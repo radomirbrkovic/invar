@@ -186,6 +186,15 @@ with `invar` 1.2.0 or later.
 
 ### Changed
 
+- **Betas, without touching the stable version** (#273). A tag with a
+  pre-release part, such as `v1.2.0-beta.1`, publishes on the branch
+  `dist-beta`, as the marketplace `invar-beta`, and its GitHub release is a
+  pre-release, never the latest. Only a stable tag changes `dist`, which every
+  user installs from. The release fails before it builds when the tag,
+  `plugin.json` and `Cargo.toml` do not name the same version, and a manual run
+  of the workflow publishes nothing. Testers install a beta in one project:
+  [Installing a beta](docs/INSTALL.md#installing-a-beta).
+
 - **The planner assumes nothing** (#262). A point is settled only when the ticket,
   a context file, the decision log or the code says it; anything else is asked,
   and what the code answers is still never asked. A question lists the options

@@ -248,6 +248,83 @@ claude plugin update invar@invar
 Or, in a session, turn on **Enable auto-update** for the `invar` marketplace
 under `/plugin` → **Marketplaces**.
 
+## Installing a beta
+
+For testers. Before a release reaches everyone, a maintainer may publish a beta
+of it, such as `1.2.0-beta.1`, on its own branch, `dist-beta`, as its own
+marketplace, `invar-beta`. The plugin is the same `invar`, with the same
+`/invar:…` commands; only where it comes from differs. Nobody who installed
+from `dist` receives a beta.
+
+Install it in one project, never for every project. In the project's root:
+
+```bash
+claude plugin marketplace add radomirbrkovic/invar#dist-beta --scope project
+claude plugin install invar@invar-beta --scope project
+```
+
+Then start Claude Code there and ask it to run `invar --version`: it prints the
+beta's version, `invar 1.2.0-beta.1`.
+
+**In a project your team shares,** `--scope project` changes
+`.claude/settings.json`, which is committed: committing it moves the whole team
+to the beta. To test it there alone, run both commands with `--scope local`
+instead. They write `.claude/settings.local.json`, which is yours alone.
+
+**When the stable version is installed too:**
+
+- **For another project:** nothing to do. That project keeps the stable
+  version, also after `claude plugin update invar@invar`, and this one runs the
+  beta.
+- **For yourself** (installed without `--scope`), **or for this project:** both
+  are enabled here, and `claude plugin list` shows `invar@invar` and
+  `invar@invar-beta` side by side. Turn the stable one off in this project
+  only:
+
+  ```bash
+  claude plugin disable invar@invar --scope local
+  ```
+
+  It writes `.claude/settings.local.json`; every other project keeps the stable
+  version.
+
+**A new beta,** such as `1.2.0-beta.2`, is taken like a release, from the beta's
+marketplace:
+
+```bash
+claude plugin marketplace update invar-beta
+claude plugin update invar@invar-beta
+```
+
+**Back to the stable version.** In the project, with the scope you installed the
+beta with:
+
+```bash
+claude plugin uninstall invar@invar-beta --scope project
+claude plugin marketplace remove invar-beta --scope project
+```
+
+Then, if you turned the stable one off, turn it on again with
+`claude plugin enable invar@invar --scope local`; if the project had no stable
+one, install it as in [step 1](#for-a-team-set-up-a-project-once).
+
+**The VS Code extension** is not published as a beta. When a beta needs a newer
+extension, the maintainer gives testers an `invar.vsix`:
+
+```bash
+code --install-extension invar.vsix
+```
+
+`cursor --install-extension invar.vsix` in Cursor. In the project with the beta,
+the extension uses the beta, even when the stable version is installed for
+yourself or for another project: an installation for the folder comes first.
+Run the two install commands in the folder you open in VS Code, not in a
+subfolder of it. The **Invar** Output channel says which one it uses:
+`invar 1.2.0-beta.1 (invar@invar-beta) from the installation for this folder`.
+To go back, uninstall it and install the published one:
+`code --uninstall-extension invar.invar`, then
+`code --install-extension invar.invar`.
+
 ## Optional: the Plan preview in VS Code
 
 The **Invar** extension adds an Invar icon to the activity bar. Its sidebar lists
@@ -860,8 +937,21 @@ plugin per project instead of for your user.
 
 `.github/workflows/release.yml` builds the binaries (static musl for Linux,
 both macOS architectures), attests their provenance, publishes the plugin with
-them on the `dist` branch, and attaches them with `SHA256SUMS` to a GitHub
-release for the tag. Users install the plugin from `dist`.
+them on a branch, and attaches them with `SHA256SUMS` to a GitHub release for
+the tag. The tag decides the branch:
+
+| Tag | Branch | Marketplace | GitHub release |
+|---|---|---|---|
+| `v1.2.0` | `dist` | `invar` | a release |
+| `v1.2.0-beta.1`, any tag with a pre-release part | `dist-beta` | `invar-beta` | a pre-release, never the latest |
+
+Users install the plugin from `dist`; only a stable tag changes it. Before it
+builds anything, the workflow fails when the tag, `plugin/.claude-plugin/plugin.json`
+and `core/Cargo.toml` do not name the same version, or when the tag is not
+`vMAJOR.MINOR.PATCH` with an optional `-pre-release` part
+(`.github/release/channel.py`). A manual run (**Run workflow**) builds and
+checks the same way and publishes nothing: no branch, no release, no
+attestation.
 
 Attestations need a public repository (on a private one they need GitHub
 Enterprise Cloud): on a private repository the workflow stops at
@@ -886,6 +976,33 @@ Enterprise Cloud): on a private repository the workflow stops at
    `gh release edit v1.0.0 --notes-file <file>`.
 
 Never commit a binary to `main`; `core/tests/plugin.rs` fails if one appears.
+
+### A beta
+
+The same steps, with a pre-release version, such as `1.2.0-beta.1`:
+
+1. **Bump the version** to it in `plugin/.claude-plugin/plugin.json` and
+   `core/Cargo.toml`, run `cargo update -p invar --offline` in `core/` for
+   `Cargo.lock`, and merge to `main`.
+2. Tag and push `v1.2.0-beta.1`. The workflow publishes on `dist-beta`, as the
+   marketplace `invar-beta`, and the release is a pre-release.
+3. Check that `git ls-remote origin dist` gives the same commit as before the
+   tag, and that `gh release view --json tagName` still names the last stable
+   release.
+4. Testers install it as in [Installing a beta](#installing-a-beta). A next
+   beta is `1.2.0-beta.2`, and the release itself `1.2.0`, which publishes on
+   `dist` and leaves `dist-beta` as it was.
+
+When a beta needs the VS Code extension of the same commit, give testers its
+`.vsix` and push no `vscode-v*` tag: that tag publishes to both registries,
+for everyone. Build it from the beta's tag, without changing its version:
+
+```bash
+git checkout v1.2.0-beta.1
+cd editors/vscode && npm ci && npm run package
+```
+
+`npm run package` writes `editors/vscode/invar.vsix`.
 
 ### The VS Code extension
 
