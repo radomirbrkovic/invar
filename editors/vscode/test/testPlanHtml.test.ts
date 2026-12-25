@@ -72,7 +72,7 @@ test("retired rows are shown as retired and excluded rows with their reason", ()
   });
   const html = testPlanBody(render);
   assert.match(html, /<tr class="row-retired">.*?retired.*?removed: AC1\.R5 is no longer in the Plan/);
-  assert.match(html, /<tr class="row-excluded">.*?AC1\.R3.*?covered by the developer&#39;s locked acceptance tests/);
+  assert.match(html, /<tr class="row-excluded">.*?AC1\.R3.*?lower-level: the 404 for another team&#39;s order/);
 });
 
 test("titles link to their file and line, several are said, and none is said", () => {
@@ -144,8 +144,33 @@ test("an age that cannot be checked is shown with its warning", () => {
   const html = testPlanBody(render);
   assert.match(html, /Approved by rade on 2026-12-21\./);
   assert.match(html, /<code>junit\.xml<\/code>, made at a time it does not say <span class="result result-age-unknown">age unknown<\/span>/);
-  assert.match(html, /<ul class="age-warnings"><li>the age of junit\.xml cannot be checked: its suites have no `timestamp`<\/li><\/ul>/);
+  assert.match(html, /<ul class="results-warnings"><li>the age of junit\.xml cannot be checked: its suites have no `timestamp`<\/li><\/ul>/);
   assert.doesNotMatch(html, /stale-reports/);
+});
+
+test("a test plan with no test case shows the CLI's summary and warning, and nothing passed", () => {
+  const render = testPlanSnapshot();
+  render.rows = [
+    {
+      ...render.rows.find((row) => row.kind === "excluded")!,
+      covers: ["AC1", "AC2", "AC3"],
+      test: "accepted-risk: the cancel is used by two internal people",
+      reason: "accepted-risk: the cancel is used by two internal people",
+    },
+  ];
+  render.results = {
+    ...render.results!,
+    summary: "results: SHOP-214 — no test case to check: every id of the Plan is excluded, from 1 report",
+    passed: 0,
+    total: 0,
+    notes: [],
+    warnings: ["no test case to check: the test plan excludes every id of its Plan, so these reports say nothing about the ticket"],
+  };
+  const html = testPlanBody(render);
+  assert.match(html, /<p class="summary">results: SHOP-214 — no test case to check: every id of the Plan is excluded, from 1 report<\/p>/);
+  assert.match(html, /<ul class="results-warnings"><li>no test case to check: the test plan excludes every id of its Plan/);
+  assert.match(html, /<span class="reason">accepted-risk: the cancel is used by two internal people<\/span>/);
+  assert.doesNotMatch(html, /result-passed|\bpassed\b/);
 });
 
 test("a 1.0.0 render, without the keys of 1.1.0, is shown as before", () => {
@@ -155,7 +180,7 @@ test("a 1.0.0 render, without the keys of 1.1.0, is shown as before", () => {
   delete render.results!.warnings;
   const html = testPlanBody(render);
   assert.match(html, /Approved by rade on 2026-12-21\./);
-  assert.doesNotMatch(html, /class="reports"|age-warnings|stale-reports/);
+  assert.doesNotMatch(html, /class="reports"|results-warnings|stale-reports/);
   assert.match(html, /results: SHOP-214 — 2 of 4 test cases passed/);
 });
 
