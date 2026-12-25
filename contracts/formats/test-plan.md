@@ -1,6 +1,6 @@
 # Contract: the test plan
 
-**Version:** 1.5.0 — open questions, answered or accepted at the approval; see §11
+**Version:** 1.6.0 — the kind of an exclusion, and a test plan with no test case; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
@@ -191,6 +191,11 @@ In order (*new in 1.1.0*):
    - `Status: approved`, and the digest differs or an approval value is empty — **refused**,
      unless `--reapprove` is given; with it, approve as for a draft.
 
+   A new approval, `--reapprove` included, holds every reason to its kind (§8, *from 1.6.0*):
+   on a test plan approved before 1.6.0, where `validate` only warns of a reason without
+   one, it is **refused**, nothing is written, each reason is printed at its line, then an
+   `error:` that says how many and that each needs its kind (D-31).
+
    2a. **The open questions** (*new in 1.5.0*, D-29). When a question of `## Open questions`
    has no answer (§6.7), the approval is **refused**, unless `--accept-open-questions` is
    given: nothing is written, every question is printed, answered or not, with its line,
@@ -204,7 +209,18 @@ In order (*new in 1.1.0*):
    UTC (D-25).
 4. **Show what is approved**: the `## Test cases` table as written, then one line per
    criterion, case and transition of the source Plan, in Plan order, with the test cases
-   that cover it, or `excluded` and the reason of the `-` row that excludes it.
+   that cover it, or `excluded` and the reason of the `-` row that excludes it. Then
+   (*new in 1.6.0*) one line that counts them, the excluded ones by the kind of their
+   reason, each kind with a count above 0, in the order of §6.5's list:
+
+   ```
+   Coverage: <n> ids covered, <m> excluded[ (<k> <kind>, <k> <kind>…)]
+   ```
+
+   A table with no test case (only rows with id `-` and retired rows) is then a warning,
+   on stdout, before the result: `warning: <TICKET> has no test case: every id of the Plan
+   is excluded, so no end-to-end test will be written or run for it`. It refuses nothing
+   (D-34).
 5. **Write**, replacing the file atomically, and refused if it changed after it was shown:
 
 - `Status: approved`;
@@ -396,6 +412,36 @@ placeholders are those of `plan-header.md` §6.4 (`_none_`, `none`, `n/a`, `tbd`
 in any capitalisation, with any emphasis or trailing punctuation, when they are the whole
 cell). Why the reason stands in the `test` cell and not in a column of its own is D-5.
 
+**Its kind** (*new in 1.6.0*, D-30). The reason starts with one kind of a closed list, then
+says why in words:
+
+```
+<kind>: <why>
+```
+
+| Kind | Claims | Checked |
+|---|---|---|
+| `locked-acceptance` | The application's locked acceptance tests cover the ids | Against the stored Plan's `Acceptance` (§8, D-32) |
+| `lower-level` | The application's own unit or integration tests cover them | No: the tester's judgment |
+| `not-reachable` | They cannot be reached from outside the application | No |
+| `no-environment` | There is no environment or test data to test them in | No |
+| `accepted-risk` | They are not tested, and the tester accepts it | No; only the tester writes it (§14, D-33) |
+
+`<kind>` is one of the five, written exactly, lowercase, at the start of the cell; then `:`,
+then whitespace, then `<why>`, the rest of the cell, which is content and not a placeholder,
+by the rule above. Whether a reason has its kind is checked with the stored Plan and the
+test plan's `Status`, so it is §8's rule and not §7's (D-31): `check` does not read it.
+
+| Reason | Read as |
+|---|---|
+| `lower-level: the 404 for another team's order is covered by the application's own request tests` | `lower-level` |
+| `accepted-risk: the export is used by two internal people` | `accepted-risk` |
+| `later` | **no kind** |
+| `covered by the application's tests: the 404` | **no kind**: the word before `:` is more than one word |
+| `later: soon`, `Lower-level: the request tests` | **a kind not on the list**: `later`, `Lower-level` |
+| `lower-level:`, `accepted-risk: tbd`, `no-environment: n/a` | **no reason after the kind** |
+| `lower-level:the request tests` | **no reason after the kind**: no whitespace after `:` |
+
 A row with id `-` may stand anywhere in the table, and there may be several. One id named in
 two of them is read once.
 
@@ -426,7 +472,10 @@ It keeps the id, so that no other row's id moves and no test is matched to the w
 | T4 | - |  |  |  | removed: AC1.R3 is no longer in the Plan |  |
 ```
 
-The reason is held to §6.5's rule: content, and not a placeholder.
+The reason is held to §6.5's rule: content, and not a placeholder. It has **no kind**
+(*from 1.6.0*): a retired row excludes nothing, so it claims nothing about how an id is
+tested. A row with id `-` and a retired row are told apart by their `id` cell alone, `-` or
+`T<n>`, so `removed: …` is never read as a kind.
 
 **It is not a test case.** It covers and excludes nothing (§8), `results` does not list it,
 and a test titled with its id is a note (§15). Its id counts for §6.4 as a test case's
@@ -547,6 +596,19 @@ is a criterion, a case or a transition of the source Plan.
 
 Every criterion, every case and every transition of the source Plan is covered or excluded.
 One that is neither is an error, named by its id.
+
+**Every reason has its kind** (*new in 1.6.0*, D-30, D-31). The reason of each row with id
+`-` (§6.5) starts with a kind of the list and says why after it; each that does not is
+named at its line: no kind, a kind not on the list, or no reason after it. A reason that is
+not content is §7's problem, and is not named again. And **`locked-acceptance` holds**
+(D-32): it is refused unless the stored Plan's `Acceptance` is `required`. The problem names
+the value found: `skipped`; or, for an empty or absent `Acceptance`, that the Plan has no
+recorded acceptance decision (approved before `plan-header.md` 1.7.0, read as `skipped`).
+
+In a draft, each is a problem. In a test plan that says `Status: approved`, each is a
+**warning**, which says the test plan was approved before reasons had kinds and that
+approving it again will refuse it: `validate` passes it, and `check` and `results` do not
+read it. `approve` holds a new approval to the rule (§5.3 step 2).
 
 ## 9. Decisions and their reasons
 
@@ -794,6 +856,53 @@ passes it does not fail, and not silent, so a slip is seen. `check` does not ref
 approved test plan with unanswered questions: it was approved by a person, before 1.5.0 or
 with the flag, and the digest holds what they approved.
 
+**D-30 — A reason starts with a kind of a closed list** (1.6.0). An exclusion is where a gap
+in testing is accepted, and any text passed as its reason: `later` excluded a whole Plan
+(#268). The why stays free text, as only a person can judge it; the kind is what a command
+can count and, for one kind, check. Five kinds name the reasons a team gives: the gap is
+covered elsewhere (`locked-acceptance`, `lower-level`), cannot be tested from outside
+(`not-reachable`, `no-environment`), or is not covered and accepted (`accepted-risk`). The
+form `<kind>: <why>` is the shape of a retired row's `removed: …`, readable in a table cell
+and with no column added (D-5). A reason after the kind is held to the content rule, so
+`accepted-risk: tbd` says nothing, as `tbd` alone does.
+
+**D-31 — Refused in a draft and at a new approval; a warning on an approved test plan**
+(1.6.0). This is the one exception, in this contract, to "a valid file stays valid"
+(`README.md`, stability from 1.0): a draft whose reason has no kind was valid under 1.5.0 and
+is refused from 1.6.0. A draft is not a decision: it is a working file that must pass
+`validate` again to be approved, so refusing it only at `approve`, with a warning before,
+breaks the same files later, after the test-designer's `validate` loop could have fixed
+them. What the rule protects is the decision: **a test plan approved before 1.6.0 stays
+approved**. `check` and `results` do not read the kind, `validate` warns, and `approve` of
+an unchanged one says it is already approved. A new approval, `--reapprove` included, is a
+new decision, and is held to the rule; so is a test plan `source --refresh` returns to
+draft.
+
+**D-32 — `locked-acceptance` is checked against the stored Plan's `Acceptance`** (1.6.0). It
+is the one kind the test repository can check: a Plan approved without
+`Acceptance: required` had no acceptance tests written and locked (`plan-header.md` §5),
+so the claim is false. An empty or absent `Acceptance` reads as `skipped`, as
+`plan-header.md` §5.1 says, and the message names it as a Plan with no recorded decision,
+so the tester is not told of a value the file does not hold. Whether a locked test for the
+excluded id exists is not checked: the test repository cannot read the application's
+without the network (`CLAUDE.md` principle 2).
+
+**D-33 — `accepted-risk` is the tester's, and the guard denies it to an agent** (1.6.0).
+Accepting that an id goes untested is a person's decision (`CLAUDE.md` principle 6), as an
+answer to an open question is (D-28). The test-designer writes a test case and asks under
+`## Open questions` instead; the tester changes the row. The guard compares rows, not lines,
+for the reasons of D-28, and as every rule of §14 it is a convenience against an agent's
+tools: the boundary is that the tester approves the table, with the count of each kind in
+front of them (§5.3 step 4).
+
+**D-34 — No test case is a warning, not a refusal, and `results` says so in its summary**
+(1.6.0). A ticket whose every id is excluded with a true kind can be right: a change of a
+background job no end-to-end test reaches. So `approve` warns and refuses nothing, and the
+counts say why. `results` printed `0 of 0 test cases passed`, which reads as a success; it
+now says `no test case to check` in its summary line and in a warning, and never `passed`.
+Its exit code stays 0, as §15 says: nothing failed, and the warning and the summary carry
+the fact. A script that must fail on it reads the summary.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -815,6 +924,36 @@ sets `Status: draft` again when the source Plan changed after the test plan was 
 (§13.3, D-18), and `invar test-plan diff` says what changed (§16).
 
 ## 11. Version history
+
+**1.6.0 — the kind of an exclusion, and a test plan with no test case (#268).**
+
+- §6.5: a `-` row's reason starts with a kind of a closed list, then why (D-30); §6.6: a
+  retired row's reason has none. §8: each reason without its kind is refused in a draft and
+  a warning on an approved test plan (D-31); `locked-acceptance` is refused unless the stored
+  Plan says `Acceptance: required` (D-32).
+- §5.3: a new approval, `--reapprove` included, holds every reason to its kind; `approve`
+  prints a `Coverage:` line that counts the ids covered and excluded by kind, and warns of a
+  table with no test case (D-34).
+- §15: a test plan with no test case says `no test case to check`, in its summary and in a
+  warning, never `passed`; it still exits 0 (D-34).
+- §14: the guard denies an agent a new `accepted-risk` row (D-33).
+- Examples 12.1, 12.3 and 12.18 give their reasons a kind: `lower-level`, the kind that is
+  true for a Plan approved with `Acceptance: skipped`. 12.2's `Approved-checksum` is
+  regenerated by the real `approve`, from `sha256:a37a8b81…` to `sha256:0a9c500d…`. New
+  examples 12.23 to 12.25.
+
+**Why:** a reason was checked only for being text. One row with `later` excluded a whole
+Plan, and `results` then printed `0 of 0 test cases passed` and exited 0; and
+`covered by the developer's locked acceptance tests` was accepted against a Plan approved
+with `Acceptance: skipped`, as example 12.1 itself showed (#268).
+
+**Compatibility:** **the one exception to "a valid file stays valid"** (D-31): a draft whose
+reason has no kind, valid under 1.5.0, is refused by `validate` and `approve` until the
+reason starts with its kind. A draft is a working file, not a decision; every approved test
+plan stays approved: `check` and `results` read no kind, `validate` passes it with a warning
+per reason, `approve` says it is already approved, and only `--reapprove` or
+`source --refresh`, which start a new approval, hold it to the rule. The output of
+`results` changes for a test plan with no test case, its exit code does not.
 
 **1.5.0 — open questions, answered or accepted at the approval (#267).**
 
@@ -1087,6 +1226,13 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
   its answer unchanged, adding a question with no answer, and removing an answer pass. When
   the guard cannot tell the file the call would leave, the text it writes is read as the
   section itself, and any answer in it is denied: this may over-deny, never under-deny.
+- **An accepted risk** (*new in 1.6.0*, D-33): an edit of a test plan, or the file written
+  for the first time, that would leave a row with id `-` whose reason has the kind
+  `accepted-risk` (§6.5) the file did not have. A row is compared by its cells, each
+  trimmed, so realigning the table passes; so do keeping the tester's row, removing it, and
+  a row of another kind. A row of the table is any line that starts with `|`, read without
+  the rest of §6, so a file that breaks a rule is read too. As for answers, a text the guard
+  cannot place is read alone, and any such row in it is denied.
 - **`.invar/tests/<TICKET>/test-plan.md` whose `Status` cannot be read**, or that is not
   valid UTF-8: every edit. `invar test-plan source` treats such a file as approved (§13.3),
   and the guard does the same, so an edit cannot turn a damaged approved test plan into a
@@ -1156,6 +1302,7 @@ order given (*new in 1.4.0*), then a line per test case:
 
 ```
 results: <TICKET> — <k> of <n> test cases passed, from <r> report(s)[, and it is stale | , <s> of them stale]
+results: <TICKET> — no test case to check: every id of the Plan is excluded, from <r> report(s)[, …]
 test plan: approved <Approved-time>, for <repository>#<pr> at <commit>
 test plan: approved on <Approved-at>, at a time not recorded, for <repository>#<pr> at <commit>
 report: <path>, made <time>
@@ -1183,6 +1330,11 @@ report:` line ends with the clocks' sentence when the report is less than 10 min
 the approval: tests often run on another machine than the approval, such as CI, and a clock
 a few minutes behind dates a run made just after the approval before it (D-26).
 
+**A test plan with no test case** (*new in 1.6.0*, D-34), only rows with id `-` and retired
+rows, has the second summary line, and a warning on stderr, `warning: no test case to check:
+the test plan excludes every id of its Plan, so these reports say nothing about the
+ticket`. Neither says `passed`.
+
 A report of unknown age is a warning on stderr, `warning: …`, before the notes: `the age of
 <path> cannot be checked: <why>, so a run from before the approval counts as a current one`,
 once per report; and for a test plan without `Approved-time`, once in all: `the age of the
@@ -1193,7 +1345,10 @@ records it.
 report even when every test case passed in another (*from 1.4.0*). A warning changes nothing.
 A refusal of 1. or 2. is an
 `error: …` on stderr, and exits 1 as well; a report that was read exits 1 with no `error:` line.
-A test plan with no test case row passes with `0 of 0`.
+A test plan with no test case exits 0, with no stale report, as before 1.6.0: nothing failed,
+and refusing would break a script for a decision the tester made. **A script that reads only
+the exit code cannot tell it from a passing run**: it reads the summary line, or the warning
+(D-34).
 
 ## 16. What `invar test-plan diff` says
 
@@ -1312,7 +1467,7 @@ Approved-checksum:
 | T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |
 | T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |
 | T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |
-| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |
+| -  | AC1.R3         |      |        |            | lower-level: the 404 for another team's order is covered by the application's own request tests | |
 | T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |
 
 ## Notes for the writer
@@ -1356,7 +1511,7 @@ Status: approved
 Approved-by: rade
 Approved-at: 2026-12-21
 Approved-time: 2026-12-21T09:12:05Z
-Approved-checksum: sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594
+Approved-checksum: sha256:0a9c500d14f8b4286d31d5fa7063b7b82414aee8be6fb6e072689f8c5e6d0a64
 ---
 ```
 
@@ -1370,7 +1525,7 @@ Only the table is shown; the header is that of 12.1.
 | id | covers                         | type | area   | level      | test | run |
 |----|--------------------------------|------|--------|------------|------|-----|
 | T1 | AC1, AC1.R1, AC1.R2, AC1.R4    | api  | orders | regression | new  | ci  |
-| -  | AC1.R3, AC2                    |      |        |            | AC2 is the order's state machine, which the developer's locked tests cover through the action; AC1.R3 as in 12.1 | |
+| -  | AC1.R3, AC2                    |      |        |            | lower-level: AC2 is the order's state machine, which the application's own tests cover through the action; AC1.R3 as in 12.1 | |
 | T2 | AC3                            | ui   | orders | smoke      | new  | ci  |
 ```
 
@@ -1607,7 +1762,7 @@ Approved-checksum:
 | T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |
 | T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |
 | T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |
-| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |
+| -  | AC1.R3         |      |        |            | lower-level: the 404 for another team's order is covered by the application's own request tests | |
 | T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |
 | T5 | AC1.R5         | api  | orders | regression | new                           | ci      |
 
@@ -1703,3 +1858,47 @@ Refunds are still open with the team.
 `A:` is inside a sentence, after `plan`, so it is no token; the third's answer is a
 placeholder; the paragraph is prose, read as a question, with a warning that it should be a
 list item (§6.7, D-27). `approve` refuses with `4 open questions have no answer`.
+
+### 12.23 Invalid — one row that excludes the whole Plan with `later`
+
+```markdown
+| id | covers        | type | area | level | test  | run |
+|----|---------------|------|------|-------|-------|-----|
+| -  | AC1, AC2, AC3 |      |      |       | later |     |
+```
+
+**Why invalid:** the reason has no kind (§6.5, §8, D-30). Before 1.6.0 it was valid,
+`approve` recorded it, and `results` said `0 of 0 test cases passed`.
+
+### 12.24 Invalid — `locked-acceptance` against a Plan approved with `Acceptance: skipped`
+
+12.1 with the reason of its `-` row written as:
+
+```markdown
+| -  | AC1.R3         |      |        |            | locked-acceptance: another team's order cannot be reached | |
+```
+
+**Why invalid:** the stored Plan of 12.12 is approved with `Acceptance: skipped`, so no
+locked acceptance tests were written for it (D-32). `validate` names the value it found, at
+the row's line. Against a Plan approved with `Acceptance: required` the same row is valid.
+
+### 12.25 Valid — no test case, approved and reported
+
+```markdown
+| id | covers        | type | area | level | test | run |
+|----|---------------|------|------|-------|------|-----|
+| -  | AC1, AC2, AC3 |      |      |       | accepted-risk: the cancel is used by two internal people | |
+```
+
+`validate` passes it. `invar test-plan approve SHOP-214`, run by the tester, prints after
+the coverage of each id:
+
+```
+Coverage: 0 ids covered, 10 excluded (10 accepted-risk)
+
+warning: SHOP-214 has no test case: every id of the Plan is excluded, so no end-to-end test will be written or run for it
+```
+
+then the result. `invar test-plan results SHOP-214 --results results/junit.xml` prints
+`results: SHOP-214 — no test case to check: every id of the Plan is excluded, from 1 report`,
+the warning of §15 step 5 on stderr, and exits 0 (D-34).
