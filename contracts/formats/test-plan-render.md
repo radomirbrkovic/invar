@@ -1,6 +1,6 @@
 # Contract: the test plan render
 
-**Version:** 1.2.0 — the open questions, and how many an approval accepted; see §11
+**Version:** 1.3.0 — a test plan with no test case, and the kinds of a reason; see §11
 **Status:** stable
 **Stability:** a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #235 (test plans in a viewer); builds on `test-plan.md` (the test plan, its
@@ -59,7 +59,7 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 
 | Key | Type | Holds |
 |---|---|---|
-| `render` | string | `"1.2.0"`: the version of this contract. Always first |
+| `render` | string | `"1.3.0"`: the version of this contract. Always first |
 | `ticket` | string | The ticket the command was given: the directory's name |
 | `path` | string | The test plan, relative to the project root, with `/` |
 | `state` | string | §4.1 |
@@ -228,7 +228,7 @@ With `--results`, `results` is an object:
 | `passed` | number or null | How many test cases passed |
 | `total` | number or null | How many test cases there are |
 | `notes` | array of strings | What `results` prints on stderr as `note: …`, each once, without `note: ` |
-| `warnings` | array of strings | What `results` prints on stderr as `warning: …`, each once, without `warning: `: why an age cannot be checked. *New in 1.1.0* |
+| `warnings` | array of strings | What `results` prints on stderr as `warning: …`, each once, without `warning: `: why an age cannot be checked (*new in 1.1.0*), and that there is no test case to check (*from 1.3.0*) |
 | `withheld` | string or null | Why the reports were not read; null when they were |
 
 A report of `report_files` (*new in 1.1.0*), by `results`' own computation (`test-plan.md` §15
@@ -239,6 +239,11 @@ step 2a):
 | `path` | string | The report as `results` names it: relative to the project root, with `/`, when it is under it; else the path given, made absolute |
 | `time` | string or null | When it was made (`test-results.md` §2.5), in UTC, `YYYY-MM-DDThh:mm:ssZ`; null when unknown |
 | `state` | string | `"fresh"`, `"stale"` or `"unknown"`: its age against `approved_time` |
+
+**A test plan with no test case** (*from 1.3.0*, `test-plan.md` §15 step 5): `summary` is
+`results: <TICKET> — no test case to check: every id of the Plan is excluded, from …`,
+`passed` and `total` are `0`, and `warnings` says so. No string says `passed`; a viewer shows
+it as nothing to check, never as passed.
 
 `passed` and every row's `result` count no stale report: a row whose only test is in one is
 `"not run (stale report)"`, never `"passed"`. A viewer shows a `"stale"` report as not counted,
@@ -281,7 +286,7 @@ Refused only when there is no project root or `invar.yaml` cannot be read. It pr
 
 | Key | Type | Holds |
 |---|---|---|
-| `list` | string | `"1.2.0"`, the version of this contract. Always first |
+| `list` | string | `"1.3.0"`, the version of this contract. Always first |
 | `tests_section` | object | `{ "state", "problems" }`, below |
 | `test_plans` | array | One object per test plan, below |
 
@@ -339,7 +344,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
 
 ```json
 {
-  "render": "1.2.0",
+  "render": "1.3.0",
   "ticket": "SHOP-214",
   "path": ".invar/tests/SHOP-214/test-plan.md",
   "state": "approved",
@@ -349,8 +354,8 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
   "approved_time": "2026-12-21T09:12:05Z",
   "accepted_open_questions": null,
   "checksum": {
-    "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
-    "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
+    "recorded": "sha256:0a9c500d14f8b4286d31d5fa7063b7b82414aee8be6fb6e072689f8c5e6d0a64",
+    "current": "sha256:0a9c500d14f8b4286d31d5fa7063b7b82414aee8be6fb6e072689f8c5e6d0a64"
   },
   "source": {
     "named": {
@@ -368,7 +373,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
   },
   "problems": [],
   "warnings": [],
-  "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
+  "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | lower-level: the 404 for another team's order is covered by the application's own request tests | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
   "tests_dir": "tests",
   "rows": [
     {
@@ -480,9 +485,9 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
       "type": "",
       "area": "",
       "level": "",
-      "test": "covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session",
+      "test": "lower-level: the 404 for another team's order is covered by the application's own request tests",
       "run": "",
-      "reason": "covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session",
+      "reason": "lower-level: the 404 for another team's order is covered by the application's own request tests",
       "extends": null,
       "found": [],
       "result": null
@@ -550,6 +555,14 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
 ```
 
 ## 11. Version history
+
+**1.3.0** — a test plan with no test case, and the kinds of a reason (#268, `test-plan.md`
+1.6.0): `results.summary` and `results.warnings` for a test plan with no test case (§6); the
+reason of an excluded row now starts with its kind (`test-plan.md` §6.5), which `reason` and
+`test` carry as written, and `problems` and `warnings` carry what `validate` says of it.
+*Why:* `0 of 0 test cases passed` read as a success. *Compatibility:* no key added, renamed or
+changed in type. The list document changes only its version. Example §10 has the reason of
+`test-plan.md` 12.1 with its kind, and the approval digest of 12.2 that follows from it.
 
 **1.2.0** — the open questions (#267): `accepted_open_questions` and `open_questions`
 (`test-plan.md` 1.5.0 §6.7). *Why:* a tester approving from a viewer must see the questions

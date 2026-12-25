@@ -1,5 +1,5 @@
 // The documents `invar test-plan render --json` and `invar test-plan list --json`
-// print: contracts/formats/test-plan-render.md 1.2.0. The extension reads them and
+// print: contracts/formats/test-plan-render.md 1.3.0. The extension reads them and
 // nothing else about a test plan; every value it shows is one of these fields. A key
 // new in 1.1.0 or 1.2.0 is optional here: an earlier CLI does not write it.
 

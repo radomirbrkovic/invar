@@ -279,7 +279,7 @@ fn render_lists_every_kind_of_row() {
         excluded["reason"]
             .as_str()
             .unwrap()
-            .starts_with("covered by")
+            .starts_with("lower-level: ")
     );
     assert_eq!(excluded["type"], "");
     let t3 = row(&rendered, "T3");
@@ -720,4 +720,46 @@ fn the_open_questions_are_rendered_with_their_lines_and_whether_answered() {
     let rendered = json(&render(&project, &[]));
     assert_eq!(rendered["state"], "approved");
     assert_eq!(rendered["accepted_open_questions"], 1);
+}
+
+#[test]
+fn a_test_plan_with_no_test_case_renders_no_test_case_to_check_and_never_passed() {
+    // 12.1 with every id excluded, approved by the real command (test-plan.md §15, 1.6.0).
+    let draft = example("12.1");
+    let start = draft.find("| id |").unwrap();
+    let end = draft.find("\n\n## Notes").unwrap();
+    let table = "| id | covers        | type | area | level | test | run |\n\
+                 |----|---------------|------|------|-------|------|-----|\n\
+                 | -  | AC1, AC2, AC3 |      |      |       | accepted-risk: two internal users |     |";
+    let project = with_test_plan(&format!("{}{table}{}", &draft[..start], &draft[end..]));
+    project
+        .invar(&["test-plan", "approve", "SHOP-214"])
+        .success();
+    project.write(
+        "r.xml",
+        "<testsuites><testsuite name=\"none\"></testsuite></testsuites>\n",
+    );
+    let rendered = json(&render(&project, &["--results", "r.xml"]));
+    let results = &rendered["results"];
+    assert_eq!(
+        results["summary"],
+        "results: SHOP-214 — no test case to check: every id of the Plan is excluded, from 1 report"
+    );
+    assert_eq!(results["passed"], 0);
+    assert_eq!(results["total"], 0);
+    let warnings = results["warnings"].as_array().unwrap();
+    assert!(
+        warnings.iter().any(|w| w
+            .as_str()
+            .unwrap()
+            .starts_with("no test case to check: the test plan excludes every id")),
+        "{warnings:?}"
+    );
+    // No value says `passed`: only the key `passed`, a number, has the word.
+    assert!(!results["summary"].as_str().unwrap().contains("passed"));
+    assert!(
+        warnings
+            .iter()
+            .all(|w| !w.as_str().unwrap().contains("passed"))
+    );
 }

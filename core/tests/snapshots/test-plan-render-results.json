@@ -1,5 +1,5 @@
 {
-  "render": "1.2.0",
+  "render": "1.3.0",
   "ticket": "SHOP-214",
   "path": ".invar/tests/SHOP-214/test-plan.md",
   "state": "approved",
@@ -9,8 +9,8 @@
   "approved_time": "2026-12-21T09:12:05Z",
   "accepted_open_questions": null,
   "checksum": {
-    "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
-    "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
+    "recorded": "sha256:0a9c500d14f8b4286d31d5fa7063b7b82414aee8be6fb6e072689f8c5e6d0a64",
+    "current": "sha256:0a9c500d14f8b4286d31d5fa7063b7b82414aee8be6fb6e072689f8c5e6d0a64"
   },
   "source": {
     "named": {
@@ -28,7 +28,7 @@
   },
   "problems": [],
   "warnings": [],
-  "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
+  "body": "## Test cases\n\n| id | covers         | type | area   | level      | test                          | run     |\n|----|----------------|------|--------|------------|-------------------------------|---------|\n| T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |\n| T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |\n| T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |\n| -  | AC1.R3         |      |        |            | lower-level: the 404 for another team's order is covered by the application's own request tests | |\n| T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |\n\n## Notes for the writer\n- T1 creates an unpaid order through the API and cancels it from the order page; the\n  stock is read back through the API, not from the page.\n- T2 pays its order first, then sends the cancel request through the API: the order page\n  shows no Cancel button for a paid order, so there is nothing to press.\n- T3 extends the existing cancel spec with a shipped order; reuse its `shippedOrder`\n  fixture.\n\n## Open questions\n- None.\n",
   "tests_dir": "tests",
   "rows": [
     {
@@ -140,9 +140,9 @@
       "type": "",
       "area": "",
       "level": "",
-      "test": "covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session",
+      "test": "lower-level: the 404 for another team's order is covered by the application's own request tests",
       "run": "",
-      "reason": "covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session",
+      "reason": "lower-level: the 404 for another team's order is covered by the application's own request tests",
       "extends": null,
       "found": [],
       "result": null

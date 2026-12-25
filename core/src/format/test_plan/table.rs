@@ -292,8 +292,8 @@ fn read_row(line: usize, cells: &[String], found: &mut Diagnostics) -> Option<Ro
             found.at(
                 line,
                 "a row with id `-` gives its reason in the `test` cell: why these ids are \
-                 not covered, such as `covered by the developer's locked acceptance tests`; \
-                 a placeholder (`TBD`, `n/a`, `_none_`) is not a reason (test-plan.md §6.5)",
+                 not covered, such as `lower-level: the application's request tests cover \
+                 it`; a placeholder (`TBD`, `n/a`, `_none_`) is not a reason (test-plan.md §6.5)",
             );
         }
     }

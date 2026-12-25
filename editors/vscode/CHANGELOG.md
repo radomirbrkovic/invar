@@ -8,6 +8,13 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **A test plan with no test case is not shown as passed** (#268). With an `invar`
+  that writes render 1.3.0, the preview shows `results`' own summary,
+  `no test case to check: every id of the Plan is excluded`, and its warning, under the
+  results; nothing is shown as passed. The warnings under the results are no longer
+  styled as age warnings only. An excluded row's reason starts with its kind, such as
+  `lower-level: …`, shown as written.
+
 - **Open questions in the test plan's preview** (#267). Each question of the test
   plan's `## Open questions` is listed at its line, **answered** or **unanswered**,
   as `invar test-plan approve` reads it, above the buttons. While one has no

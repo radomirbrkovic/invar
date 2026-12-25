@@ -129,12 +129,12 @@ ul.tests { margin: 0; padding-left: 18px; }
 .row-retired th { text-decoration: line-through; }
 ul.reports { margin: 4px 0 8px; padding-left: 18px; }
 .stale-reports,
-ul.age-warnings {
+ul.results-warnings {
   border-left: 3px solid var(--vscode-editorWarning-foreground, #bf8803);
   padding: 4px 12px;
   margin: 8px 0;
 }
-ul.age-warnings { padding-left: 28px; color: var(--vscode-editorWarning-foreground, #bf8803); }
+ul.results-warnings { padding-left: 28px; color: var(--vscode-editorWarning-foreground, #bf8803); }
 .row-retired td, .row-retired th { color: var(--vscode-descriptionForeground); }
 .row-excluded td, .row-excluded th { color: var(--vscode-descriptionForeground); }
 .test-plan-actions .action { margin: 8px 0; }

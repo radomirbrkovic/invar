@@ -1021,7 +1021,7 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
    approval, is refused. Then the **test-designer** agent writes the draft
    `.invar/tests/SHOP-214/test-plan.md`: one or a few test cases per criterion, the main
    behavior and not every edge case, reusing existing tests where they fit, and a `-` row
-   with a reason for each id it leaves out. It runs `invar test-plan validate` until every
+   with a reason for each id it leaves out ([excluding an id](#excluding-an-id)). It runs `invar test-plan validate` until every
    id of the Plan is covered or excluded and every value is on its list. Questions it
    could not settle are in the test plan's `## Open questions`, each with what the draft
    assumed meanwhile, as `- Q: Is a refund expected on cancel? Assumed: no.`; `validate`
@@ -1030,15 +1030,18 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
 
    **Do this before `/invar:done`.** `done` removes the Plan in the same pull request, so
    after it the head commit has no Plan, and the command says so and stops.
-2. **Read the test plan.** Change what you want: edit it, or ask the session to.
+2. **Read the test plan.** Change what you want: edit it, or ask the session to. Check
+   each `-` row's kind: it is what you accept as the reason an id has no end-to-end test.
    **Answer each open question** in the file, after `A:` at the end of its line:
    `- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.` The
    answer is yours: an agent is denied writing one. `A:` counts at the start of a line or
    after a sentence ends (`.`, `?`, `!` or `)`), so `plan A: the cheapest one` inside a
    question is no answer; nor are `A: TODO` or an empty `A:`.
 3. **`/invar:test-approve SHOP-214`**. It shows the table and, for each criterion, case and
-   transition of the Plan, the test cases that cover it or why it is excluded, and each
-   open question with its line, answered or not; then records your approval. While a
+   transition of the Plan, the test cases that cover it or why it is excluded, a count
+   such as `Coverage: 9 ids covered, 1 excluded (1 lower-level)`, and each open question
+   with its line, answered or not; then records your approval. A test plan with no test
+   case at all is a warning before the result. While a
    question has no answer it records nothing and says which. To approve with the
    assumptions as written, run `/invar:test-approve SHOP-214 --accept-open-questions`:
    the header records how many you accepted, as `Accepted-open-questions`, and the
@@ -1166,6 +1169,30 @@ checksums; under a draft, `/invar:test-plan` stores it as before. Running it wit
 link restores a stored Plan that was deleted or damaged. After `/invar:done` the pull
 request's head has no Plan, so `--refresh` stops there too: refresh before the cycle is
 closed.
+
+#### Excluding an id
+
+A row with id `-` leaves ids of the Plan out of the end-to-end tests. Its `test` cell
+starts with the kind of reason, then says why in words:
+
+| Kind | What it claims |
+|---|---|
+| `locked-acceptance` | The application's locked acceptance tests cover it. `validate` refuses it unless the stored Plan says `Acceptance: required`: with `skipped`, or no value, none were written |
+| `lower-level` | The application's own unit or integration tests cover it |
+| `not-reachable` | It cannot be reached from outside the application |
+| `no-environment` | There is no environment or test data to test it in |
+| `accepted-risk` | It is not tested, and you accept that. Only you write it: an agent is denied the row, and the test-designer asks under `## Open questions` instead |
+
+```markdown
+| -  | AC1.R3 |  |  |  | lower-level: the 404 for another team's order is covered by the application's own request tests | |
+```
+
+`validate` refuses a reason with no kind, a kind not on the list, or nothing after it
+(`accepted-risk: tbd`), at its line. A test plan approved before reasons had kinds stays
+approved: `check` and `results` are unchanged, `validate` warns, and only a new approval
+(`--reapprove`, or after a refresh) asks for the kinds. A retired row's reason
+(`removed: …`) has no kind. When every id is excluded, `approve` warns, and `results` says
+`no test case to check` instead of a count, and exits 0.
 
 ### In VS Code
 

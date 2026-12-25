@@ -4914,3 +4914,59 @@ fn every_invar_command_and_flag_in_the_review_skills_blocks_exists() {
     }
     assert_eq!(checked, 2, "the worktree and payload commands");
 }
+
+// --- The kind of an exclusion (#268) ------------------------------------------------------
+
+#[test]
+fn the_test_designer_gives_each_reason_a_kind_and_never_accepts_a_risk() {
+    let (_, body) = frontmatter("agents/test-designer.md");
+    let flat = one_line(&body);
+    for kind in [
+        "locked-acceptance",
+        "lower-level",
+        "not-reachable",
+        "no-environment",
+    ] {
+        assert!(flat.contains(&format!("`{kind}: …`")), "{kind}");
+    }
+    assert!(flat.contains(
+        "Only when the header of `source.md` says `Acceptance: required`; with `skipped`, or no \
+         value, none were written, and `validate` refuses it."
+    ));
+    assert!(flat.contains("**Never write `accepted-risk`**"));
+    assert!(flat.contains("- Q: May AC3 be left untested as an accepted risk?"));
+    assert!(
+        flat.contains(
+            "**Accept a risk**: never write a `-` row whose reason is `accepted-risk: …`"
+        )
+    );
+    assert!(flat.contains(
+        "a `-` row whose reason has no kind of the list, written before kinds existed, gets one"
+    ));
+}
+
+#[test]
+fn the_test_designers_example_reason_has_the_kind_its_plan_allows() {
+    // The draft the designer learns from validates against the stored Plan of 12.12, which
+    // was approved with `Acceptance: skipped`: its reason is `lower-level`, never
+    // `locked-acceptance` (test-plan.md §6.5, D-32).
+    let draft = markdown_example("agents/test-designer.md");
+    assert!(draft.contains("| lower-level: "), "{draft}");
+    assert!(!draft.contains("locked-acceptance"));
+    let (dir, _) = test_repository();
+    fs::write(
+        dir.path().join(".invar/tests/SHOP-214/test-plan.md"),
+        &draft,
+    )
+    .unwrap();
+    let out = invar_in(dir.path(), &["test-plan", "validate", "SHOP-214"]);
+    assert!(out.contains("ok: "), "{out}");
+    let locked = draft.replace("| lower-level: ", "| locked-acceptance: ");
+    fs::write(
+        dir.path().join(".invar/tests/SHOP-214/test-plan.md"),
+        locked,
+    )
+    .unwrap();
+    let out = invar_in(dir.path(), &["test-plan", "validate", "SHOP-214"]);
+    assert!(out.contains("`Acceptance: skipped`"), "{out}");
+}

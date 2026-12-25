@@ -142,7 +142,7 @@ function reports(r: NonNullable<TestPlanRender["results"]>): string {
   return (
     stale +
     (items.length === 0 ? "" : `<ul class="reports">${items.join("")}</ul>`) +
-    (warned === "" ? "" : `<ul class="age-warnings">${warned}</ul>`)
+    (warned === "" ? "" : `<ul class="results-warnings">${warned}</ul>`)
   );
 }
 

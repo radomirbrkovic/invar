@@ -4078,3 +4078,26 @@ and keep the tester's answers.
 `- Q: … Assumed: …` form and never writes `A:`, and whether the e2e-writer follows an
 accepted assumption and names it in its answer. `plugin_prompts.rs` checks only that the
 prompts say so.
+
+## 36. The kind of an exclusion (#268)
+
+**Why.** A `-` row's reason was checked only for being text: one row with `later` excluded
+a whole Plan, and `covered by the developer's locked acceptance tests` passed against a Plan
+approved with `Acceptance: skipped`. The prompt's own example was that pair. From
+`test-plan.md` 1.6.0 a reason starts with a kind of a closed list, `validate` refuses one
+without it in a draft, and checks `locked-acceptance` against the stored Plan's `Acceptance`.
+
+**What the prompt says.** `agents/test-designer.md` lists four kinds with what each claims,
+reads `Acceptance:` in `source.md` before `locked-acceptance`, and never writes
+`accepted-risk`: it writes the test case and asks under `## Open questions` instead. On a
+refresh it gives a kind to a row written before kinds existed. Its example now excludes
+`AC1.R3` as `lower-level`, the kind that is true for a Plan approved with
+`Acceptance: skipped`; `plugin_prompts.rs` runs it through the real `validate`, and the same
+row as `locked-acceptance` through the refusal.
+
+**Why a hook too.** Accepting a risk is a person's decision (`CLAUDE.md` principle 6).
+`invar plan guard` denies an agent an edit that leaves an `accepted-risk` row the file did
+not have, compared by cells as D-28 compares answers (`test-plan.md` §14, D-33).
+
+**Not exercised yet on a real ticket:** whether the test-designer picks a true kind, reads
+`Acceptance:` before `locked-acceptance`, and asks instead of excluding.

@@ -84,7 +84,7 @@ fn contract_12_1_a_draft() {
     assert_eq!(ids, ["T1", "T2", "T3", "-", "T4"]);
     let excluded = &plan.rows()[3];
     assert_eq!(excluded.covers[0].to_string(), "AC1.R3");
-    assert!(excluded.test.starts_with("covered by the developer's"));
+    assert!(excluded.test.starts_with("lower-level: the 404"));
     assert_eq!(
         plan.rows()[2].extends(),
         Some("tests/orders/cancel.spec.ts")

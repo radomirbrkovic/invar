@@ -3,7 +3,9 @@
 
 use crate::diagnostics::Diagnostics;
 use crate::format::config::{Config, TESTS_SECTION_EXAMPLE};
-use crate::format::test_plan::{SOURCE_CHECKSUM, SOURCE_KEYS as KEYS, TestPlan};
+use crate::format::plan::{Acceptance, Plan, says_something};
+use crate::format::test_plan::exclusion::{KINDS, KindProblem, LOCKED_ACCEPTANCE, kind_of};
+use crate::format::test_plan::{RowId, SOURCE_CHECKSUM, SOURCE_KEYS as KEYS, Status, TestPlan};
 use crate::fs::ProjectRoot;
 
 use super::{Paths, Problems, ReadError, Stored, coverage, read_text, stored};
@@ -63,12 +65,34 @@ pub fn validate(root: &ProjectRoot, config: &Config, paths: &Paths) -> Report {
             against_source(plan, stored, &mut found);
             coverage::against_plan(plan, &stored.plan.criteria(), &mut found);
         }
+        // The kinds of the `-` rows (§6.5, *from 1.6.0*): refused in a draft; on a test plan
+        // approved before 1.6.0, a warning, until it is approved again (D-31).
+        let mut kinds = Diagnostics::new();
+        exclusions(plan, stored.as_ref().map(|s| &s.plan), &mut kinds);
+        let approved = plan.header().status == Status::Approved;
         if let Some(tests) = tests {
             coverage::against_lists(plan, tests, &mut found);
+        }
+        if !approved {
+            found.extend(std::mem::take(&mut kinds));
         }
         problems.add(&paths.test_plan, found);
 
         let mut warned = Diagnostics::new();
+        if approved {
+            for problem in kinds.iter() {
+                let message = format!(
+                    "warning: {}. The test plan was approved before reasons had kinds \
+                     (test-plan.md 1.6.0, D-31), so this refuses nothing now; approving it \
+                     again will refuse it",
+                    problem.message
+                );
+                match problem.line {
+                    Some(line) => warned.at(line, message),
+                    None => warned.general(message),
+                }
+            }
+        }
         coverage::missing_tests(plan, root, &mut warned);
         unanswered(plan, &paths.ticket, &mut warned);
         warnings.add(&paths.test_plan, warned);
@@ -117,6 +141,60 @@ pub(super) fn against_source(plan: &TestPlan, stored: &Stored, found: &mut Diagn
             );
         }
     }
+}
+
+/// The reason of each row with id `-` against §6.5's kinds, and `locked-acceptance` against
+/// the stored Plan's `Acceptance`, when it is stored (*from 1.6.0*, D-30, D-32).
+pub(super) fn exclusions(plan: &TestPlan, source: Option<&Plan>, found: &mut Diagnostics) {
+    let listed = KINDS
+        .iter()
+        .map(|kind| format!("`{kind}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    for row in plan.rows().iter().filter(|row| row.id == RowId::Excluded) {
+        // A reason that says nothing is §6.5's content rule, already reported.
+        if !says_something(&row.test) {
+            continue;
+        }
+        let problem = match kind_of(&row.test) {
+            Ok(kind) if kind == LOCKED_ACCEPTANCE => source.and_then(locked_without_tests),
+            Ok(_) => None,
+            Err(KindProblem::NoKind) => Some(format!(
+                "the reason of a row with id `-` starts with its kind, one of {listed}, then \
+                 `: ` and why in words, such as `lower-level: the application's request tests \
+                 cover it`; found `{}` (test-plan.md §6.5)",
+                row.test
+            )),
+            Err(KindProblem::Unknown(word)) => Some(format!(
+                "`{word}` is not a kind of exclusion: the reason starts with one of {listed}, \
+                 written exactly, then `: ` and why in words (test-plan.md §6.5)"
+            )),
+            Err(KindProblem::NoText(kind)) => Some(format!(
+                "`{kind}:` gives no reason after its kind: write why in words after `{kind}: `; \
+                 a placeholder (`TBD`, `n/a`, `_none_`) is not a reason (test-plan.md §6.5)"
+            )),
+        };
+        if let Some(problem) = problem {
+            found.at(row.line, problem);
+        }
+    }
+}
+
+/// Why `locked-acceptance` is false against `source`: no locked acceptance tests were
+/// written for a Plan approved without `Acceptance: required` (§6.5, D-32).
+fn locked_without_tests(source: &Plan) -> Option<String> {
+    let found = match source.header().acceptance {
+        Some(Acceptance::Required) => return None,
+        Some(Acceptance::Skipped) => "the stored Plan says `Acceptance: skipped`".to_owned(),
+        None => "the stored Plan has no recorded acceptance decision (`Acceptance` is empty: \
+                 approved before plan-header.md 1.7.0, read as `skipped`)"
+            .to_owned(),
+    };
+    Some(format!(
+        "`{LOCKED_ACCEPTANCE}` says the application's locked acceptance tests cover these ids, \
+         and {found}: none were written. Choose the kind that is true, such as `lower-level` \
+         when the application's own tests cover them (test-plan.md §6.5, D-32)"
+    ))
 }
 
 /// Read the test plan of `paths`, checking §4 to §7 and its ticket against its directory.

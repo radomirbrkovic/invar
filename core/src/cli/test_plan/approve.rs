@@ -74,6 +74,10 @@ fn approve(args: Args) -> Result<()> {
             print_problems(&report.warnings, &cwd);
             return Err(ApproveError::Invalid(report).into());
         }
+        Err(ApproveError::Reasons(report)) => {
+            print_problems(&report.problems, &cwd);
+            return Err(ApproveError::Reasons(report).into());
+        }
         Err(err) => return Err(err.into()),
     };
 
@@ -110,11 +114,19 @@ fn approve(args: Args) -> Result<()> {
         println!("  {line}");
     }
     println!();
+    println!("{}\n", pending.coverage_summary());
 
     print_questions(&paths.ticket, &shown, pending.questions());
     if pending.nothing_to_accept() {
         println!(
             "note: no open question is unanswered; `--accept-open-questions` accepts nothing\n"
+        );
+    }
+    if pending.has_no_test_case() {
+        println!(
+            "warning: {} has no test case: every id of the Plan is excluded, so no end-to-end \
+             test will be written or run for it\n",
+            paths.ticket
         );
     }
 

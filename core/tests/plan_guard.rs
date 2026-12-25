@@ -1871,3 +1871,79 @@ fn the_e2e_writer_is_denied_the_approved_test_plan_and_the_stored_plan() {
         .code(2);
     }
 }
+
+// --- an accepted risk is the tester's (#268, test-plan.md §14, D-33) ----------------------
+
+/// The `-` row of example 12.1, as written there.
+const EXCLUDED_ROW: &str = "| -  | AC1.R3         |      |        |            | lower-level: the 404 \
+                            for another team's order is covered by the application's own request \
+                            tests | |";
+
+#[test]
+fn an_agent_may_not_exclude_ids_as_an_accepted_risk() {
+    let draft = test_plan_example("12.1");
+    assert!(draft.contains(EXCLUDED_ROW));
+    let project = with_test_plan(&draft);
+    let risk = "| -  | AC1.R3         |      |        |            | accepted-risk: rare | |";
+    // Its kind changed, a new row, and a whole file.
+    guard(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        EXCLUDED_ROW,
+        risk,
+    ))
+    .code(2)
+    .stderr(contains("excludes ids as an accepted risk"))
+    .stderr(contains("the tester's decision"))
+    .stderr(contains(
+        "- Q: May AC3 be left untested as an accepted risk?",
+    ));
+    guard(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        EXCLUDED_ROW,
+        &format!("{EXCLUDED_ROW}\n| - | AC3 | | | | accepted-risk: two users | |"),
+    ))
+    .code(2)
+    .stderr(contains("accepted-risk: two users"));
+    guard(write_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        &draft.replace(EXCLUDED_ROW, risk),
+    ))
+    .code(2);
+    // A fragment the guard cannot place is read alone.
+    guard(edit_with(
+        &project.root(),
+        &project.path(".invar/tests/SHOP-216/test-plan.md"),
+        "x",
+        risk,
+    ))
+    .code(2);
+}
+
+#[test]
+fn an_agent_keeps_the_testers_accepted_risk_and_writes_other_kinds() {
+    let risk = "| -  | AC1.R3         |      |        |            | accepted-risk: rare | |";
+    let project = with_test_plan(&test_plan_example("12.1").replace(EXCLUDED_ROW, risk));
+    // The tester's row kept, realigned, while another row changes.
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        risk,
+        "| - | AC1.R3 | | | | accepted-risk: rare | |",
+    ));
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "| T4 |",
+        "| T4  |",
+    ));
+    // Removing it, and writing another kind.
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        risk,
+        "| -  | AC1.R3 |  |  |  | not-reachable: only the scheduler calls it | |",
+    ));
+}

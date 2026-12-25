@@ -418,7 +418,7 @@ fn claims_of<'t, 'a>(
 /// test cases are not matched: a row whose only tests are in one is `not run (stale
 /// report)`, and what they would say otherwise is not noted.
 pub fn outcome(ticket: &str, rows: &[Row], reports: &[ReadReport], approval: Approval) -> Rows {
-    let (dated, report_lines, warnings) = date(ticket, reports, approval);
+    let (dated, report_lines, mut warnings) = date(ticket, reports, approval);
     let counted = reports
         .iter()
         .zip(&dated)
@@ -515,11 +515,26 @@ pub fn outcome(ticket: &str, rows: &[Row], reports: &[ReadReport], approval: App
     };
     let mut preamble = vec![approval_line(approval)];
     preamble.extend(report_lines);
-    Rows {
-        summary: format!(
+    // A test plan with no test case says so, and never `passed` (§15 step 5, *from 1.6.0*):
+    // `0 of 0 passed` read as a success.
+    let summary = if total == 0 {
+        warnings.push(
+            "no test case to check: the test plan excludes every id of its Plan, so these \
+             reports say nothing about the ticket"
+                .to_owned(),
+        );
+        format!(
+            "results: {ticket} — no test case to check: every id of the Plan is excluded, from \
+             {count} {noun}{of_them}"
+        )
+    } else {
+        format!(
             "results: {ticket} — {passed} of {total} test cases passed, from {count} \
              {noun}{of_them}"
-        ),
+        )
+    };
+    Rows {
+        summary,
         rows: out,
         notes,
         warnings,
@@ -944,7 +959,7 @@ mod tests {
     }
 
     #[test]
-    fn other_tickets_are_not_read_and_an_empty_table_passes() {
+    fn other_tickets_are_not_read_and_a_table_with_no_test_case_says_so_and_exits_0() {
         let got = lines(&[
             case(
                 "SHOP-300 T1: cancels [AC1.R1, AC2.T1]",
@@ -968,9 +983,14 @@ mod tests {
         );
         assert_eq!(
             got.lines[0],
-            "results: SHOP-214 — 0 of 0 test cases passed, from 2 reports"
+            "results: SHOP-214 — no test case to check: every id of the Plan is excluded, from \
+             2 reports"
         );
+        assert!(!got.lines.iter().any(|line| line.contains("passed")));
         assert!(got.passed);
+        assert_eq!(got.warnings.len(), 1, "{:?}", got.warnings);
+        assert!(got.warnings[0].starts_with("no test case to check"));
+        assert!(!got.warnings[0].contains("passed"));
     }
 
     // --- the age of a report (§15 step 3, *from 1.4.0*) -----------------------------
