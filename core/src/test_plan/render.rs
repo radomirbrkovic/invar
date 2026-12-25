@@ -30,7 +30,7 @@ use super::validate::validate;
 use super::{Paths, Problems, ReadError, read_text};
 
 /// The version of the contract this module writes.
-pub const VERSION: &str = "1.2.0";
+pub const VERSION: &str = "1.3.0";
 
 /// The render of one test plan (§3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

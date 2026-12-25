@@ -508,6 +508,22 @@ fn judge_test_plan(
             .map(|fragment| test_plan::open_question_answers(fragment, true))
             .unwrap_or_default(),
     };
+    // A row with id `-` of the kind `accepted-risk` the file did not have (§14, D-33).
+    let risks = match &after_text {
+        Some(after) => {
+            let had = text
+                .as_deref()
+                .map(test_plan::exclusion::accepted_risks)
+                .unwrap_or_default();
+            test_plan::exclusion::accepted_risks(after)
+                .into_iter()
+                .filter(|row| !had.contains(row))
+                .collect::<Vec<_>>()
+        }
+        None => fragment_text(payload)
+            .map(test_plan::exclusion::accepted_risks)
+            .unwrap_or_default(),
+    };
     let written = match after_text {
         Some(after) => {
             let after = TestPlan::check(&after);
@@ -531,11 +547,14 @@ fn judge_test_plan(
         None => approval_in_fragment(payload, &test_plan::WRITTEN_BY_APPROVE),
     };
     if written.is_empty() {
-        return match answers.first() {
-            None => Verdict::Pass,
-            Some(answer) => Verdict::Deny {
+        return match (answers.first(), risks.first()) {
+            (Some(answer), _) => Verdict::Deny {
                 reason: answer_reason(relative, ticket, answer),
             },
+            (None, Some(row)) => Verdict::Deny {
+                reason: risk_reason(relative, ticket, row),
+            },
+            (None, None) => Verdict::Pass,
         };
     }
     let noun = if written.len() == 1 { "it" } else { "them" };
@@ -561,6 +580,19 @@ fn answer_reason(relative: &Path, ticket: &str, answer: &str) -> String {
          Write the question as `- Q: … Assumed: …`, with what you assume meanwhile, and \
          leave the `A:` to the tester. Only the tester approves the test plan, with \
          `/invar:test-approve {ticket}`",
+        relative.display()
+    )
+}
+
+/// Why an agent may not exclude ids as an accepted risk (test-plan.md §14, D-33).
+fn risk_reason(relative: &Path, ticket: &str, row: &str) -> String {
+    let row = row.replace('|', " | ");
+    format!(
+        "this would add a row that excludes ids as an accepted risk, `| {row} |`, to {}. \
+         Accepting that an id goes untested is the tester's decision, not an agent's. Write \
+         a test case for it, and ask under `## Open questions`, such as `- Q: May AC3 be left \
+         untested as an accepted risk? Assumed: no, T4 tests it.`; the tester changes the row \
+         if they accept it, and approves with `/invar:test-approve {ticket}`",
         relative.display()
     )
 }

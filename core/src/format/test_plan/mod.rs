@@ -1,6 +1,6 @@
 //! The test plan: `.invar/tests/<TICKET>/test-plan.md` in a test repository.
 //!
-//! Implements `contracts/formats/test-plan.md` v1.5.0; section numbers and decision ids
+//! Implements `contracts/formats/test-plan.md` v1.6.0; section numbers and decision ids
 //! below (`§6.4`, `D-7`) point into it. This module reads one file, checks every rule
 //! that can be checked from the file alone (§4 to §7), and writes the approval back
 //! byte for byte. What a test plan is checked against, its source Plan and the lists of
@@ -9,6 +9,7 @@
 //! The header is read as the Plan's is (`format::header`): every line kept verbatim, so
 //! an approval changes five values and nothing else (§5.3).
 
+pub mod exclusion;
 mod questions;
 mod source;
 mod table;

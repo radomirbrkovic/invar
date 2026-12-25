@@ -29,7 +29,26 @@ fn draft_after_approval() -> String {
 
 /// The approval digest of example 12.1, as 12.2 records it.
 const APPROVED_CHECKSUM: &str =
-    "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594";
+    "sha256:0a9c500d14f8b4286d31d5fa7063b7b82414aee8be6fb6e072689f8c5e6d0a64";
+
+/// The reason of 12.1's `-` row before reasons had kinds (test-plan.md 1.5.0).
+const OLD_REASON: &str = "covered by the developer's locked acceptance tests: another team's \
+                          order cannot be reached from a customer's session";
+
+/// Example 12.2 as test-plan.md 1.5.0 had it: approved before 1.6.0, its `-` row's reason
+/// with no kind, and its own approval digest (D-31).
+fn approved_before_kinds() -> String {
+    example("12.2")
+        .replace(
+            "lower-level: the 404 for another team's order is covered by the application's own \
+             request tests",
+            OLD_REASON,
+        )
+        .replace(
+            APPROVED_CHECKSUM,
+            "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
+        )
+}
 
 // --- the contract's examples ----------------------------------------------------
 
@@ -709,7 +728,7 @@ fn approve_shows_the_table_and_the_coverage_then_records_12_2() {
     assert!(out.contains("  | T1 | AC1.R1, AC2.T1 |"), "{out}");
     assert!(out.contains("  AC1     T1, T2, T3"), "{out}");
     assert!(
-        out.contains("  AC1.R3  excluded: covered by the developer's"),
+        out.contains("  AC1.R3  excluded: lower-level: the 404"),
         "{out}"
     );
     assert!(out.contains("  AC3     T4"), "{out}");
@@ -1649,7 +1668,7 @@ const RETIRED_V2: &str = "\
 | T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                                      | ci  |
 | T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                                      | ci  |
 | T3 | -              |      |        |            | removed: AC1.R4 and AC2.T3 are no longer in the Plan |     |
-| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests | |
+| -  | AC1.R3         |      |        |            | lower-level: the application's request tests cover it | |
 | T4 | -              |      |        |            | removed: AC3 is no longer in the Plan    |     |
 ";
 
@@ -2318,4 +2337,268 @@ fn a_test_plan_approved_before_open_questions_were_checked_still_passes_check() 
     approve_args(&project, &[])
         .success()
         .stdout(contains("already approved: "));
+}
+
+// --- the kinds of an exclusion, and no test case (#268) ---------------------------------
+
+/// The table of the first reproduction of #268: one `-` row for the whole Plan.
+fn everything_excluded(reason: &str) -> String {
+    with_table(&format!(
+        "| id | covers        | type | area | level | test | run |\n\
+         |----|---------------|------|------|-------|------|-----|\n\
+         | -  | AC1, AC2, AC3 |      |      |       | {reason} |     |\n"
+    ))
+}
+
+/// 12.1 with the reason of its `-` row replaced by `reason`.
+fn with_reason(reason: &str) -> String {
+    let draft = example("12.1");
+    let old = "lower-level: the 404 for another team's order is covered by the application's own \
+               request tests";
+    assert!(draft.contains(old));
+    draft.replace(old, reason)
+}
+
+/// A project whose stored Plan is 9.15 approved with `acceptance` as its `Acceptance`
+/// value (`""` for a Plan approved before plan-header.md 1.7.0), and `test_plan`.
+fn with_acceptance(acceptance: &str, test_plan: &str) -> Project {
+    let project = project();
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let body = draft[draft.match_indices("---\n").nth(1).unwrap().0 + 4..].trim_start_matches('\n');
+    // The digest covers the `Acceptance` value when there is one (plan-header.md D-19).
+    let digested = if acceptance.is_empty() {
+        body.to_owned()
+    } else {
+        format!("Acceptance: {acceptance}\n{body}")
+    };
+    project.write("scratch/digest.txt", &digested);
+    let hashed = stdout(&project.invar(&["hash", "scratch/digest.txt"]).success());
+    let checksum = hashed.split_whitespace().next().unwrap().to_owned();
+    fs::remove_dir_all(project.root().join("scratch")).unwrap();
+    let plan = approve_plan(&draft, &checksum).replacen(
+        "Acceptance: skipped\n",
+        &format!("Acceptance: {acceptance}\n").replace(": \n", ":\n"),
+        1,
+    );
+    project.write(PLAN_FILE, &plan);
+    source(&project).success();
+    let test_plan = test_plan.replace(SOURCE_CHECKSUM, &checksum);
+    project.write(TEST_PLAN, &test_plan);
+    project
+}
+
+fn validate(project: &Project) -> assert_cmd::assert::Assert {
+    project.invar(&["test-plan", "validate", "SHOP-214"])
+}
+
+#[test]
+fn a_single_row_excluding_the_whole_plan_with_later_is_refused_at_its_line() {
+    // #268, the first reproduction: any word passed as a reason.
+    let text = everything_excluded("later");
+    let project = with_test_plan(&text);
+    let line = line_of(&text, "| -  | AC1, AC2, AC3");
+    let out = validate(&project).code(1);
+    let printed = format!("{}{}", stdout(&out), stderr_of(&out));
+    assert!(
+        printed.contains(&format!(
+            "{TEST_PLAN}:{line}: the reason of a row with id `-` starts with its kind, one of \
+             `locked-acceptance`, `lower-level`, `not-reachable`, `no-environment`, \
+             `accepted-risk`, then `: ` and why in words"
+        )),
+        "{printed}"
+    );
+    assert!(printed.contains("found `later`"), "{printed}");
+    approve_args(&project, &[]).code(1);
+    assert_eq!(project.read(TEST_PLAN).unwrap(), text);
+}
+
+#[test]
+fn a_test_plan_with_no_test_case_warns_at_approve_and_results_never_says_passed() {
+    let text = everything_excluded("accepted-risk: the cancel is used by two internal people");
+    let project = with_test_plan(&text);
+    validate(&project).success();
+    let out = approve_args(&project, &[]).success();
+    let printed = stdout(&out);
+    let coverage = printed
+        .find("Coverage: 0 ids covered, 10 excluded (10 accepted-risk)\n")
+        .expect(&printed);
+    let warning = printed
+        .find(
+            "warning: SHOP-214 has no test case: every id of the Plan is excluded, so no \
+             end-to-end test will be written or run for it\n",
+        )
+        .expect(&printed);
+    let approved = printed.find("approved: ").expect(&printed);
+    assert!(coverage < warning && warning < approved, "{printed}");
+
+    project.write(
+        "junit.xml",
+        "<testsuites><testsuite name=\"none\"></testsuite></testsuites>\n",
+    );
+    let out = project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
+        .success();
+    let (printed, stderr) = (stdout(&out), stderr_of(&out));
+    assert!(
+        printed.starts_with(
+            "results: SHOP-214 — no test case to check: every id of the Plan is excluded, \
+             from 1 report\n"
+        ),
+        "{printed}"
+    );
+    assert!(
+        stderr.contains(
+            "warning: no test case to check: the test plan excludes every id of its Plan"
+        ),
+        "{stderr}"
+    );
+    assert!(
+        !printed.contains("passed") && !stderr.contains("passed"),
+        "{printed}{stderr}"
+    );
+}
+
+#[test]
+fn approve_counts_the_ids_covered_and_excluded_by_kind() {
+    let project = with_test_plan(&example("12.1"));
+    let out = approve_args(&project, &[]).success();
+    let printed = stdout(&out);
+    assert!(
+        printed.contains("\nCoverage: 9 ids covered, 1 excluded (1 lower-level)\n\n"),
+        "{printed}"
+    );
+    assert!(!printed.contains("has no test case"), "{printed}");
+    // Two kinds, counted in the order of the list.
+    let text = with_table(
+        "| id | covers                 | type | area   | level | test | run |\n\
+         |----|------------------------|------|--------|-------|------|-----|\n\
+         | T1 | AC1.R1, AC1.R2, AC2.T1 | ui   | orders | smoke | new  | ci  |\n\
+         | -  | AC1.R3, AC1.R4         |      |        |       | accepted-risk: rare | |\n\
+         | -  | AC2.T2, AC2.T3, AC3    |      |        |       | no-environment: no shipping stub | |\n",
+    );
+    let project = with_test_plan(&text);
+    let printed = stdout(&approve_args(&project, &[]).success());
+    assert!(
+        printed.contains("Coverage: 5 ids covered, 5 excluded (3 no-environment, 2 accepted-risk)"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn each_reason_without_a_kind_of_the_list_and_words_is_refused_in_a_draft() {
+    for (reason, message) in [
+        ("later", "starts with its kind"),
+        ("covered by the application's tests", "starts with its kind"),
+        ("later: soon", "`later` is not a kind of exclusion"),
+        (
+            "Lower-level: the request tests",
+            "`Lower-level` is not a kind of exclusion",
+        ),
+        (
+            "lower-level:",
+            "`lower-level:` gives no reason after its kind",
+        ),
+        (
+            "accepted-risk: tbd",
+            "`accepted-risk:` gives no reason after its kind",
+        ),
+        (
+            "no-environment: n/a",
+            "`no-environment:` gives no reason after its kind",
+        ),
+    ] {
+        let text = with_reason(reason);
+        let project = with_test_plan(&text);
+        let line = line_of(&text, "| -  | AC1.R3");
+        let out = validate(&project).code(1);
+        let printed = format!("{}{}", stdout(&out), stderr_of(&out));
+        assert!(
+            printed.contains(&format!("{TEST_PLAN}:{line}: ")) && printed.contains(message),
+            "{reason}: {printed}"
+        );
+    }
+    for reason in [
+        "not-reachable: only the scheduler calls it",
+        "no-environment: no shipping stub",
+        "accepted-risk: two internal users",
+    ] {
+        validate(&with_test_plan(&with_reason(reason))).success();
+    }
+}
+
+#[test]
+fn locked_acceptance_is_refused_unless_the_stored_plan_says_required() {
+    // #268, the second reproduction: the reason claimed tests no one wrote.
+    let text = with_reason("locked-acceptance: another team's order cannot be reached");
+    let line = line_of(&text, "| -  | AC1.R3");
+
+    let out = validate(&with_test_plan(&text)).code(1);
+    let printed = format!("{}{}", stdout(&out), stderr_of(&out));
+    assert!(
+        printed.contains(&format!(
+            "{TEST_PLAN}:{line}: `locked-acceptance` says the application's locked acceptance \
+             tests cover these ids, and the stored Plan says `Acceptance: skipped`: none were \
+             written"
+        )),
+        "{printed}"
+    );
+
+    let out = validate(&with_acceptance("", &text)).code(1);
+    let printed = format!("{}{}", stdout(&out), stderr_of(&out));
+    assert!(
+        printed.contains(
+            "and the stored Plan has no recorded acceptance decision (`Acceptance` is empty: \
+             approved before plan-header.md 1.7.0, read as `skipped`): none were written"
+        ),
+        "{printed}"
+    );
+
+    validate(&with_acceptance("required", &text)).success();
+}
+
+#[test]
+fn a_test_plan_approved_before_kinds_passes_check_and_results_and_only_a_reapproval_refuses() {
+    let text = approved_before_kinds();
+    let project = with_test_plan(&text);
+    let line = line_of(&text, "| -  | AC1.R3");
+
+    // `validate` warns, and passes.
+    let out = validate(&project).success();
+    let printed = format!("{}{}", stdout(&out), stderr_of(&out));
+    assert!(
+        printed.contains(&format!("{TEST_PLAN}:{line}: warning: the reason of a row")),
+        "{printed}"
+    );
+    assert!(printed.contains("approving it again will"), "{printed}");
+
+    // `check` and `results` as before.
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .success()
+        .stdout(contains("ok: "));
+    project.write("junit.xml", ALL_PASSED);
+    let out = project
+        .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
+        .success();
+    assert!(stdout(&out).starts_with("results: SHOP-214 — 4 of 4 test cases passed"));
+
+    // `approve` has nothing to do; `--reapprove` is a new approval, and refuses.
+    approve_args(&project, &[])
+        .success()
+        .stdout(contains("already approved: "));
+    let out = approve_args(&project, &["--reapprove"]).code(1);
+    let (printed, stderr) = (stdout(&out), stderr_of(&out));
+    assert!(
+        printed.contains(&format!(
+            "{TEST_PLAN}:{line}: the reason of a row with id `-`"
+        )),
+        "{printed}"
+    );
+    assert!(
+        stderr.contains(
+            "error: 1 reason does not hold the kinds of test-plan.md §6.5, so nothing was approved"
+        ),
+        "{stderr}"
+    );
+    assert_eq!(project.read(TEST_PLAN).unwrap(), text);
 }

@@ -3,13 +3,15 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::diagnostics::Diagnostics;
 use crate::format::config::Config;
-use crate::format::test_plan::{PlanRef, Question, TestPlan};
+use crate::format::test_plan::exclusion::{KINDS, kind_of};
+use crate::format::test_plan::{PlanRef, Question, RowId, TestPlan};
 use crate::fs::ProjectRoot;
 
 use super::coverage::{Standing, standings};
-use super::validate::{Report, validate};
-use super::{Paths, Prior, classify, read_text};
+use super::validate::{Report, exclusions, validate};
+use super::{Paths, Prior, Problems, classify, read_text};
 
 /// What `prepare` decided.
 #[derive(Debug)]
@@ -75,6 +77,23 @@ pub fn prepare(
         }
         other => Some(other),
     };
+    // A new approval holds every reason to its kind, also one approved before 1.6.0, for
+    // which `validate` only warns (§5.3 step 2, D-31).
+    if replaces.is_some() {
+        let mut kinds = Diagnostics::new();
+        exclusions(&plan, Some(&stored.plan), &mut kinds);
+        if !kinds.is_empty() {
+            let mut problems = Problems::default();
+            problems.add(&paths.test_plan, kinds);
+            return Err(ApproveError::Reasons(Box::new(Report {
+                problems,
+                warnings: Problems::default(),
+                plan: None,
+                stored: None,
+                text: None,
+            })));
+        }
+    }
     let unanswered = plan.questions().iter().filter(|q| !q.answered()).count();
     if unanswered > 0 && !accept {
         return Err(ApproveError::OpenQuestions {
@@ -153,6 +172,54 @@ impl Pending {
             .collect()
     }
 
+    /// `Coverage: <n> ids covered, <m> excluded (<k> <kind>, …)`: the ids of the source Plan
+    /// by how they stand, the excluded ones by the kind of their reason, in the order of
+    /// the list (§5.3 step 4, *from 1.6.0*).
+    pub fn coverage_summary(&self) -> String {
+        let covered = self
+            .standings
+            .iter()
+            .filter(|(_, standing)| matches!(standing, Standing::Covered(_)))
+            .count();
+        let reasons: Vec<&str> = self
+            .standings
+            .iter()
+            .filter_map(|(_, standing)| match standing {
+                Standing::Excluded(reason) => Some(reason.as_str()),
+                _ => None,
+            })
+            .collect();
+        let ids = if covered == 1 { "id" } else { "ids" };
+        let mut line = format!(
+            "Coverage: {covered} {ids} covered, {} excluded",
+            reasons.len()
+        );
+        let by_kind: Vec<String> = KINDS
+            .iter()
+            .filter_map(|kind| {
+                let count = reasons
+                    .iter()
+                    .filter(|reason| kind_of(reason).ok() == Some(*kind))
+                    .count();
+                (count > 0).then(|| format!("{count} {kind}"))
+            })
+            .collect();
+        if !by_kind.is_empty() {
+            line.push_str(&format!(" ({})", by_kind.join(", ")));
+        }
+        line
+    }
+
+    /// Whether the table has no test case: only rows with id `-` and retired rows (§5.3,
+    /// *from 1.6.0*).
+    pub fn has_no_test_case(&self) -> bool {
+        !self
+            .plan
+            .rows()
+            .iter()
+            .any(|row| matches!(row.id, RowId::Test(_)))
+    }
+
     /// Check the approver, the date and the time before anything is shown.
     pub fn check_values(&self, by: &str, at: &str, time: &str) -> Result<(), ApproveError> {
         self.plan
@@ -199,6 +266,9 @@ impl Pending {
 pub enum ApproveError {
     /// `test-plan validate` does not pass. The report says why.
     Invalid(Box<Report>),
+    /// A reapproval of a test plan approved before 1.6.0 whose reasons do not hold §6.5's
+    /// kinds (D-31). The report says which.
+    Reasons(Box<Report>),
     /// Approved, and the approval no longer holds: `--reapprove` is required.
     NeedsReapprove {
         path: PathBuf,
@@ -236,6 +306,21 @@ impl fmt::Display for ApproveError {
                     "the test plan is not valid ({count} {noun}), so it cannot be approved; fix \
                      every problem listed above — `invar test-plan validate` checks them — then \
                      approve again"
+                )
+            }
+            Self::Reasons(report) => {
+                let count = report.problems.len();
+                let noun = if count == 1 {
+                    "reason does"
+                } else {
+                    "reasons do"
+                };
+                write!(
+                    f,
+                    "{count} {noun} not hold the kinds of test-plan.md §6.5, so nothing was \
+                     approved: the test plan was approved before reasons had kinds, and a new \
+                     approval holds it to them (D-31). Give each reason listed above its kind, \
+                     then approve again with `--reapprove`"
                 )
             }
             Self::NeedsReapprove {
