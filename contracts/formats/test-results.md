@@ -1,10 +1,10 @@
 # Contract: test results (JUnit XML)
 
-**Version:** 1.4.0 — a report read without `file`, and the test case tokens of a test plan; see §9
+**Version:** 1.5.0 — when a report was made, for a test plan's results; see §9
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** §14.2, §14.3; A-2, A-4, A-5 (`docs/TASKS-AT.md`)
-**Read by:** the core (`format/junit`; `invar test-plan results` reads by §2.4 and §4.3, §4.4),
+**Read by:** the core (`format/junit`; `invar test-plan results` reads by §2.4, §2.5 and §4.3, §4.4),
 any later reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made
@@ -116,6 +116,39 @@ attribute holds what failed. It is only shown.
 `file`, when present, is read by §3 as written, with its errors. **The same test** is the same
 `classname` and the same `name`, whether or not `file` is present (D-15). Every error of §6
 applies except **No file**.
+
+### 2.5 When a report was made
+
+*New in 1.5.0.* A caller may ask when a report was made. Only `invar test-plan results` and
+`invar test-plan render` ask (`test-plan.md` §15 step 2a), to tell a report made before a test
+plan's approval from one made after it. Every other caller reads a report as before, and its
+time is nothing to it; a `timestamp` that cannot be read is never an error of §6.
+
+The time is read from the `timestamp` attribute of every `<testsuites>` and `<testsuite>`
+element, at any depth. An attribute that is absent or blank is not one. Each value is read as:
+
+```
+YYYY-MM-DDThh:mm:ss[.fraction](Z | ±hh:mm)
+```
+
+a day and a time that exist, any number of digits after the `.`, and a zone. It is converted
+to UTC, and **the fraction of a second is cut off**: the time is in whole seconds.
+
+| The report's suites | Its time |
+|---|---|
+| At least one `timestamp`, every one readable | **The earliest** of them |
+| A `timestamp` with a date and a time and no zone | **Unknown**: no zone is ever assumed |
+| A `timestamp` that is not of the form above | **Unknown**: it cannot be read |
+| No `timestamp` | **Unknown**: none is written |
+
+When several values cannot be read, the first in the document is the one named. A suite with
+no `timestamp` beside suites that have one does not make the time unknown: runners such as
+PHPUnit nest suites, and write the attribute on none.
+
+What runners write (`contracts/fixtures/junit/real/`): Playwright 1.66 writes the start of the
+run, in UTC, on every `<testsuite>`, `2026-12-21T09:50:20.338Z`, the same value on each; PHPUnit
+13 and Pest 4 write none. Maven Surefire writes a local time without a zone,
+`2026-12-21T10:50:20`, which is unknown (D-16).
 
 ## 3. The path in `file`
 
@@ -387,6 +420,16 @@ of the test copies the row's `covers`, in the row's grammar, so it is read in th
 `file` and one without, would otherwise give the same test two identities, and two tests where
 there is one. `file` is shown, and read by §3, when it is there.
 
+**D-16 — A report's time is its earliest suite's, and no zone is assumed** (1.5.0). The
+results of a test plan must not count a run made before its approval (`test-plan.md` D-26), and
+a report says when it was made only through its suites' `timestamp`. The earliest is the
+start of the run: Playwright writes the same value on every suite, and a runner that writes
+one per suite starts each after the first. A value without a zone is a local time of a
+machine the core does not know, often a CI runner's; reading it as UTC, or as the tester's
+zone, would date it hours off in either direction, and could make a stale report fresh.
+Unknown is reported, and what it means is the caller's. The fraction is cut off because the
+time it is compared with is in whole seconds.
+
 ## 8. Examples
 
 The real reports in `contracts/fixtures/junit/real/` are the executable form of these,
@@ -512,6 +555,13 @@ covers `AC1.R2`, `AC2.T2`. The real reports are `real/playwright-1.66.1.xml` and
 `real/playwright-1.66.1-file.xml`.
 
 ## 9. Version history
+
+**1.5.0 — when a report was made (#265).** New §2.5 and D-16: the time of a report, the earliest
+`timestamp` of its suites in UTC, or unknown when there is none, when one has no zone, or when one
+cannot be read. *Why:* `invar test-plan results` must not count a report made before the test
+plan's approval (`test-plan.md` 1.4.0). *Compatibility:* no report reads differently: the same
+test cases, outcomes and errors for every caller. A `timestamp` was ignored before and is read
+only for §2.5, where one that cannot be read is unknown, never an error.
 
 **1.4.0 — a report read without `file`, and the test case tokens of a test plan (#232).** New §2.4,
 §4.3, §4.4, D-13 to D-15, example 8.9; §2.3 and §5 say how they apply. *Why:* `invar test-plan

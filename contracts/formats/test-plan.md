@@ -1,6 +1,6 @@
 # Contract: the test plan
 
-**Version:** 1.3.0 — a Plan that changed after the test plan was made; see §11
+**Version:** 1.4.0 — the time of an approval, and results from a report made before it; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
@@ -101,6 +101,7 @@ file, as `plan-header.md` §4.3 and its D-1. Blank lines between the delimiter a
 | `Status` | yes, with a value | `draft` or `approved`, lowercase, exactly | `invar test-plan approve` sets `approved`; the agent or tester writes `draft` on creation |
 | `Approved-by` | key present always; value only when `Status: approved` | Non-empty; a git `user.name` | **Command only** (`invar test-plan approve`) |
 | `Approved-at` | key present always; value only when `Status: approved` | `YYYY-MM-DD` | **Command only** |
+| `Approved-time` | optional (*new in 1.4.0*); value only when `Status: approved` | `YYYY-MM-DDThh:mm:ssZ`: the moment of the approval, in UTC, in whole seconds | **Command only** |
 | `Approved-checksum` | key present always; value only when `Status: approved` | `sha256:` + 64 lowercase hex: the approval digest (§5.2) | **Command only** |
 
 **The four `Source-` fields have values from creation, in a draft too** (D-2). A test plan
@@ -109,6 +110,12 @@ does not say which cannot be checked against it, even for form.
 
 **The three approval keys are present from creation, with empty values**, for the reason of
 `plan-header.md` D-3: a missing key and an empty value would otherwise be indistinguishable.
+
+**`Approved-time` is optional** (*new in 1.4.0*, D-25). The agent or tester does not write
+it; `invar test-plan approve` adds it right after `Approved-at`, and `source --refresh`
+empties it. An absent key means a test plan approved before 1.4.0, which is still approved:
+`results` then cannot tell a report made before the approval from one made after it, and
+says so (§15). It is not one of "the three approval keys" anywhere this contract names them.
 
 **"Command only" is a protocol rule, not an enforcement**, as in `plan-header.md` §5. What
 makes an edit after approval detectable is `Approved-checksum` (§5.2).
@@ -119,6 +126,10 @@ makes an edit after approval detectable is `Approved-checksum` (§5.2).
   some is not an error: approving overwrites them, and while `Status` says `draft` they
   mean nothing.
 - `Status: approved` — `Approved-by`, `Approved-at` and `Approved-checksum` are non-empty.
+  `Approved-time` is not required (D-25).
+- `Approved-time`, when it has a value, has the form of §5. `validate` checks the form, as
+  for every non-empty value; a draft that holds one is not an error, as for the other
+  approval values.
 - `Ticket` equals the directory name.
 
 **Form and approval are checked by different commands**, as in `plan-header.md` §5.1 and
@@ -147,8 +158,8 @@ line ending the file uses; then the body (§4.3), canonicalized.
 **The `Source-` lines are covered because they say which Plan was tested** (D-1). Changing
 any of them after approval, to point the test plan at another Plan, makes the approval
 stale, as changing a row does. The other header lines are not covered: `Ticket` is fixed by
-the directory, `Status` and the approval values are what the approval writes, and unknown
-keys are not part of what was approved.
+the directory, `Status` and the approval values are what the approval writes, `Approved-time`
+included (D-25), and unknown keys are not part of what was approved.
 
 ### 5.3 What approval writes
 
@@ -169,8 +180,10 @@ In order (*new in 1.1.0*):
      succeeds.
    - `Status: approved`, and the digest differs or an approval value is empty — **refused**,
      unless `--reapprove` is given; with it, approve as for a draft.
-3. **Read the approver and the date from git**, as `plan-header.md` §5.3 step 3 does, before
-   anything is shown.
+3. **Read the approver, the date and the time from git**, as `plan-header.md` §5.3 step 3
+   does, before anything is shown. The date and the time are one moment, git's committer
+   clock (`git var GIT_COMMITTER_IDENT`): the date in the committer's local zone, the time in
+   UTC (D-25).
 4. **Show what is approved**: the `## Test cases` table as written, then one line per
    criterion, case and transition of the source Plan, in Plan order, with the test cases
    that cover it, or `excluded` and the reason of the `-` row that excludes it.
@@ -179,10 +192,13 @@ In order (*new in 1.1.0*):
 - `Status: approved`;
 - `Approved-by`: `git config user.name`, as `plan-header.md` §5.3 step 3 reads it;
 - `Approved-at`: today's date, `YYYY-MM-DD`, as there;
+- `Approved-time` (*new in 1.4.0*): the same moment in UTC, `YYYY-MM-DDThh:mm:ssZ`; a test
+  plan without the key gets it right after `Approved-at`, with that line's line ending;
 - `Approved-checksum`: the approval digest (§5.2).
 
-Nothing else changes: not the other header lines, not their comments, not the line endings,
-not one byte of the body. A test plan approval writes **no `Approval-id` and no signature**,
+It prints the values it wrote, the time among them, so the tester sees when the approval is
+dated. Nothing else changes: not the other header lines, not their comments, not the line
+endings, not one byte of the body. A test plan approval writes **no `Approval-id` and no signature**,
 even when `approval.signed` is on in the test repository's `invar.yaml` (OQ-1). It commits
 nothing. What returns an approved test plan to draft after the Plan changed is
 `invar test-plan source --refresh` (§13.3, D-18, *from 1.3.0*).
@@ -624,6 +640,54 @@ reported as stale, written for what the Plan said before. Allowing gaps in the i
 alternative, but the highest id ever used would then be known only from history, not from
 the file.
 
+**D-25 — `Approved-time` is an optional record, outside the approval digest** (1.4.0).
+`Approved-at` holds a date, which cannot order an approval and a report of the same day, and
+the morning's run is exactly the one a refresh and an afternoon approval leave behind (#265).
+So an approval records its moment too, in UTC, in whole seconds, from the same git clock as
+`Approved-at`: `git var GIT_COMMITTER_IDENT`, as every date the core writes. Taking it from
+git keeps the date and the time one moment, and lets a test fix both. It also means that
+`GIT_COMMITTER_DATE` moves it: a value left set in the shell, from a rebase or a rewrite of
+history, dates the approval wrongly, and an old report could then read as fresh. `approve`
+prints the time it wrote, so the tester sees it.
+
+It is **optional**, not a fourth required approval key, so that every test plan approved
+before 1.4.0 stays approved, and is not "approved without its values": absent means the
+previous behavior, an age that cannot be checked. The guard denies it to an agent's tools as
+it denies the other approval values (§14).
+
+It is **not in the approval digest** (§5.2): adding it would change the checksum of every
+approved test plan, and what is approved is the test plan, not the moment. It is a record,
+as `Approved-by` is, not a boundary. A person who edits it by hand to make an old report
+read as fresh gains nothing they could not have by approving again, and the report's own
+`timestamp` is only as trustworthy as whoever ran the tests. The age check is there so that
+a tester notices a stale report, not to stop one who means to deceive.
+
+**D-26 — A report made before the approval is stale, and is not read** (1.4.0). A test is
+matched to its row by the ticket, its id and its covers, and none of them changes when only
+the text of a covered id does. After `source --refresh` and a new approval, an old report
+matched every row as before, and read as passed (#265). So a report is dated (`test-results.md`
+§2.5) and compared with `Approved-time`:
+
+- **Strictly after, in whole seconds.** A report's fraction of a second is cut off, and the
+  same second as the approval is stale: an approval written `10:30:12` may have happened at
+  `10:30:12.9`, and the safe side is to run again.
+- **A stale report's test cases are dropped before matching**, rather than counted and
+  flagged. Counted, one stale file among fresh ones could still make a row passed, or make
+  it `several`; dropped, a row passes only on a run made after the approval. A row whose
+  only test is in a stale report says so, `not run (stale report)`, not `no test`, which
+  would send the tester looking for a test that exists.
+- **A stale report fails the results**, even when every row passed in another report: the
+  tester gave it, and should know it was not read.
+- **An age that cannot be checked is a warning, and the exit code is as before.** A report
+  with no `timestamp` (PHPUnit, Pest), one with a local time and no zone (Maven Surefire),
+  or a test plan approved before 1.4.0 read as they did; refusing them would break every
+  such setup for a check they cannot pass. **No zone is ever assumed**: a guess would make
+  a stale report fresh as easily as the reverse.
+- **Clocks.** The approval is dated on the tester's machine and the report often in CI. A CI
+  clock a few minutes behind makes a run just after the approval read as stale. That is the
+  safe side, so it stays; the `stale report:` line says to check the clocks when the gap is
+  under 10 minutes.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -645,6 +709,28 @@ sets `Status: draft` again when the source Plan changed after the test plan was 
 (§13.3, D-18), and `invar test-plan diff` says what changed (§16).
 
 ## 11. Version history
+
+**1.4.0 — the time of an approval, and results from a report made before it (#265).**
+
+- §5: the optional header key `Approved-time`, written by `approve` (§5.3), emptied by
+  `source --refresh` (§13.3), denied to an agent (§14), outside the approval digest (§5.2).
+  §5.1: an approved test plan without it is still complete.
+- §15: each report's time (`test-results.md` §2.5) and its age against `Approved-time`
+  (step 2a); a stale report's test cases are not read; the row state
+  `not run (stale report)`; the test plan's line and a line per report; warnings for an age
+  that cannot be checked; a stale report exits 1.
+- D-25, D-26. Example 12.2 has `Approved-time`; example 12.15 shows the new lines.
+
+**Why:** after `source --refresh` and a new approval, `results` read a report made before it
+as passed: the match by ticket, id and covers does not change when only the text of a
+covered id does, and the output said neither when the report was made nor which Plan it was
+compared with (#265).
+
+**Compatibility:** a test plan without `Approved-time` is valid and approved as before, its
+approval digest unchanged; `results` reads its reports as before, with a warning, and exits
+as before. A report without a `timestamp`, or with one without a zone, does the same. The
+first line of `results` is still the summary, followed by new lines; its summary says how
+many reports are stale, when any is. The approval digest of every test plan is unchanged.
 
 **1.3.0 — a Plan that changed after the test plan was made (#233).**
 
@@ -730,13 +816,16 @@ The test plan of 12.2, with its source files, and
 
 ```
 results: SHOP-214 — 2 of 4 test cases passed, from 1 report
+test plan: approved 2026-12-21T09:12:05Z, for example/shop#88 at b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+report: results/junit.xml, made 2026-12-21T09:50:20Z
 T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] (tests/orders/cancel.spec.ts), 2 runs
 T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2] (tests/orders/cancel.spec.ts), failure in 1 of 2 runs (mobile): the 403 on a small screen
 T3 failed: SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] (tests/orders/cancel.spec.ts), failure in 2 of 2 runs (desktop, mobile): the cancel of a shipped order
 T4 passed: SHOP-214 › T4: the history shows the cancel [AC3] (tests/orders/history.spec.ts), 2 runs
 ```
 
-It exits 1. T4 failed on its first attempt in both projects and passed on the retry (D-14).
+The report's suites start at `2026-12-21T09:50:20.338Z`, after the approval at `09:12:05`:
+it is fresh. It exits 1. T4 failed on its first attempt in both projects and passed on the retry (D-14).
 On stderr, a note each for `SHOP-214 T5`, `T9`, `T6` and `T7`, which the table does not have,
 and for the second `SHOP-214 T2`, whose bracket covers `AC1.R2` only. `SHOP-300 T1` and the `T1`
 with no ticket are not read. With `playwright-1.66.1.xml` as well, the same test cases read the
@@ -817,8 +906,8 @@ reaches no network; the command checks it and stores it. In order:
    - otherwise, **with `--refresh`** (*new in 1.3.0*, D-18): if the new Plan's checksum is
      the test plan's `Source-checksum`, it is the same Plan, and nothing is written (D-19).
      Else the test plan is returned to draft, written atomically and first: `Status: draft`,
-     `Approved-by`, `Approved-at` and `Approved-checksum` emptied, their keys kept, and
-     nothing else, not the `Source-` lines, the comments, the line endings or one byte of
+     `Approved-by`, `Approved-at` and `Approved-checksum` emptied, and `Approved-time` when
+     the key is there (*from 1.4.0*), their keys kept, no key added, and nothing else, not the `Source-` lines, the comments, the line endings or one byte of
      the body. Then the pair is written, as step 4 says;
    - otherwise the command refuses, naming the pair the test plan names, the stored Plan's
      checksum when there is one, and the new pair, and that `--refresh` returns the test
@@ -861,8 +950,9 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
 
 - **`.invar/tests/<TICKET>/test-plan.md`**: an edit when it says `Status: approved`; and an
   edit of a draft, or the file written for the first time, that would leave
-  `Status: approved` or an approval value (`Approved-by`, `Approved-at`,
+  `Status: approved` or an approval value (`Approved-by`, `Approved-at`, `Approved-time`,
   `Approved-checksum`) it did not have. Only `invar test-plan approve` writes them.
+  `Approved-time` is guarded though a test plan need not have it (*from 1.4.0*, D-25).
 - **`.invar/tests/<TICKET>/test-plan.md` whose `Status` cannot be read**, or that is not
   valid UTF-8: every edit. `invar test-plan source` treats such a file as approved (§13.3),
   and the guard does the same, so an edit cannot turn a damaged approved test plan into a
@@ -885,12 +975,24 @@ waits for it.
 reads no report.
 
 **2. The reports.** Every report is read by `test-results.md` §2.4, without `file` required,
-with `--report-root` as §3.1 says. A report that cannot be read is refused, every one named,
-and nothing is reported.
+with `--report-root` as §3.1 says, and its time by its §2.5. A report that cannot be read is
+refused, every one named, and nothing is reported.
+
+**2a. The age of each report** (*new in 1.4.0*, D-26). Against `Approved-time`, a report is:
+
+| Age | When |
+|---|---|
+| `fresh` | Its time, in whole seconds, is **strictly after** `Approved-time` |
+| `stale` | Its time is `Approved-time` or before it: the same second is stale |
+| `unknown` | It has no time (`test-results.md` §2.5: no `timestamp`, one without a zone, one that cannot be read), or the test plan has no `Approved-time` |
+
+**A stale report's test cases are not read** in step 3: no row can pass, fail or be several
+on them, alone or with another report, and no note is made of them. A report of unknown age
+is read as before 1.4.0, with a warning (step 5).
 
 **3. A test of a test case.** A test is the same `classname` and `name` (`test-results.md`
-§2.4), with every occurrence of it across the reports. It is the test of the row `T<n>` when its
-name:
+§2.4), with every occurrence of it across the reports that are not stale. It is the test of
+the row `T<n>` when its name:
 
 - names the test plan's ticket (`test-results.md` §4.4);
 - names exactly one test case id, `T<n>` (§4.3);
@@ -909,19 +1011,28 @@ or no bracket of valid ids. A test whose id is a retired row's (§6.6) is a note
 | `failed` | One test, and an occurrence had a `failure` or an `error` |
 | `not run (skipped)` | One test, and every occurrence was skipped |
 | `not run (no test)` | No test |
+| `not run (stale report)` | No test, and a stale report holds one by the same rule (*new in 1.4.0*) |
 | `several` | Two or more tests: none is chosen, and each is named |
 
 A test that failed and passed on a retry is as the report says: Playwright writes the last
 attempt, so it is `passed` (D-14). So is a test marked as expected to fail, which failed (D-14).
 
-**5. What it prints.** On stdout, the summary, then a line per test case:
+**5. What it prints.** On stdout, the summary, the test plan's line, a line per report in the
+order given (*new in 1.4.0*), then a line per test case:
 
 ```
-results: <TICKET> — <k> of <n> test cases passed, from <r> report(s)
+results: <TICKET> — <k> of <n> test cases passed, from <r> report(s)[, and it is stale | , <s> of them stale]
+test plan: approved <Approved-time>, for <repository>#<pr> at <commit>
+test plan: approved on <Approved-at>, at a time not recorded, for <repository>#<pr> at <commit>
+report: <path>, made <time>
+stale report: <path>, made <time>, before the approval at <Approved-time>; its tests are not counted: run them again[. If the tests ran after the approval, check both machines' clocks]
+report: <path>, made <time>, its age unknown
+report: <path>, made at a time it does not say, its age unknown
 T<n> passed: <name> (<where>), <runs> run(s)[, skipped in <s> of <runs> runs (<projects>)]
 T<n> failed: <name> (<where>), <failure|error> in <f> of <runs> runs (<projects>): <message>
 T<n> not run (skipped): <name> (<where>), skipped in <runs> of <runs> runs
 T<n> not run (no test): no test in the reports names <TICKET> T<n> with the covers [<covers>]
+T<n> not run (stale report): <name> (<where>)[; <name> (<where>)], only in a stale report
 T<n> several: <k> tests name <TICKET> T<n> with its covers: <name> (<where>); <name> (<where>)
 ```
 
@@ -930,7 +1041,23 @@ T<n> several: <k> tests name <TICKET> T<n> with its covers: <name> (<where>); <n
 are none. `failed` says `error` when any occurrence had one, and the message of the first such
 occurrence. Each note is a line on stderr, `note: …`, once per test.
 
-**6. Exit code.** 0 when every test case passed; 1 otherwise. A refusal of 1. or 2. is an
+The test plan's line names the Plan the results are compared with: the `Source-` values of
+the test plan, which `check` found equal to `source.ref`'s. `<path>` is the report relative
+to the project root, with `/`, when it is under it, else as given, made absolute. A time is
+UTC, `YYYY-MM-DDThh:mm:ssZ`, a report's with its fraction of a second cut off. The `stale
+report:` line ends with the clocks' sentence when the report is less than 10 minutes before
+the approval: tests often run on another machine than the approval, such as CI, and a clock
+a few minutes behind dates a run made just after the approval before it (D-26).
+
+A report of unknown age is a warning on stderr, `warning: …`, before the notes: `the age of
+<path> cannot be checked: <why>, so a run from before the approval counts as a current one`,
+once per report; and for a test plan without `Approved-time`, once in all: `the age of the
+reports cannot be checked: …`, naming `invar test-plan approve <TICKET> --reapprove`, which
+records it.
+
+**6. Exit code.** 0 when every test case passed and no report is stale; 1 otherwise, a stale
+report even when every test case passed in another (*from 1.4.0*). A warning changes nothing.
+A refusal of 1. or 2. is an
 `error: …` on stderr, and exits 1 as well; a report that was read exits 1 with no `error:` line.
 A test plan with no test case row passes with `0 of 0`.
 
@@ -1094,6 +1221,7 @@ Source-checksum: sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e
 Status: approved
 Approved-by: rade
 Approved-at: 2026-12-21
+Approved-time: 2026-12-21T09:12:05Z
 Approved-checksum: sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594
 ---
 ```
