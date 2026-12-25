@@ -68,7 +68,11 @@ table is the whole of your work:
 - a row with an id `T<n>` and `-` in `covers` is **retired**: it is a test case no longer,
   and you write nothing for it.
 
-Read its `## Notes for the writer`, and follow them. Read
+Read its `## Notes for the writer`, and follow them. Read its `## Open questions`: a
+question with an answer after `A:` is settled by that answer, and you follow it. A
+question with no answer was accepted by the tester as it stands, on what it says after
+`Assumed:`: follow that assumption, and name in your answer each one a test you wrote
+relies on, as `Assumed: <the assumption> (T<n>)`. Read
 `.invar/tests/<TICKET>/source.md`, the Plan, for what each covered id means: the
 criterion's text, the row of its case table, the transition of its diagram.
 
