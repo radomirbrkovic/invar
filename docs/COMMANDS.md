@@ -676,8 +676,12 @@ earlier checksum and the new one; then `previous: <repository>#<pr> at <commit>
 
 Check a test plan: its form, its source files, its values against the `tests` lists, and
 that every criterion, case and transition of the source Plan is covered by a test case
-or excluded with a reason. Every problem is reported in one run as `path:line: what to
-change`. A `test` path that names no file is a warning.
+or excluded with a reason that starts with its kind (`lower-level: …`; see
+[USAGE](USAGE.md#excluding-an-id)). Every problem is reported in one run as `path:line: what to
+change`. A `test` path that names no file is a warning. `locked-acceptance` is refused
+unless the stored Plan says `Acceptance: required`. On a test plan approved before
+reasons had kinds, a reason without one is a warning: it stays approved, and only a new
+approval refuses it.
 
 - **Usage**: `invar test-plan validate <TICKET>`
 - **Who runs it**: the test-designer agent, after `/invar:test-plan`; you.
@@ -690,8 +694,10 @@ change`. A `test` path that names no file is a warning.
 
 Approve a test plan: validate it, print its table of test cases and, for each
 criterion, case and transition of the source Plan, the test cases that cover it or why
-it is excluded, and each open question, answered or not, with its line; then record the
-approval in the header. The body stays byte-identical. While a question under
+it is excluded, a `Coverage:` line that counts the ids covered and excluded by kind
+(`Coverage: 9 ids covered, 1 excluded (1 lower-level)`), and each open question,
+answered or not, with its line; then record the approval in the header. A table with
+no test case is a `warning:` before the result, and is approved. The body stays byte-identical. While a question under
 `## Open questions` has no `A:` answer it records nothing and exits 1, unless
 `--accept-open-questions` is given.
 On an approved test plan that is unchanged it prints `already approved: …` and changes
@@ -780,6 +786,10 @@ cannot be checked, and are read as before.
     in them: Playwright writes it only with `addFileAttribute`, from 1.66.
   - `--report-root <DIR>`: the absolute path at which the tests saw this repository, when
     a report's `file` is absolute under another one, such as `/project` in a container.
+- **No test case**: a test plan whose every id is excluded prints `results: SHOP-214 —
+  no test case to check: every id of the Plan is excluded, …` and a `warning:` line,
+  never `passed`, and exits 0. A script that reads only the exit code cannot tell it
+  from a passing run: read the summary.
 - **Exit code**: 0 when every test case passed and no report is stale; 1 otherwise,
   with the lines on stdout and no `error:`: a stale report exits 1 even when every test
   case passed in another. A refusal (the test plan does not pass `check`, a report cannot

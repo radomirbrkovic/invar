@@ -27,6 +27,20 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **The kind of an exclusion, and a test plan with no test case** (#268). A `-` row's
+  reason starts with its kind: `locked-acceptance`, `lower-level`, `not-reachable`,
+  `no-environment` or `accepted-risk`, then why, such as `lower-level: the 404 is
+  covered by the application's request tests`. `validate` refuses, in a draft, a reason
+  with no kind or nothing after it, and `locked-acceptance` unless the stored Plan says
+  `Acceptance: required`. `approve` prints `Coverage: 9 ids covered, 1 excluded
+  (1 lower-level)`, and warns of a table with no test case; `results` then says
+  `no test case to check` instead of `0 of 0 test cases passed`, and still exits 0. Only
+  the tester writes `accepted-risk`: the guard denies it to an agent, and the
+  test-designer asks instead. **A draft written before** whose reason has no kind is
+  refused until it has one; a test plan approved before stays approved: `check` and
+  `results` are unchanged, `validate` warns, and only `--reapprove` asks for the kinds
+  (`test-plan.md` 1.6.0, `test-plan-render.md` 1.3.0).
+
 - **Open questions of a test plan, answered or accepted before approval** (#267).
   `invar test-plan approve` shows each question of the test plan's
   `## Open questions` with its line, answered or not, and records nothing while one
