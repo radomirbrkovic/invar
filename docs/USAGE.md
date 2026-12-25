@@ -1023,15 +1023,26 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
    behavior and not every edge case, reusing existing tests where they fit, and a `-` row
    with a reason for each id it leaves out. It runs `invar test-plan validate` until every
    id of the Plan is covered or excluded and every value is on its list. Questions it
-   could not settle are in the test plan's `## Open questions`. If the test plan is
-   already approved, it says so and stops.
+   could not settle are in the test plan's `## Open questions`, each with what the draft
+   assumed meanwhile, as `- Q: Is a refund expected on cancel? Assumed: no.`; `validate`
+   warns for each one that has no answer. If the test plan is already approved, it says
+   so and stops.
 
    **Do this before `/invar:done`.** `done` removes the Plan in the same pull request, so
    after it the head commit has no Plan, and the command says so and stops.
 2. **Read the test plan.** Change what you want: edit it, or ask the session to.
+   **Answer each open question** in the file, after `A:` at the end of its line:
+   `- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.` The
+   answer is yours: an agent is denied writing one. `A:` counts at the start of a line or
+   after a sentence ends (`.`, `?`, `!` or `)`), so `plan A: the cheapest one` inside a
+   question is no answer; nor are `A: TODO` or an empty `A:`.
 3. **`/invar:test-approve SHOP-214`**. It shows the table and, for each criterion, case and
-   transition of the Plan, the test cases that cover it or why it is excluded, then records
-   your approval. It is yours alone: an agent is denied the command, and any edit of an
+   transition of the Plan, the test cases that cover it or why it is excluded, and each
+   open question with its line, answered or not; then records your approval. While a
+   question has no answer it records nothing and says which. To approve with the
+   assumptions as written, run `/invar:test-approve SHOP-214 --accept-open-questions`:
+   the header records how many you accepted, as `Accepted-open-questions`, and the
+   e2e-writer writes the tests on those assumptions and names each one its tests rely on. It is yours alone: an agent is denied the command, and any edit of an
    approved test plan. After you edit an approved one, approve it again with
    `--reapprove`.
 4. **`/invar:test-write SHOP-214`**. It runs `invar test-plan check`, which passes only an
@@ -1168,12 +1179,15 @@ it needs `invar` 1.2.0 or later.
   types `/invar:test-plan SHOP-214 https://github.com/example/shop/pull/88` into Claude
   Code. Nothing is sent: you press Enter.
 - On a test plan, by its state: **Approve** (`/invar:test-approve SHOP-214`, with
-  `--reapprove` when the approval no longer holds), **Write tests**
+  `--reapprove` when the approval no longer holds; in the preview, while an open
+  question has no answer, **Approve, accepting N unanswered questions…** adds
+  `--accept-open-questions` instead), **Write tests**
   (`/invar:test-write SHOP-214`, once approved) and **Refresh from PR**
   (`/invar:test-plan SHOP-214 <link> --refresh`, the link built from the test plan's
   `Source-repository` and `Source-pr`).
 - Click a test plan for its preview: the state (for a stale source, both checksums and
-  the next step), the problems at their lines, the table, and for each test case the
+  the next step), the problems at their lines, the open questions, each answered or not
+  at its line, the table, and for each test case the
   file and line of its test, found where its title `SHOP-214 T3: … [AC1.R4, AC2.T3]`
   is written, under `tests.dir` or in the file the row extends.
 - Set `invar.testResults` to your reports, such as `["results/junit.xml"]`, and each test
