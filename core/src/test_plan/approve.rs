@@ -121,16 +121,16 @@ impl Pending {
             .collect()
     }
 
-    /// Check the approver and the date before anything is shown.
-    pub fn check_values(&self, by: &str, at: &str) -> Result<(), ApproveError> {
+    /// Check the approver, the date and the time before anything is shown.
+    pub fn check_values(&self, by: &str, at: &str, time: &str) -> Result<(), ApproveError> {
         self.plan
             .clone()
-            .approve(by, at, &self.checksum)
+            .approve(by, at, time, &self.checksum)
             .map_err(ApproveError::Unwritable)
     }
 
     /// Write the approval (§5.3 step 5), refused if the file changed after it was read.
-    pub fn commit(mut self, by: &str, at: &str) -> Result<TestPlan, ApproveError> {
+    pub fn commit(mut self, by: &str, at: &str, time: &str) -> Result<TestPlan, ApproveError> {
         let now = read_text(&self.path).map_err(|err| ApproveError::Write {
             path: self.path.clone(),
             reason: err.to_string(),
@@ -139,7 +139,7 @@ impl Pending {
             return Err(ApproveError::ChangedMeanwhile { path: self.path });
         }
         self.plan
-            .approve(by, at, &self.checksum)
+            .approve(by, at, time, &self.checksum)
             .map_err(ApproveError::Unwritable)?;
         self.plan
             .write(&self.path)

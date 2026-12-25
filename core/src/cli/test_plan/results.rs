@@ -8,7 +8,7 @@ use anyhow::{Result, bail};
 
 use crate::acceptance::results::resolve;
 use crate::test_plan::check::{Refusal, check};
-use crate::test_plan::results::{self, Reports};
+use crate::test_plan::results::{self, Approval, Reports};
 
 use super::{locate, print_problems};
 
@@ -56,15 +56,18 @@ pub fn run(args: Args) -> Result<ExitCode> {
             .collect(),
         report_root: args.report_root,
     };
-    let cases = results::read(root.path(), &reports)?;
-    let report = results::report(
-        &paths.ticket,
-        passed.plan.rows(),
-        &cases,
-        reports.paths.len(),
-    );
+    let read = results::read(root.path(), &reports)?;
+    let approval = Approval {
+        at: &passed.at,
+        time: passed.plan.header().approved_time.as_deref(),
+        source: &passed.source,
+    };
+    let report = results::report(&paths.ticket, passed.plan.rows(), &read, approval);
     for line in &report.lines {
         println!("{line}");
+    }
+    for warning in &report.warnings {
+        eprintln!("warning: {warning}");
     }
     for note in &report.notes {
         eprintln!("note: {note}");

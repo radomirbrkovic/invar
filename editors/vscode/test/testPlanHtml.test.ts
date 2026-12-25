@@ -101,6 +101,64 @@ test("results are shown per test case, with the CLI's line, and withheld when no
   assert.doesNotMatch(withheld, /<th>result<\/th>/);
 });
 
+test("the approval's time and each report's are shown", () => {
+  const html = testPlanBody(testPlanSnapshot());
+  assert.match(html, /Approved by rade on 2026-12-21 at <time>2026-12-21T09:12:05Z<\/time>/);
+  assert.match(html, /<li class="report report-fresh"><code>results\/junit\.xml<\/code>, made <time>2026-12-21T09:50:20Z<\/time><\/li>/);
+  assert.doesNotMatch(html, /stale/);
+});
+
+/** The snapshot as `render` writes it when its one report was made before the approval. */
+function staleReport(): TestPlanRender {
+  const render = testPlanSnapshot();
+  const results = render.results!;
+  results.report_files = [{ path: "results/junit.xml", time: "2026-12-20T09:50:20Z", state: "stale" }];
+  results.summary = "results: SHOP-214 — 0 of 4 test cases passed, from 1 report, and it is stale";
+  results.passed = 0;
+  results.notes = [];
+  for (const row of render.rows) {
+    if (row.result === null) continue;
+    row.result = {
+      ...row.result,
+      state: "not run (stale report)",
+      line: `${row.id} not run (stale report): ${row.result.tests[0].name}, only in a stale report`,
+    };
+  }
+  return render;
+}
+
+test("a stale report is shown as not counted, and no row is shown passed from it", () => {
+  const html = testPlanBody(staleReport());
+  assertHtmlSnapshot("test-plan-stale-report.html", html);
+  assert.match(html, /report-stale"><code>results\/junit\.xml<\/code>, made <time>2026-12-20T09:50:20Z<\/time> <span class="result result-not-passed">stale: not counted<\/span>/);
+  assert.match(html, /A report was made before this approval: its tests are not counted/);
+  assert.match(html, /result-not-run">not run \(stale report\)</);
+  assert.doesNotMatch(html, /result-passed/);
+});
+
+test("an age that cannot be checked is shown with its warning", () => {
+  const render = testPlanSnapshot();
+  render.approved_time = null;
+  render.results!.report_files = [{ path: "junit.xml", time: null, state: "unknown" }];
+  render.results!.warnings = ["the age of junit.xml cannot be checked: its suites have no `timestamp`"];
+  const html = testPlanBody(render);
+  assert.match(html, /Approved by rade on 2026-12-21\./);
+  assert.match(html, /<code>junit\.xml<\/code>, made at a time it does not say <span class="result result-age-unknown">age unknown<\/span>/);
+  assert.match(html, /<ul class="age-warnings"><li>the age of junit\.xml cannot be checked: its suites have no `timestamp`<\/li><\/ul>/);
+  assert.doesNotMatch(html, /stale-reports/);
+});
+
+test("a 1.0.0 render, without the keys of 1.1.0, is shown as before", () => {
+  const render = testPlanSnapshot();
+  delete render.approved_time;
+  delete render.results!.report_files;
+  delete render.results!.warnings;
+  const html = testPlanBody(render);
+  assert.match(html, /Approved by rade on 2026-12-21\./);
+  assert.doesNotMatch(html, /class="reports"|age-warnings|stale-reports/);
+  assert.match(html, /results: SHOP-214 — 2 of 4 test cases passed/);
+});
+
 test("the buttons are those of the state, each with the command it types", () => {
   const draft = { ...testPlanSnapshot(), state: "draft" };
   const html = testPlanBody(draft);

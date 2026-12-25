@@ -1,11 +1,12 @@
 {
-  "render": "1.0.0",
+  "render": "1.1.0",
   "ticket": "SHOP-214",
   "path": ".invar/tests/SHOP-214/test-plan.md",
   "state": "approved",
   "status": "approved",
   "approved_by": "rade",
   "approved_at": "2026-12-21",
+  "approved_time": "2026-12-21T09:12:05Z",
   "checksum": {
     "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
     "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
@@ -31,7 +32,7 @@
   "rows": [
     {
       "id": "T1",
-      "line": 17,
+      "line": 18,
       "kind": "test case",
       "covers": [
         "AC1.R1",
@@ -63,7 +64,7 @@
     },
     {
       "id": "T2",
-      "line": 18,
+      "line": 19,
       "kind": "test case",
       "covers": [
         "AC1.R2",
@@ -95,7 +96,7 @@
     },
     {
       "id": "T3",
-      "line": 19,
+      "line": 20,
       "kind": "test case",
       "covers": [
         "AC1.R4",
@@ -130,7 +131,7 @@
     },
     {
       "id": "-",
-      "line": 20,
+      "line": 21,
       "kind": "excluded",
       "covers": [
         "AC1.R3"
@@ -147,7 +148,7 @@
     },
     {
       "id": "T4",
-      "line": 21,
+      "line": 22,
       "kind": "test case",
       "covers": [
         "AC3"
@@ -183,6 +184,13 @@
   "found_notes": [],
   "results": {
     "reports": 1,
+    "report_files": [
+      {
+        "path": "results/junit.xml",
+        "time": "2026-12-21T09:50:20Z",
+        "state": "fresh"
+      }
+    ],
     "summary": "results: SHOP-214 — 2 of 4 test cases passed, from 1 report",
     "passed": 2,
     "total": 4,
@@ -193,6 +201,7 @@
       "SHOP-214 T7: expected to fail [AC2] (tests/orders/cancel.spec.ts) names SHOP-214 T7, which is not a test case of the test plan; it is counted for none",
       "SHOP-214 T2: the same id with other covers [AC1.R2] (tests/orders/history.spec.ts) names SHOP-214 T2 with the covers [AC1.R2], and T2 covers [AC1.R2, AC2.T2]; it is counted for none"
     ],
+    "warnings": [],
     "withheld": null
   }
 }

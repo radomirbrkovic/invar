@@ -55,10 +55,12 @@ fn approve(args: Args) -> Result<()> {
         Err(err) => return Err(err.into()),
     };
 
-    // Read before anything is shown: a missing name is known now (§5.3 step 3).
+    // Read before anything is shown: a missing name is known now (§5.3 step 3). The
+    // date and the time are one moment, git's committer clock (D-25).
     let by = git::user_name(root.path())?;
-    let at = git::today(root.path())?;
-    pending.check_values(&by, &at)?;
+    let now = git::now(root.path())?;
+    let (at, time) = (now.local_date(), now.utc_time());
+    pending.check_values(&by, &at, &time)?;
 
     let shown = target::shown(pending.path(), &cwd);
     match pending.replaces() {
@@ -88,10 +90,14 @@ fn approve(args: Args) -> Result<()> {
     println!();
 
     let checksum = pending.checksum().to_owned();
-    pending.commit(&by, &at)?;
+    pending.commit(&by, &at, &time)?;
     println!("approved: {shown}");
     println!("  Approved-by: {by}");
     println!("  Approved-at: {at}");
+    println!(
+        "  Approved-time: {time} (UTC; a test report made before it is stale for \
+         `invar test-plan results`)"
+    );
     println!("  Approved-checksum: {checksum}");
     Ok(())
 }

@@ -285,7 +285,7 @@ fn judge_plan(path: &Path, relative: &Path, name: &str, tool: &str, payload: &Va
             let ticket = before
                 .as_ref()
                 .map_or_else(|| name.to_owned(), |b| ticket_or(b, name));
-            (approval_in_fragment(payload), ticket)
+            (approval_in_fragment(payload, &APPROVAL_KEYS), ticket)
         }
     };
     if written.is_empty() {
@@ -346,7 +346,7 @@ fn approval_written(before: Option<&Checked>, after: &Checked) -> Vec<String> {
 /// **This may over-deny.** A fragment has no header to read: `Approved-by: rade` in a
 /// criterion or a code block cannot be told from the header line, so it is denied too.
 /// Passing instead would let any call the guard cannot follow write an approval.
-fn approval_in_fragment(payload: &Value) -> Vec<String> {
+fn approval_in_fragment(payload: &Value, keys: &[&str]) -> Vec<String> {
     let input = payload.get("tool_input");
     let text_of = |key: &str| input.and_then(|i| i.get(key)).and_then(Value::as_str);
     let Some(fragment) = text_of("content").or_else(|| text_of("new_string")) else {
@@ -357,10 +357,10 @@ fn approval_in_fragment(payload: &Value) -> Vec<String> {
     if lines().any(|line| line == "Status: approved") {
         written.push("`Status: approved`".to_owned());
     }
-    for key in APPROVAL_KEYS {
+    for key in keys {
         let filled = lines().any(|line| {
             line.split_once(':')
-                .is_some_and(|(k, value)| k == key && !value.trim().is_empty())
+                .is_some_and(|(k, value)| k == *key && !value.trim().is_empty())
         });
         if filled {
             written.push(format!("a value for `{key}`"));
@@ -511,7 +511,7 @@ fn judge_test_plan(
             }
             written
         }
-        None => approval_in_fragment(payload),
+        None => approval_in_fragment(payload, &test_plan::WRITTEN_BY_APPROVE),
     };
     if written.is_empty() {
         return Verdict::Pass;

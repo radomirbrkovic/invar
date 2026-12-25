@@ -11,15 +11,25 @@ test("the contract's example is read as a render of version 1", () => {
   assert.equal(render.results?.summary, "results: SHOP-214 — 2 of 4 test cases passed, from 1 report");
 });
 
+test("the 1.1.0 keys are read: the approval's time, and each report with its time and age", () => {
+  const render = testPlanSnapshot();
+  assert.equal(render.render, "1.1.0");
+  assert.equal(render.approved_time, "2026-12-21T09:12:05Z");
+  assert.deepEqual(render.results?.report_files, [
+    { path: "results/junit.xml", time: "2026-12-21T09:50:20Z", state: "fresh" },
+  ]);
+  assert.deepEqual(render.results?.warnings, []);
+});
+
 test("a render or a list of another major version is not read", () => {
-  const other = testPlanText().replace('"render": "1.0.0"', '"render": "2.0.0"');
+  const other = testPlanText().replace('"render": "1.1.0"', '"render": "2.0.0"');
   assert.deepEqual(readTestPlanRender(other), { kind: "unsupported", version: "2.0.0" });
   assert.deepEqual(readTestPlanList('{ "list": "3.1.0", "test_plans": [] }'), { kind: "unsupported", version: "3.1.0" });
   assert.deepEqual(readTestPlanRender('{ "render": "0.9.0" }'), { kind: "unsupported", version: "0.9.0" });
 });
 
 test("a later minor version is read, its new keys ignored", () => {
-  const later = testPlanText().replace('"render": "1.0.0"', '"render": "1.4.0",\n  "something": true');
+  const later = testPlanText().replace('"render": "1.1.0"', '"render": "1.4.0",\n  "something": true');
   const read = readTestPlanRender(later);
   assert.equal(read.kind, "read");
 });

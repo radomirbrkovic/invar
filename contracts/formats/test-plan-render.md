@@ -1,6 +1,6 @@
 # Contract: the test plan render
 
-**Version:** 1.0.0 — initial version; see §11
+**Version:** 1.1.0 — the time of the approval and of each report; see §11
 **Status:** stable
 **Stability:** a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #235 (test plans in a viewer); builds on `test-plan.md` (the test plan, its
@@ -59,13 +59,14 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 
 | Key | Type | Holds |
 |---|---|---|
-| `render` | string | `"1.0.0"`: the version of this contract. Always first |
+| `render` | string | `"1.1.0"`: the version of this contract. Always first |
 | `ticket` | string | The ticket the command was given: the directory's name |
 | `path` | string | The test plan, relative to the project root, with `/` |
 | `state` | string | §4.1 |
 | `status` | string or null | The header's `Status`, `"draft"` or `"approved"`; null when it is neither or cannot be read |
 | `approved_by` | string or null | The header's `Approved-by` as written; null when empty or absent |
 | `approved_at` | string or null | The header's `Approved-at` as written; null when empty or absent |
+| `approved_time` | string or null | The header's `Approved-time` as written (`test-plan.md` §5); null when empty or absent. *New in 1.1.0* |
 | `checksum` | object | §4.2 |
 | `source` | object | §4.3 |
 | `problems` | array | §4.4 |
@@ -205,11 +206,26 @@ With `--results`, `results` is an object:
 | Key | Type | Holds |
 |---|---|---|
 | `reports` | number | How many reports were given |
+| `report_files` | array | Each report, in the order given, as below; `[]` when the reports were not read. *New in 1.1.0* |
 | `summary` | string or null | The first line `invar test-plan results` prints |
 | `passed` | number or null | How many test cases passed |
 | `total` | number or null | How many test cases there are |
-| `notes` | array of strings | What `results` prints on stderr, each once, without `note: ` |
+| `notes` | array of strings | What `results` prints on stderr as `note: …`, each once, without `note: ` |
+| `warnings` | array of strings | What `results` prints on stderr as `warning: …`, each once, without `warning: `: why an age cannot be checked. *New in 1.1.0* |
 | `withheld` | string or null | Why the reports were not read; null when they were |
+
+A report of `report_files` (*new in 1.1.0*), by `results`' own computation (`test-plan.md` §15
+step 2a):
+
+| Key | Type | Holds |
+|---|---|---|
+| `path` | string | The report as `results` names it: relative to the project root, with `/`, when it is under it; else the path given, made absolute |
+| `time` | string or null | When it was made (`test-results.md` §2.5), in UTC, `YYYY-MM-DDThh:mm:ssZ`; null when unknown |
+| `state` | string | `"fresh"`, `"stale"` or `"unknown"`: its age against `approved_time` |
+
+`passed` and every row's `result` count no stale report: a row whose only test is in one is
+`"not run (stale report)"`, never `"passed"`. A viewer shows a `"stale"` report as not counted,
+and `warnings` as such.
 
 **The reports are read only when `state` is `"approved"`**, as `results` reads them only
 after everything `check` passes (`test-plan.md` §15 step 1). Otherwise no report is read,
@@ -220,9 +236,9 @@ When they are read, the `result` of each test case row is, by `results`' own com
 
 | Key | Type | Holds |
 |---|---|---|
-| `state` | string | `"passed"`, `"failed"`, `"not run (skipped)"`, `"not run (no test)"` or `"several"` (`test-plan.md` §15 step 4) |
+| `state` | string | `"passed"`, `"failed"`, `"not run (skipped)"`, `"not run (no test)"`, `"not run (stale report)"` (*from 1.1.0*) or `"several"` (`test-plan.md` §15 step 4) |
 | `line` | string | The line `results` prints for the row, exactly |
-| `tests` | array | The tests counted for it, each `{ "name", "where" }`: its name, and its `file` when a report has it, else its `classname`, else null |
+| `tests` | array | The tests counted for it, each `{ "name", "where" }`: its name, and its `file` when a report has it, else its `classname`, else null. For `"not run (stale report)"`, the tests the stale reports hold for it, which are not counted |
 
 Rows with id `-` and retired rows have `result` null. A red result is a value, never a
 refusal (D-3).
@@ -234,8 +250,9 @@ directory, not to the repository (D-5).
 
 The document is a function of the test plan, its source pair, `invar.yaml`, the files
 searched (§5.3, `tests_dir`) and the reports given, and of nothing else: keys in the order of this
-contract, lists in file order or the order stated, no time, no absolute path, two spaces of
-indentation, LF, one trailing newline.
+contract, lists in file order or the order stated, no time of its own (`approved_time` and a
+report's `time` are read from the files), no absolute path but that of a report given outside
+the project, two spaces of indentation, LF, one trailing newline.
 
 ## 8. The list
 
@@ -247,7 +264,7 @@ Refused only when there is no project root or `invar.yaml` cannot be read. It pr
 
 | Key | Type | Holds |
 |---|---|---|
-| `list` | string | `"1.0.0"`, the version of this contract. Always first |
+| `list` | string | `"1.1.0"`, the version of this contract. Always first |
 | `tests_section` | object | `{ "state", "problems" }`, below |
 | `test_plans` | array | One object per test plan, below |
 
@@ -305,13 +322,14 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
 
 ```json
 {
-  "render": "1.0.0",
+  "render": "1.1.0",
   "ticket": "SHOP-214",
   "path": ".invar/tests/SHOP-214/test-plan.md",
   "state": "approved",
   "status": "approved",
   "approved_by": "rade",
   "approved_at": "2026-12-21",
+  "approved_time": "2026-12-21T09:12:05Z",
   "checksum": {
     "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
     "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
@@ -337,7 +355,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
   "rows": [
     {
       "id": "T1",
-      "line": 17,
+      "line": 18,
       "kind": "test case",
       "covers": [
         "AC1.R1",
@@ -369,7 +387,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
     },
     {
       "id": "T2",
-      "line": 18,
+      "line": 19,
       "kind": "test case",
       "covers": [
         "AC1.R2",
@@ -401,7 +419,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
     },
     {
       "id": "T3",
-      "line": 19,
+      "line": 20,
       "kind": "test case",
       "covers": [
         "AC1.R4",
@@ -436,7 +454,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
     },
     {
       "id": "-",
-      "line": 20,
+      "line": 21,
       "kind": "excluded",
       "covers": [
         "AC1.R3"
@@ -453,7 +471,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
     },
     {
       "id": "T4",
-      "line": 21,
+      "line": 22,
       "kind": "test case",
       "covers": [
         "AC3"
@@ -489,6 +507,13 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
   "found_notes": [],
   "results": {
     "reports": 1,
+    "report_files": [
+      {
+        "path": "results/junit.xml",
+        "time": "2026-12-21T09:50:20Z",
+        "state": "fresh"
+      }
+    ],
     "summary": "results: SHOP-214 — 2 of 4 test cases passed, from 1 report",
     "passed": 2,
     "total": 4,
@@ -499,12 +524,23 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
       "SHOP-214 T7: expected to fail [AC2] (tests/orders/cancel.spec.ts) names SHOP-214 T7, which is not a test case of the test plan; it is counted for none",
       "SHOP-214 T2: the same id with other covers [AC1.R2] (tests/orders/history.spec.ts) names SHOP-214 T2 with the covers [AC1.R2], and T2 covers [AC1.R2, AC2.T2]; it is counted for none"
     ],
+    "warnings": [],
     "withheld": null
   }
 }
 ```
 
 ## 11. Version history
+
+**1.1.0** — the time of the approval and of each report (#265): `approved_time`,
+`results.report_files` and `results.warnings`, and the row result state
+`"not run (stale report)"` (`test-plan.md` 1.4.0 §15). *Why:* a report made before the test
+plan's approval must not show as passed, and the viewer must show which reports were read.
+*Compatibility:* keys only added, no key renamed or changed in type: `results.reports` is still
+a number, and the list of reports has its own key. A 1.0.0 viewer shows the new state as given.
+The list document changes only its version. Example §10 has `approved_time` and the report of
+`test-plan.md` 12.15, fresh, and its row lines move by one, the line `Approved-time` takes in
+12.2's header.
 
 **1.0.0** — initial version (#235): `invar test-plan render --json` and `invar test-plan list
 --json`.

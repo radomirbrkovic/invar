@@ -1577,6 +1577,53 @@ fn an_edit_that_approves_a_draft_test_plan_is_denied() {
     .stderr(contains("a value for `Approved-by`"));
 }
 
+/// `Approved-time` is written by `invar test-plan approve` only, like the three keys
+/// every test plan has, though a test plan may have none (test-plan.md §5, §14).
+#[test]
+fn an_approved_time_written_into_a_draft_test_plan_is_denied() {
+    let project = with_test_plan(&test_plan_example("12.1"));
+    let added = "Approved-time: 2026-12-25T10:30:12Z\nApproved-checksum:";
+    guard(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "Approved-checksum:",
+        added,
+    ))
+    .code(2)
+    .stderr(contains("a value for `Approved-time`"))
+    .stderr(contains("Only `invar test-plan approve` writes it"));
+
+    // A whole file, and an edit of a file that is not there: a fragment, read alone.
+    guard(write_with(
+        &project.root(),
+        &project.path(".invar/tests/SHOP-215/test-plan.md"),
+        &test_plan_example("12.1")
+            .replace("SHOP-214", "SHOP-215")
+            .replace("Approved-checksum:", added),
+    ))
+    .code(2)
+    .stderr(contains("a value for `Approved-time`"));
+    guard(edit_with(
+        &project.root(),
+        &project.path(".invar/tests/SHOP-216/test-plan.md"),
+        "Approved-checksum:",
+        added,
+    ))
+    .code(2)
+    .stderr(contains("a value for `Approved-time`"));
+
+    // A draft that kept an empty `Approved-time:` from a refresh is edited as any draft.
+    let refreshed = test_plan_example("12.1")
+        .replace("Approved-checksum:", "Approved-time:\nApproved-checksum:");
+    let project = with_test_plan(&refreshed);
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "| nightly |",
+        "| ci |",
+    ));
+}
+
 #[test]
 fn a_new_test_plan_written_approved_is_denied() {
     let project = Project::new(APPROVED);

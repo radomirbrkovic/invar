@@ -210,6 +210,16 @@ fn each_result_is_the_line_results_prints() {
     );
     let mut lines = printed.lines();
     assert_eq!(rendered["results"]["summary"], lines.next().unwrap());
+    // The test plan's line and the report's.
+    assert!(lines.next().unwrap().starts_with("test plan: "));
+    assert_eq!(
+        lines.next().unwrap(),
+        "report: r.xml, made 2026-12-21T09:50:20Z"
+    );
+    assert_eq!(
+        rendered["results"]["report_files"],
+        serde_json::json!([{ "path": "r.xml", "time": "2026-12-21T09:50:20Z", "state": "fresh" }])
+    );
     for (row, line) in rendered["rows"]
         .as_array()
         .unwrap()
@@ -608,4 +618,65 @@ fn tests_dir_is_null_without_a_usable_tests_section() {
     let project = with_test_plan(&example("12.2"));
     project.write("invar.yaml", "tests:\n  types: [ui]\n");
     assert_eq!(json(&render(&project, &[]))["tests_dir"], Value::Null);
+}
+
+// --- the age of a report (test-plan-render.md §6, *new in 1.1.0*) --------------------
+
+#[test]
+fn a_stale_report_is_named_and_no_row_shows_passed_from_it() {
+    // 12.2 is approved at 09:12:05 UTC on 2026-12-21; the report is from the day before.
+    let project = with_test_plan(&example("12.2"));
+    with_tests(&project);
+    let report = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../contracts/fixtures/junit/real/playwright-1.66.1-file.xml"),
+    )
+    .unwrap()
+    .replace("2026-12-21T09:50:20.338Z", "2026-12-20T09:50:20.338Z");
+    project.write("results/old.xml", &report);
+    let rendered = json(&render(&project, &["--results", "results/old.xml"]));
+    assert_eq!(rendered["approved_time"], "2026-12-21T09:12:05Z");
+    assert_eq!(
+        rendered["results"]["report_files"],
+        serde_json::json!([{
+            "path": "results/old.xml",
+            "time": "2026-12-20T09:50:20Z",
+            "state": "stale"
+        }])
+    );
+    assert_eq!(
+        rendered["results"]["summary"],
+        "results: SHOP-214 — 0 of 4 test cases passed, from 1 report, and it is stale"
+    );
+    assert_eq!(rendered["results"]["passed"], 0);
+    assert_eq!(rendered["results"]["notes"], serde_json::json!([]));
+    for row in rendered["rows"].as_array().unwrap() {
+        if row["kind"] == "test case" {
+            assert_eq!(row["result"]["state"], "not run (stale report)", "{row}");
+            assert_eq!(row["result"]["tests"].as_array().unwrap().len(), 1, "{row}");
+        }
+    }
+}
+
+#[test]
+fn a_report_of_unknown_age_and_an_old_approval_give_warnings_and_unknown() {
+    let old = example("12.2").replacen("Approved-time: 2026-12-21T09:12:05Z\n", "", 1);
+    let project = with_test_plan(&old);
+    with_tests(&project);
+    real_report(&project, "playwright-1.66.1-file.xml", "results/junit.xml");
+    let rendered = json(&render(&project, &["--results", "results/junit.xml"]));
+    assert_eq!(rendered["state"], "approved");
+    assert_eq!(rendered["approved_time"], serde_json::Value::Null);
+    assert_eq!(
+        rendered["results"]["report_files"],
+        serde_json::json!([{
+            "path": "results/junit.xml",
+            "time": "2026-12-21T09:50:20Z",
+            "state": "unknown"
+        }])
+    );
+    let warnings = rendered["results"]["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].as_str().unwrap().contains("no `Approved-time`"));
+    assert_eq!(rendered["results"]["passed"], 2);
 }

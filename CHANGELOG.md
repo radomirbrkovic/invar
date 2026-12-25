@@ -164,6 +164,24 @@ with `invar` 1.2.0 or later.
   the command for after the run. Contracts `test-results.md` 1.4.0 and
   `test-plan.md` 1.2.0; real Playwright 1.66.1 reports in the JUnit fixtures.
 
+- **Results from a report made before the approval are stale** (#265). After
+  `/invar:test-plan --refresh` and a new approval, `invar test-plan results` no
+  longer reads a report from before the approval as passed. `invar test-plan
+  approve` records the moment of the approval in a new optional header key,
+  `Approved-time` (UTC, whole seconds, from git's committer clock, as
+  `Approved-at`), and prints it. `results` prints the Plan the test plan names
+  (`Source-commit`) and each report with its time, the earliest `timestamp` of
+  its suites. A report made at the approval's second or before it is a
+  `stale report:`, with both times: its tests are not counted, a row whose only
+  test is in it is `not run (stale report)`, and the command exits 1. When the
+  gap is under 10 minutes the line suggests checking both machines' clocks. A
+  report with no `timestamp` (PHPUnit, Pest), one with a local time and no zone,
+  and a test plan approved before this change give a `warning:` that the age
+  cannot be checked, and exit as before; `--reapprove` records the time.
+  `invar test-plan render --json` carries `approved_time`, each report with its
+  time and age, and the warnings. Contracts `test-plan.md` 1.4.0,
+  `test-results.md` 1.5.0 and `test-plan-render.md` 1.1.0.
+
 - **A Plan that changed after the test plan was made** (#233).
   `/invar:test-plan <TICKET> <PR link> --refresh` fetches the Plan from the pull
   request's current head; if it changed, `invar test-plan source --refresh`

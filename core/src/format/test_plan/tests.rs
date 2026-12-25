@@ -103,10 +103,16 @@ fn contract_12_2_holds_the_approval_digest_of_12_1() {
         .unwrap();
     assert_eq!(draft.approval_digest(), recorded);
 
-    // Approving 12.1 as rade on 2026-12-21 gives 12.2's header, and the same body.
+    // Approving 12.1 as rade on 2026-12-21 at 09:12:05 UTC gives 12.2's header, with
+    // `Approved-time` added after `Approved-at`, and the same body.
     let mut approved = draft.clone();
     approved
-        .approve("rade", "2026-12-21", &draft.approval_digest())
+        .approve(
+            "rade",
+            "2026-12-21",
+            "2026-12-21T09:12:05Z",
+            &draft.approval_digest(),
+        )
         .unwrap();
     let text = approved.to_text();
     assert!(text.starts_with(&approved_header), "{text}");
@@ -274,11 +280,13 @@ fn unknown_keys_and_comments_are_kept_through_an_approval() {
     );
     let mut plan = valid(&text);
     let digest = plan.approval_digest();
-    plan.approve("rade", "2026-12-21", &digest).unwrap();
+    plan.approve("rade", "2026-12-21", "2026-12-21T09:12:05Z", &digest)
+        .unwrap();
     let written = plan.to_text();
     assert!(written.contains("Status: approved # set by the gate\nReviewer: ana\r\n"));
     assert_eq!(
         written
+            .replace("Approved-time: 2026-12-21T09:12:05Z\n", "")
             .replace("Status: approved", "Status: draft")
             .replace("Approved-by: rade", "Approved-by:")
             .replace("Approved-at: 2026-12-21", "Approved-at:")
@@ -558,4 +566,129 @@ fn a_dash_in_covers_beside_other_ids_is_not_a_retired_row() {
     let found = problems(&with_header(&table));
     assert!(!found.is_empty());
     assert!(!has(&found, "is retired"), "{found:?}");
+}
+
+// --- `Approved-time` (§5, *new in 1.4.0*) -------------------------------------------
+
+const TIME: &str = "2026-12-21T09:12:05Z";
+
+/// Example 12.2's header, as a test plan approved before 1.4.0 wrote it.
+fn approved_before_1_4_0() -> String {
+    let approved = example("12.2").replace(&format!("Approved-time: {TIME}\n"), "");
+    let body = &example("12.1")[header_of_12_1().len()..];
+    format!("{approved}\n{body}")
+}
+
+#[test]
+fn an_approved_test_plan_without_approved_time_is_still_approved_and_valid() {
+    let text = approved_before_1_4_0();
+    assert!(!text.contains("Approved-time"));
+    let plan = valid(&text);
+    assert_eq!(plan.header().status, Status::Approved);
+    assert_eq!(plan.header().approved_time, None);
+    assert_eq!(plan.header().approved_at.as_deref(), Some("2026-12-21"));
+    // The required approval keys are still the three: none is missing.
+    assert_eq!(APPROVAL_KEYS, [APPROVED_BY, APPROVED_AT, APPROVED_CHECKSUM]);
+    assert!(
+        !WRITTEN_BY_APPROVE
+            .iter()
+            .all(|key| APPROVAL_KEYS.contains(key))
+    );
+}
+
+#[test]
+fn approving_sets_approved_time_or_adds_it_after_approved_at() {
+    let draft = valid(&example("12.1"));
+    let digest = draft.approval_digest();
+    let mut added = draft.clone();
+    added.approve("rade", "2026-12-21", TIME, &digest).unwrap();
+    assert!(added.to_text().contains(&format!(
+        "Approved-at: 2026-12-21\nApproved-time: {TIME}\nApproved-checksum:"
+    )));
+    assert_eq!(added.header().approved_time.as_deref(), Some(TIME));
+
+    // A key already there, empty, is set in place: no second one.
+    let with_key =
+        example("12.1").replace("Approved-checksum:", "Approved-time:\r\nApproved-checksum:");
+    let mut set = valid(&with_key);
+    set.approve("rade", "2026-12-21", TIME, &digest).unwrap();
+    let text = set.to_text();
+    assert_eq!(text.matches("Approved-time").count(), 1, "{text}");
+    assert!(
+        text.contains(&format!("Approved-time: {TIME}\r\n")),
+        "{text}"
+    );
+    assert_eq!(valid(&text).header().approved_time.as_deref(), Some(TIME));
+
+    // Only a UTC time in whole seconds is written.
+    for bad in [
+        "2026-12-21",
+        "2026-12-21T09:12:05+01:00",
+        "2026-12-21T09:12:05.5Z",
+    ] {
+        assert!(
+            draft
+                .clone()
+                .approve("rade", "2026-12-21", bad, &digest)
+                .is_err(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn reset_to_draft_empties_approved_time_and_never_adds_it() {
+    let mut approved = valid(&format!(
+        "{}{}",
+        example("12.2"),
+        &example("12.1")[header_of_12_1().len() - 1..]
+    ));
+    assert_eq!(approved.header().approved_time.as_deref(), Some(TIME));
+    approved.reset_to_draft();
+    let text = approved.to_text();
+    assert!(
+        text.contains("Approved-at:\nApproved-time:\nApproved-checksum:\n"),
+        "{text}"
+    );
+    let read = valid(&text);
+    assert_eq!(read.header().status, Status::Draft);
+    assert_eq!(read.header().approved_time, None);
+
+    let mut old = valid(&approved_before_1_4_0());
+    old.reset_to_draft();
+    assert!(!old.to_text().contains("Approved-time"));
+}
+
+#[test]
+fn approved_time_is_held_to_its_form_and_is_an_approval_value() {
+    for bad in [
+        "2026-12-21",
+        "2026-12-21T09:12:05",
+        "2026-12-21T09:12:05+00:00",
+        "2026-12-21 09:12:05Z",
+    ] {
+        let text = example("12.1").replace(
+            "Approved-checksum:",
+            &format!("Approved-time: {bad}\nApproved-checksum:"),
+        );
+        let found = problems(&text);
+        assert_eq!(found.len(), 1, "{bad}: {found:?}");
+        assert!(
+            has(&found, "`Approved-time` must be a time in UTC"),
+            "{found:?}"
+        );
+    }
+    // A draft that holds a value is not an error (§5.1), and the guard sees it.
+    let text = example("12.1").replace(
+        "Approved-checksum:",
+        &format!("Approved-time: {TIME}\nApproved-checksum:"),
+    );
+    let checked = TestPlan::check(&text);
+    assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+    assert!(
+        checked
+            .approval_values
+            .iter()
+            .any(|(key, value)| *key == APPROVED_TIME && value == TIME)
+    );
 }
