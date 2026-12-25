@@ -120,8 +120,8 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
 
     | State | Buttons |
     |---|---|
-    | `draft`, no problem | **Approve**: `/invar:test-approve <TICKET>` |
-    | `changed after approval`, `approved without its values` | **Approve again**: `/invar:test-approve <TICKET> --reapprove` |
+    | `draft`, no problem | **Approve**: `/invar:test-approve <TICKET>`; in the preview, while an open question has no answer, **Approve, accepting N unanswered questions**: `/invar:test-approve <TICKET> --accept-open-questions` |
+    | `changed after approval`, `approved without its values` | **Approve again**: `/invar:test-approve <TICKET> --reapprove`, with `--accept-open-questions` in the preview as above |
     | `approved` | **Write tests**: `/invar:test-write <TICKET>` |
     | every state | **Refresh from PR**: `/invar:test-plan <TICKET> <link> --refresh` |
 

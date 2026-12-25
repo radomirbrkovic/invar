@@ -5,6 +5,7 @@ import {
   commandFor,
   contextValue,
   isTicket,
+  previewActions,
   pullRequestForTests,
   refreshLink,
   sectionLine,
@@ -72,6 +73,40 @@ test("a command is built from the render, for an action its state shows, and non
   const changed = { ...testPlanSnapshot(), state: "changed after approval" };
   assert.equal(commandFor(changed, "reapprove"), "/invar:test-approve SHOP-214 --reapprove");
   assert.equal(commandFor({ ...testPlanSnapshot(), state: "stale source" }, "write"), undefined);
+});
+
+test("with an unanswered open question the preview offers accepting it, and the tree stays", () => {
+  const draft = {
+    ...testPlanSnapshot(),
+    state: "draft",
+    open_questions: [
+      { line: 32, text: "Q: Is a refund expected on cancel? Assumed: no. A: No.", answered: true },
+      { line: 33, text: "Q: Does the history show who cancelled? Assumed: the customer only.", answered: false },
+    ],
+  };
+  assert.deepEqual(previewActions(draft), ["accept", "refresh"]);
+  assert.deepEqual(actions(draft.state, 0), ["approve", "refresh"]);
+  assert.equal(commandFor(draft, "accept"), "/invar:test-approve SHOP-214 --accept-open-questions");
+  // The tree's Approve still types the plain command: approve shows the questions and refuses.
+  assert.equal(commandFor(draft, "approve"), "/invar:test-approve SHOP-214");
+
+  const changed = { ...draft, state: "changed after approval" };
+  assert.deepEqual(previewActions(changed), ["accept", "refresh"]);
+  assert.equal(commandFor(changed, "accept"), "/invar:test-approve SHOP-214 --reapprove --accept-open-questions");
+  assert.equal(
+    testApproveCli("invar", "SHOP-214", true, true),
+    "invar test-plan approve SHOP-214 --reapprove --accept-open-questions",
+  );
+
+  // Every question answered, none, or a render before 1.2.0: no accept.
+  const answered = { ...draft, open_questions: [draft.open_questions[0]] };
+  assert.deepEqual(previewActions(answered), ["approve", "refresh"]);
+  assert.equal(commandFor(answered, "accept"), undefined);
+  const before = { ...testPlanSnapshot(), state: "draft" };
+  delete before.open_questions;
+  assert.equal(commandFor(before, "accept"), undefined);
+  assert.equal(commandFor({ ...draft, state: "approved" }, "accept"), undefined);
+  assert.equal(commandFor({ ...draft, problems: [{ path: "x", line: 1, message: "m" }] }, "accept"), undefined);
 });
 
 test("the Refresh link is built from the CLI's repository and pull request, named first, then stored", () => {

@@ -28,7 +28,7 @@ export interface Preview {
   testPlan: TestPlanOutcome<TestPlanRender> | undefined;
 }
 
-const ACTIONS: readonly Action[] = ["approve", "reapprove", "write", "refresh"];
+const ACTIONS: readonly Action[] = ["approve", "reapprove", "accept", "write", "refresh"];
 
 export class Previews implements vscode.Disposable {
   private readonly previews = new Map<string, Preview>();

@@ -172,6 +172,49 @@ test("the buttons are those of the state, each with the command it types", () =>
   );
 });
 
+function withQuestions(): TestPlanRender {
+  const render = testPlanSnapshot();
+  render.state = "draft";
+  render.status = "draft";
+  render.approved_by = null;
+  render.approved_at = null;
+  render.approved_time = null;
+  render.results = null;
+  for (const row of render.rows) row.result = null;
+  render.open_questions = [
+    { line: 32, text: "Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.", answered: true },
+    { line: 33, text: "Q: Does the history show who <b>cancelled</b>? Assumed: the customer only.", answered: false },
+  ];
+  return render;
+}
+
+test("open questions are the snapshot: each at its line, answered or not, and Approve accepts them", () => {
+  const html = testPlanBody(withQuestions());
+  assertHtmlSnapshot("test-plan-open-questions.html", html);
+  assert.match(html, /data-line="33">line 33<\/a> <span class="result result-not-passed">unanswered<\/span>/);
+  assert.match(html, /who &lt;b&gt;cancelled&lt;\/b&gt;/);
+  assert.match(html, /1 of 2 have no answer/);
+  assert.match(
+    html,
+    /data-action="accept">Approve, accepting 1 unanswered question…<\/button><pre>\/invar:test-approve SHOP-214 --accept-open-questions<\/pre>/,
+  );
+  assert.doesNotMatch(html, /data-action="approve"/);
+  assert.ok(html.indexOf('class="open-questions"') < html.indexOf("test-plan-actions"));
+});
+
+test("answered questions keep Approve, and an approval that accepted some says so", () => {
+  const render = withQuestions();
+  render.open_questions = [render.open_questions![0]];
+  const html = testPlanBody(render);
+  assert.match(html, /data-action="approve">Approve…/);
+  assert.doesNotMatch(html, /data-action="accept"|have no answer/);
+
+  const approved = { ...testPlanSnapshot(), accepted_open_questions: 2 };
+  approved.open_questions = withQuestions().open_questions;
+  assert.match(testPlanBody(approved), /Approved with 2 open questions accepted unanswered/);
+  assert.doesNotMatch(testPlanBody(testPlanSnapshot()), /open-questions/);
+});
+
 test("an unreadable table says so, and the body is shown as written", () => {
   const render = testPlanSnapshot();
   render.state = "invalid";

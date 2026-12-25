@@ -4,7 +4,7 @@
 // is the same page, with the same policy.
 
 import { escapeHtml, fileLink, markdownHtml } from "./html";
-import { actions, BUTTON, commandFor, type Action } from "./testPlans";
+import { BUTTON, commandFor, previewActions, unanswered, type Action } from "./testPlans";
 import type { Problem, Row, TestPlanRender } from "./testPlanRender";
 
 function short(commit: string): string {
@@ -163,6 +163,30 @@ function notes(render: TestPlanRender): string {
   );
 }
 
+/** The open questions, as `approve` reads them, each at its line, answered or not. */
+function openQuestions(render: TestPlanRender): string {
+  const questions = render.open_questions ?? [];
+  if (questions.length === 0) return "";
+  const open = unanswered(render);
+  const items = questions.map((q) => {
+    const badge = q.answered
+      ? `<span class="result result-passed">answered</span>`
+      : `<span class="result result-not-passed">unanswered</span>`;
+    return `<li>${fileLink(render.path, `line ${q.line}`, q.line)} ${badge} ${escapeHtml(q.text)}</li>`;
+  });
+  const accepted = render.accepted_open_questions ?? null;
+  const summary =
+    accepted !== null && render.status === "approved"
+      ? `<p class="note">Approved with ${accepted} open ${accepted === 1 ? "question" : "questions"} accepted unanswered: the tests are written on what ${accepted === 1 ? "it assumes" : "they assume"}.</p>`
+      : open > 0 && render.status !== "approved"
+        ? `<p class="note">${open} of ${questions.length} ${questions.length === 1 ? "has" : "have"} no answer: <code>approve</code> refuses until each is answered after <code>A:</code> in the file, or accepted as it stands.</p>`
+        : "";
+  return (
+    `<section class="open-questions"><h2 class="part">Open questions</h2>${summary}` +
+    `<ul>${items.join("")}</ul></section>`
+  );
+}
+
 function body(render: TestPlanRender): string {
   if (render.body === null) return "";
   return `<section class="plan"><h2 class="part">The test plan as written</h2>${markdownHtml(render.body)}</section>`;
@@ -173,14 +197,21 @@ function body(render: TestPlanRender): string {
  * extension builds it again from the render, never from the page.
  */
 function buttons(render: TestPlanRender): string {
-  const shown = actions(render.state, render.problems.length)
+  const shown = previewActions(render)
     .map((action): [Action, string | undefined] => [action, commandFor(render, action)])
     .filter((entry): entry is [Action, string] => entry[1] !== undefined);
   if (shown.length === 0) return "";
+  const open = unanswered(render);
+  const label = (action: Action): string =>
+    action === "accept" ? `Approve, accepting ${open} unanswered ${open === 1 ? "question" : "questions"}` : BUTTON[action];
   const items = shown.map(
     ([action, command]) =>
-      `<div class="action"><button type="button" data-action="${action}">${BUTTON[action]}…</button>` +
-      `<pre>${escapeHtml(command)}</pre></div>`,
+      `<div class="action"><button type="button" data-action="${action}">${escapeHtml(label(action))}…</button>` +
+      `<pre>${escapeHtml(command)}</pre>` +
+      (action === "accept"
+        ? `<p class="note">Or answer each after <code>A:</code> in the file, and approve without accepting.</p>`
+        : "") +
+      `</div>`,
   );
   return (
     `<section class="approve test-plan-actions"><h2 class="part">Actions</h2>${items.join("")}` +
@@ -197,7 +228,8 @@ export function testPlanBody(render: TestPlanRender): string {
     problemList("Warnings", "warnings", render.warnings),
     `<section class="test-cases"><h2 class="part">Test cases</h2>${results(render)}${table(render)}</section>`,
     notes(render),
-    buttons(render),
+    // The questions sit with the buttons they decide, and add no line when there are none.
+    openQuestions(render) + buttons(render),
     body(render),
   ].join("\n");
 }
