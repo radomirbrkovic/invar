@@ -154,6 +154,24 @@ impl Project {
             .assert()
     }
 
+    /// `invar` with git's committer clock at `date`, such as `2026-12-25T10:30:12Z`: what
+    /// `invar test-plan approve` dates an approval by.
+    #[allow(dead_code)]
+    pub fn invar_at(&self, date: &str, args: &[&str]) -> assert_cmd::assert::Assert {
+        Command::cargo_bin("invar")
+            .unwrap()
+            .current_dir(self.root())
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("SSH_AUTH_SOCK")
+            .envs(self.env())
+            .env("GIT_COMMITTER_DATE", date)
+            .args(args)
+            .write_stdin("")
+            .assert()
+    }
+
     pub fn commit_all(&self, message: &str) {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "--allow-empty", "-m", message]);

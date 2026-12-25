@@ -1,13 +1,13 @@
 //! The test plan: `.invar/tests/<TICKET>/test-plan.md` in a test repository.
 //!
-//! Implements `contracts/formats/test-plan.md` v1.3.0; section numbers and decision ids
+//! Implements `contracts/formats/test-plan.md` v1.4.0; section numbers and decision ids
 //! below (`§6.4`, `D-7`) point into it. This module reads one file, checks every rule
 //! that can be checked from the file alone (§4 to §7), and writes the approval back
 //! byte for byte. What a test plan is checked against, its source Plan and the lists of
 //! `invar.yaml` (§8, §13), is `crate::test_plan`'s.
 //!
 //! The header is read as the Plan's is (`format::header`): every line kept verbatim, so
-//! an approval changes four values and nothing else (§5.3).
+//! an approval changes five values and nothing else (§5.3).
 
 mod source;
 mod table;
@@ -49,10 +49,19 @@ const TICKET: &str = "Ticket";
 const STATUS: &str = "Status";
 pub const APPROVED_BY: &str = "Approved-by";
 pub const APPROVED_AT: &str = "Approved-at";
+/// The moment of the approval, in UTC: optional (§5, *new in 1.4.0*).
+pub const APPROVED_TIME: &str = "Approved-time";
 pub const APPROVED_CHECKSUM: &str = "Approved-checksum";
 
-/// The keys only `invar test-plan approve` fills (§5).
+/// The approval keys every test plan has, and an approved one has values for (§5,
+/// §5.1). `Approved-time` is not one: absent, it means a test plan approved before
+/// 1.4.0, which is still approved.
 pub const APPROVAL_KEYS: [&str; 3] = [APPROVED_BY, APPROVED_AT, APPROVED_CHECKSUM];
+
+/// Every key only `invar test-plan approve` fills (§5, §14): the three of
+/// [`APPROVAL_KEYS`] and the optional `Approved-time`. What the guard denies an agent.
+pub const WRITTEN_BY_APPROVE: [&str; 4] =
+    [APPROVED_BY, APPROVED_AT, APPROVED_TIME, APPROVED_CHECKSUM];
 
 const DIALECT: Dialect = Dialect {
     document: "a test plan",
@@ -75,6 +84,8 @@ pub struct Header {
     pub status: Status,
     pub approved_by: Option<String>,
     pub approved_at: Option<String>,
+    /// `Approved-time`; `None` when absent or empty.
+    pub approved_time: Option<String>,
     pub approved_checksum: Option<String>,
 }
 
@@ -166,10 +177,22 @@ impl TestPlan {
         ))
     }
 
-    /// Mark the test plan approved (§5.3): `Status` and the three approval values, and
-    /// nothing else.
-    pub fn approve(&mut self, by: &str, at: &str, checksum: &str) -> Result<(), String> {
+    /// Mark the test plan approved (§5.3): `Status`, the three approval values and
+    /// `Approved-time`, and nothing else. An absent `Approved-time` key is added right
+    /// after `Approved-at`.
+    pub fn approve(
+        &mut self,
+        by: &str,
+        at: &str,
+        time: &str,
+        checksum: &str,
+    ) -> Result<(), String> {
         document::check_approver(by, at)?;
+        if crate::calendar::parse_utc_time(time).is_none() {
+            return Err(format!(
+                "the approval time must be `YYYY-MM-DDThh:mm:ssZ`, in UTC: {time:?}"
+            ));
+        }
         if !document::is_digest(checksum) {
             return Err(format!(
                 "the checksum must be `sha256:` and 64 lowercase hex digits: {checksum:?}"
@@ -189,21 +212,24 @@ impl TestPlan {
                 line.set_value(value);
             }
         }
+        self.set_or_add_after(APPROVED_TIME, APPROVED_AT, time);
         self.header.status = Status::Approved;
         self.header.approved_by = Some(by.to_owned());
         self.header.approved_at = Some(at.to_owned());
+        self.header.approved_time = Some(time.to_owned());
         self.header.approved_checksum = Some(checksum.to_owned());
         Ok(())
     }
 
     /// Return the test plan to `draft` after its Plan was refreshed (§13.3): `Status`
-    /// and the three approval values emptied, their keys kept. The `Source-` lines and
-    /// the body are untouched (D-18).
+    /// and the approval values emptied, `Approved-time` too when it is there, their keys
+    /// kept. No key is added. The `Source-` lines and the body are untouched (D-18).
     pub fn reset_to_draft(&mut self) {
         for (key, value) in [
             (STATUS, "draft"),
             (APPROVED_BY, ""),
             (APPROVED_AT, ""),
+            (APPROVED_TIME, ""),
             (APPROVED_CHECKSUM, ""),
         ] {
             if let Some(line) = self
@@ -217,7 +243,23 @@ impl TestPlan {
         self.header.status = Status::Draft;
         self.header.approved_by = None;
         self.header.approved_at = None;
+        self.header.approved_time = None;
         self.header.approved_checksum = None;
+    }
+
+    /// Set `key`, or add it right after `after` when the header has no such key.
+    fn set_or_add_after(&mut self, key: &str, after: &str, value: &str) {
+        let index_of = |wanted| {
+            self.header_lines
+                .iter()
+                .position(|line| line.key() == Some(wanted))
+        };
+        if let Some(index) = index_of(key) {
+            self.header_lines[index].set_value(value);
+        } else if let Some(index) = index_of(after) {
+            let line = self.header_lines[index].field_after(key, value);
+            self.header_lines.insert(index + 1, line);
+        }
     }
 
     /// The file, byte for byte as read but for the values an approval wrote.
@@ -387,6 +429,18 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
             format!("`Approved-at` must be a date written `YYYY-MM-DD`; found `{value}`"),
         );
     }
+    if let Some((value, line)) = value_of(APPROVED_TIME)
+        && !value.is_empty()
+        && crate::calendar::parse_utc_time(value).is_none()
+    {
+        found.at(
+            line,
+            format!(
+                "`Approved-time` must be a time in UTC written `YYYY-MM-DDThh:mm:ssZ`; found \
+                 `{value}`"
+            ),
+        );
+    }
     if let Some((value, line)) = value_of(APPROVED_CHECKSUM)
         && !value.is_empty()
         && !document::is_digest(value)
@@ -427,6 +481,7 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
         status: status.unwrap_or(Status::Draft),
         approved_by: filled(APPROVED_BY),
         approved_at: filled(APPROVED_AT),
+        approved_time: filled(APPROVED_TIME),
         approved_checksum: filled(APPROVED_CHECKSUM),
     });
     ReadHeader {
@@ -435,7 +490,7 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
             .filter(|(value, _)| is_ticket(value))
             .map(|(value, line)| (value.to_owned(), line)),
         status,
-        approval_values: APPROVAL_KEYS
+        approval_values: WRITTEN_BY_APPROVE
             .into_iter()
             .filter_map(|key| filled(key).map(|value| (key, value)))
             .collect(),

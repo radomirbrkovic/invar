@@ -1,6 +1,6 @@
 //! The subset of JUnit XML the core reads.
 //!
-//! Implements `contracts/formats/test-results.md` v1.4.0. The contract is the
+//! Implements `contracts/formats/test-results.md` v1.5.0. The contract is the
 //! authority; section numbers below (`§3`, `D-5`) point into it.
 //!
 //! Bytes and the project root come in, and a list of test cases comes out. No
@@ -146,6 +146,7 @@ pub fn read_mapped(
     report_root: Option<&Path>,
 ) -> Result<Vec<TestCase>, JunitError> {
     Ok(parse(bytes, root, report_root, false)?
+        .0
         .into_iter()
         .map(|case| TestCase {
             criterion: criterion(&case.name),
@@ -159,23 +160,70 @@ pub fn read_mapped(
         .collect())
 }
 
+/// When a report was made (§2.5, *new in 1.5.0*): the earliest `timestamp` of its
+/// suites, in UTC, or why there is none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportTime {
+    /// Seconds since the epoch, a fraction of a second cut off.
+    At(i64),
+    /// No `<testsuites>` or `<testsuite>` has a `timestamp`.
+    Absent,
+    /// A `timestamp` with no zone: the first such, as written.
+    NoZone(String),
+    /// A `timestamp` that is not a date and a time §2.5 reads: the first such.
+    Malformed(String),
+}
+
+impl ReportTime {
+    /// The time of a report whose suites have the `timestamp` values `stamps`, in
+    /// document order (§2.5): one that cannot be read decides, else the earliest.
+    pub fn of(stamps: &[String]) -> Self {
+        let mut earliest: Option<i64> = None;
+        for stamp in stamps {
+            match crate::calendar::parse_timestamp(stamp) {
+                Ok(at) => earliest = Some(earliest.map_or(at, |known| known.min(at))),
+                Err(crate::calendar::TimestampProblem::NoZone) => {
+                    return Self::NoZone(stamp.clone());
+                }
+                Err(crate::calendar::TimestampProblem::Malformed) => {
+                    return Self::Malformed(stamp.clone());
+                }
+            }
+        }
+        earliest.map_or(Self::Absent, Self::At)
+    }
+}
+
+/// A report read by §2.4: its test cases, and when it was made (§2.5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Titled {
+    pub cases: Vec<TitledCase>,
+    pub time: ReportTime,
+}
+
 /// Read a report by §2.4: `file` optional, `classname` and the project read, and a
-/// failure's `message` attribute before its text. Every other rule is [`read_mapped`]'s.
+/// failure's `message` attribute before its text, and the time of §2.5. Every other
+/// rule is [`read_mapped`]'s.
 pub fn read_titled(
     bytes: &[u8],
     root: &Path,
     report_root: Option<&Path>,
-) -> Result<Vec<TitledCase>, JunitError> {
-    parse(bytes, root, report_root, true)
+) -> Result<Titled, JunitError> {
+    let (cases, stamps) = parse(bytes, root, report_root, true)?;
+    Ok(Titled {
+        cases,
+        time: ReportTime::of(&stamps),
+    })
 }
 
-/// The test cases of a report. `titled` is a reading by §2.4.
+/// The test cases of a report, and the non-blank `timestamp` of each of its suites in
+/// document order (§2.5). `titled` is a reading by §2.4.
 fn parse(
     bytes: &[u8],
     root: &Path,
     report_root: Option<&Path>,
     titled: bool,
-) -> Result<Vec<TitledCase>, JunitError> {
+) -> Result<(Vec<TitledCase>, Vec<String>), JunitError> {
     let text = std::str::from_utf8(bytes).map_err(|err| JunitError::NotXml {
         reason: format!(
             "not valid UTF-8 (first invalid byte at offset {})",
@@ -208,6 +256,8 @@ fn parse(
     let mut open: Vec<Open> = Vec::new();
     // The `hostname` of each open suite, innermost last (§2.4).
     let mut hosts: Vec<Option<String>> = Vec::new();
+    // Of every suite, in document order (§2.5).
+    let mut stamps: Vec<String> = Vec::new();
     let mut root_seen = false;
     // Of the `Open::Message` that is open.
     let mut text = String::new();
@@ -249,7 +299,7 @@ fn parse(
                 if !root_seen {
                     return Err(not_xml(start, "there is no element in the report".into()));
                 }
-                return Ok(cases);
+                return Ok((cases, stamps));
             }
             // A DOCTYPE is skipped and nothing in it is resolved (§6).
             Event::Decl(_) | Event::PI(_) | Event::Comment(_) | Event::DocType(_) => continue,
@@ -342,6 +392,13 @@ fn parse(
             }
             Some(Open::Message | Open::Ignored) => Open::Ignored,
         };
+        if frame == Open::Suite
+            && let Some((_, stamp)) = attributes
+                .iter()
+                .find(|(key, value)| key == "timestamp" && !value.trim().is_empty())
+        {
+            stamps.push(stamp.trim().to_owned());
+        }
         if !closes_at_once {
             if frame == Open::Suite {
                 hosts.push(

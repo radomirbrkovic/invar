@@ -21,6 +21,12 @@ const COMMIT: &str = "b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3";
 /// The approval digest of `plan-header.md` example 9.15 with `Acceptance: skipped`.
 const SOURCE_CHECKSUM: &str =
     "sha256:a1214471a2f67f726004e8ae4604d30b476611858aaf884453e8f92e97da01f3";
+/// Example 12.1 back from an approval: as written, with the `Approved-time` key the
+/// approval added, emptied (§13.3).
+fn draft_after_approval() -> String {
+    example("12.1").replacen("Approved-at:\n", "Approved-at:\nApproved-time:\n", 1)
+}
+
 /// The approval digest of example 12.1, as 12.2 records it.
 const APPROVED_CHECKSUM: &str =
     "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594";
@@ -713,12 +719,23 @@ fn approve_shows_the_table_and_the_coverage_then_records_12_2() {
         "{out}"
     );
 
+    // The time git's committer clock gives, in UTC (`common`: 10:00 at +02:00), and the
+    // same moment's local date.
+    assert!(
+        out.contains("  Approved-time: 2026-10-05T08:00:00Z (UTC;"),
+        "{out}"
+    );
+
     // 12.2, but for who approved it and when.
     let written = project.read(TEST_PLAN).unwrap();
-    let at = header_value(&written, "Approved-at");
     let expected = example("12.2")
         .replacen("Approved-by: rade", "Approved-by: dev", 1)
-        .replacen("Approved-at: 2026-12-21", &format!("Approved-at: {at}"), 1);
+        .replacen("Approved-at: 2026-12-21", "Approved-at: 2026-10-05", 1)
+        .replacen(
+            "Approved-time: 2026-12-21T09:12:05Z",
+            "Approved-time: 2026-10-05T08:00:00Z",
+            1,
+        );
     assert_eq!(written, expected);
 }
 
@@ -992,6 +1009,10 @@ fn results_reads_the_report_without_file_and_with_it_as_one_suite() {
         out.lines().collect::<Vec<_>>(),
         [
             "results: SHOP-214 — 2 of 4 test cases passed, from 2 reports",
+            "test plan: approved 2026-12-21T09:12:05Z, for example/shop#88 at \
+             b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3",
+            "report: a.xml, made 2026-12-21T09:50:17Z",
+            "report: b.xml, made 2026-12-21T09:50:20Z",
             "T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] \
              (tests/orders/cancel.spec.ts), 4 runs",
             "T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be \
@@ -1249,13 +1270,14 @@ fn source_refresh_stores_a_new_plan_and_returns_the_test_plan_to_draft() {
         .replacen("Status: approved", "Status: draft", 1)
         .replacen("Approved-by: rade", "Approved-by:", 1)
         .replacen("Approved-at: 2026-12-21", "Approved-at:", 1)
+        .replacen("Approved-time: 2026-12-21T09:12:05Z", "Approved-time:", 1)
         .replacen(
             &format!("Approved-checksum: {APPROVED_CHECKSUM}"),
             "Approved-checksum:",
             1,
         );
     assert_eq!(project.read(TEST_PLAN).unwrap(), draft);
-    assert_eq!(draft, example("12.1"));
+    assert_eq!(draft, draft_after_approval());
 }
 
 #[test]
@@ -1346,7 +1368,7 @@ fn source_refresh_that_cannot_write_the_pair_leaves_a_draft_and_the_old_pair() {
     source_at(&project, NEW_COMMIT, true)
         .failure()
         .stderr(contains("cannot store the Plan"));
-    assert_eq!(project.read(TEST_PLAN).unwrap(), example("12.1"));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), draft_after_approval());
     assert_eq!(project.read(SOURCE).unwrap(), source_plan());
     assert_eq!(project.read(SOURCE_REF).unwrap(), example("12.12"));
     project
@@ -1767,12 +1789,12 @@ fn results_does_not_list_a_retired_row_and_notes_its_test() {
         .invar(&["test-plan", "results", "SHOP-214", "--results", "junit.xml"])
         .success();
     let lines: Vec<String> = stdout(&out).lines().map(str::to_owned).collect();
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 5, "{lines:?}");
     assert_eq!(
         lines[0],
         "results: SHOP-214 — 2 of 2 test cases passed, from 1 report"
     );
-    assert!(lines[1].starts_with("T1 passed") && lines[2].starts_with("T2 passed"));
+    assert!(lines[3].starts_with("T1 passed") && lines[4].starts_with("T2 passed"));
     let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
     for id in ["T3", "T4"] {
         assert!(
@@ -1799,4 +1821,247 @@ fn a_retired_row_covers_nothing() {
         .stdout(contains(
             "`AC3` of the source Plan is neither covered nor excluded",
         ));
+}
+
+// --- results: the age of a report (§15, *from 1.4.0*) ------------------------------
+
+/// 9.15 with `AC1.R2` answering 409, not 403: only the text of a covered id changes, so
+/// no test's ticket, id or covers does.
+fn plan_409() -> String {
+    let draft = block(&contract("plan-header.md"), "9.15", "````");
+    let row = "  | R2   | pending | yes  | owner      | 403        | unchanged |";
+    assert!(draft.contains(row));
+    draft.replacen(row, &row.replacen("403", "409", 1), 1)
+}
+
+/// A report in which every test case of 12.1 passed, its suite written with
+/// `attributes`, such as ` timestamp="…"`.
+fn passing_report(attributes: &str) -> String {
+    format!(
+        r#"<testsuites>
+<testsuite name="orders"{attributes}>
+<testcase name="SHOP-214 T1: cancels [AC1.R1, AC2.T1]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T2: refuses a paid order [AC1.R2, AC2.T2]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T3: refuses a shipped order [AC1.R4, AC2.T3]" classname="orders/cancel.spec.ts"/>
+<testcase name="SHOP-214 T4: shows the cancel [AC3]" classname="orders/history.spec.ts"/>
+</testsuite>
+</testsuites>
+"#
+    )
+}
+
+fn made_at(timestamp: &str) -> String {
+    passing_report(&format!(r#" timestamp="{timestamp}""#))
+}
+
+fn results(project: &Project, reports: &[&str]) -> assert_cmd::assert::Assert {
+    let mut args = vec!["test-plan", "results", "SHOP-214", "--results"];
+    args.extend(reports);
+    project.invar(&args)
+}
+
+fn approve_at(project: &Project, time: &str, reapprove: bool) -> assert_cmd::assert::Assert {
+    let mut args = vec!["test-plan", "approve", "SHOP-214"];
+    if reapprove {
+        args.push("--reapprove");
+    }
+    project.invar_at(time, &args)
+}
+
+fn stderr_of(out: &assert_cmd::assert::Assert) -> String {
+    String::from_utf8(out.get_output().stderr.clone()).unwrap()
+}
+
+/// The issue's four steps (#265), within one day: an old report must not read as passed
+/// after the test plan was refreshed and approved again, and a new run reads as before.
+#[test]
+fn an_old_report_after_a_refresh_and_a_new_approval_is_stale_within_one_day() {
+    // 1. Approved at 09:00; a run at 09:30 passes every test case.
+    let project = with_test_plan(&example("12.1"));
+    approve_at(&project, "2026-12-25T09:00:00Z", false).success();
+    project.write("results/junit.xml", &made_at("2026-12-25T09:30:00.120Z"));
+    let out = results(&project, &["results/junit.xml"]).success();
+    assert_eq!(
+        stdout(&out).lines().take(3).collect::<Vec<_>>(),
+        [
+            "results: SHOP-214 — 4 of 4 test cases passed, from 1 report",
+            "test plan: approved 2026-12-25T09:00:00Z, for example/shop#88 at \
+             b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3",
+            "report: results/junit.xml, made 2026-12-25T09:30:00Z",
+        ]
+    );
+
+    // 2. The Plan changes: `AC1.R2` answers 409, not 403.
+    let revised = approved(&project, &plan_409());
+    project.write(PLAN_FILE, &revised);
+
+    // 3. `source --refresh` returns the test plan to draft, its `Approved-time` emptied;
+    //    the tester updates the `Source-` lines and approves it again at 14:00. No test
+    //    is changed or run.
+    source_at(&project, V2_COMMIT, true).success();
+    let draft = project.read(TEST_PLAN).unwrap();
+    assert_eq!(header_value(&draft, "Status"), "draft");
+    assert!(draft.contains("\nApproved-time:\n"), "{draft}");
+    let checksum = header_value(&project.read(SOURCE_REF).unwrap(), "Source-checksum");
+    project.write(
+        TEST_PLAN,
+        &draft
+            .replacen(COMMIT, V2_COMMIT, 1)
+            .replacen(SOURCE_CHECKSUM, &checksum, 1),
+    );
+    approve_at(&project, "2026-12-25T14:00:00Z", false)
+        .success()
+        .stdout(contains("  Approved-at: 2026-12-25\n"))
+        .stdout(contains("  Approved-time: 2026-12-25T14:00:00Z (UTC;"));
+
+    // 4. The old report is stale: named with both times, no row passes on it, exit 1.
+    let out = results(&project, &["results/junit.xml"]).code(1);
+    assert_eq!(
+        stdout(&out).lines().collect::<Vec<_>>(),
+        [
+            "results: SHOP-214 — 0 of 4 test cases passed, from 1 report, and it is stale",
+            "test plan: approved 2026-12-25T14:00:00Z, for example/shop#88 at \
+             c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6",
+            "stale report: results/junit.xml, made 2026-12-25T09:30:00Z, before the approval \
+             at 2026-12-25T14:00:00Z; its tests are not counted: run them again",
+            "T1 not run (stale report): SHOP-214 T1: cancels [AC1.R1, AC2.T1] \
+             (orders/cancel.spec.ts), only in a stale report",
+            "T2 not run (stale report): SHOP-214 T2: refuses a paid order [AC1.R2, AC2.T2] \
+             (orders/cancel.spec.ts), only in a stale report",
+            "T3 not run (stale report): SHOP-214 T3: refuses a shipped order [AC1.R4, AC2.T3] \
+             (orders/cancel.spec.ts), only in a stale report",
+            "T4 not run (stale report): SHOP-214 T4: shows the cancel [AC3] \
+             (orders/history.spec.ts), only in a stale report",
+        ]
+    );
+    assert_eq!(stderr_of(&out), "");
+
+    // A run after the approval reads as it always did: 15:05 at +01:00 is 14:05 UTC.
+    project.write("results/junit.xml", &made_at("2026-12-25T15:05:00+01:00"));
+    let out = results(&project, &["results/junit.xml"]).success();
+    let out = stdout(&out);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[..3],
+        [
+            "results: SHOP-214 — 4 of 4 test cases passed, from 1 report",
+            "test plan: approved 2026-12-25T14:00:00Z, for example/shop#88 at \
+             c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6",
+            "report: results/junit.xml, made 2026-12-25T14:05:00Z",
+        ]
+    );
+    assert!(
+        lines[3..].iter().all(|line| line.contains(" passed: ")),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_report_made_in_the_second_of_the_approval_is_stale_and_one_a_second_later_is_not() {
+    let project = with_test_plan(&example("12.1"));
+    approve_at(&project, "2026-12-25T10:00:00Z", false).success();
+    project.write("same.xml", &made_at("2026-12-25T10:00:00.999Z"));
+    project.write("next.xml", &made_at("2026-12-25T10:00:01Z"));
+    results(&project, &["same.xml"]).code(1).stdout(contains(
+        "stale report: same.xml, made 2026-12-25T10:00:00Z, before the \
+             approval at 2026-12-25T10:00:00Z",
+    ));
+    results(&project, &["next.xml"])
+        .success()
+        .stdout(contains("report: next.xml, made 2026-12-25T10:00:01Z\n"));
+}
+
+#[test]
+fn with_several_reports_the_stale_one_is_named_fails_the_results_and_passes_no_row() {
+    let project = with_test_plan(&example("12.1"));
+    approve_at(&project, "2026-12-25T10:00:00Z", false).success();
+    project.write("old.xml", &made_at("2026-12-24T17:00:00Z"));
+    // The new run has no T1.
+    let new = made_at("2026-12-25T11:00:00Z");
+    let new = new
+        .lines()
+        .filter(|line| !line.contains("SHOP-214 T1:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    project.write("new.xml", &new);
+    let out = results(&project, &["old.xml", "new.xml"]).code(1);
+    let out = stdout(&out);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "results: SHOP-214 — 3 of 4 test cases passed, from 2 reports, 1 of them stale"
+    );
+    assert!(lines[2].starts_with("stale report: old.xml, made 2026-12-24T17:00:00Z"));
+    assert_eq!(lines[3], "report: new.xml, made 2026-12-25T11:00:00Z");
+    assert!(
+        lines[4].starts_with("T1 not run (stale report): SHOP-214 T1: cancels"),
+        "{out}"
+    );
+    assert!(
+        lines[5..].iter().all(|line| line.contains(" passed: ")),
+        "{out}"
+    );
+
+    // Every row passes in the new run: the stale report still fails the results.
+    project.write("new.xml", &made_at("2026-12-25T11:00:00Z"));
+    let out = results(&project, &["old.xml", "new.xml"]).code(1);
+    assert!(stdout(&out).starts_with(
+        "results: SHOP-214 — 4 of 4 test cases passed, from 2 reports, 1 of them stale\n"
+    ));
+}
+
+#[test]
+fn a_report_without_a_timestamp_or_without_a_zone_warns_and_exits_as_before() {
+    let project = with_test_plan(&example("12.2"));
+    for (report, why) in [
+        (passing_report(""), "its suites have no `timestamp`"),
+        (
+            made_at("2026-12-21T08:00:00"),
+            "its `timestamp` `2026-12-21T08:00:00` has no time zone, and none is assumed",
+        ),
+    ] {
+        project.write("junit.xml", &report);
+        let out = results(&project, &["junit.xml"]).success();
+        assert!(
+            stdout(&out)
+                .contains("\nreport: junit.xml, made at a time it does not say, its age unknown\n"),
+            "{}",
+            stdout(&out)
+        );
+        assert_eq!(
+            stderr_of(&out),
+            format!(
+                "warning: the age of junit.xml cannot be checked: {why}, so a run from before \
+                 the approval counts as a current one\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_test_plan_approved_before_approved_time_is_approved_warns_and_reapprove_records_it() {
+    let old = example("12.2").replacen("Approved-time: 2026-12-21T09:12:05Z\n", "", 1);
+    let project = with_test_plan(&old);
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .success()
+        .stdout(contains("ok: "));
+    project.write("junit.xml", &made_at("2026-12-01T08:00:00Z"));
+    let out = results(&project, &["junit.xml"]).success();
+    assert!(stdout(&out).contains(
+        "\ntest plan: approved on 2026-12-21, at a time not recorded, for example/shop#88"
+    ));
+    let warning = stderr_of(&out);
+    assert!(warning.starts_with("warning: the age of the reports cannot be checked"));
+    assert!(warning.contains("`invar test-plan approve SHOP-214 --reapprove` records it"));
+
+    // `--reapprove` records the time, and the same report is then stale.
+    approve_at(&project, "2026-12-22T10:00:00Z", true).success();
+    assert_eq!(
+        header_value(&project.read(TEST_PLAN).unwrap(), "Approved-time"),
+        "2026-12-22T10:00:00Z"
+    );
+    results(&project, &["junit.xml"])
+        .code(1)
+        .stdout(contains("stale report: junit.xml"));
 }

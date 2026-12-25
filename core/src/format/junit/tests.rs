@@ -649,10 +649,18 @@ fn text_elsewhere_stays_unread_so_an_unknown_entity_there_is_still_fine() {
 
 // --- §2.4, §4.3, §4.4: a test plan's results ------------------------------------
 
-use super::{TitledCase, last_bracket, names_ticket, read_titled, test_case_ids};
+use super::{ReportTime, TitledCase, last_bracket, names_ticket, read_titled, test_case_ids};
 
 fn titled(xml: &str) -> Vec<TitledCase> {
-    read_titled(xml.as_bytes(), Path::new(ROOT), None).unwrap()
+    read_titled(xml.as_bytes(), Path::new(ROOT), None)
+        .unwrap()
+        .cases
+}
+
+fn time_of(xml: &str) -> ReportTime {
+    read_titled(xml.as_bytes(), Path::new(ROOT), None)
+        .unwrap()
+        .time
 }
 
 #[test]
@@ -710,7 +718,7 @@ fn read_titled_keeps_every_other_error_and_the_text_without_an_attribute() {
 #[test]
 fn the_real_playwright_report_without_file_reads_by_section_2_4() {
     let bytes = fs::read(fixtures_dir().join("real/playwright-1.66.1.xml")).unwrap();
-    let cases = read_titled(&bytes, Path::new(ROOT), None).unwrap();
+    let cases = read_titled(&bytes, Path::new(ROOT), None).unwrap().cases;
     assert_eq!(cases.len(), 24);
     assert!(cases.iter().all(|case| case.file.is_none()));
     let t2: Vec<&TitledCase> = cases
@@ -799,4 +807,54 @@ fn the_covers_are_in_the_last_bracket() {
     assert_eq!(last_bracket("… (AC1)"), None);
     assert_eq!(last_bracket("… [AC1"), None);
     assert_eq!(last_bracket("[AC1] … ["), None);
+}
+
+// --- §2.5: when a report was made ----------------------------------------------------
+
+#[test]
+fn the_real_playwright_reports_are_dated_by_their_suites_in_utc() {
+    let at = |text: &str| crate::calendar::parse_utc_time(text).unwrap();
+    for (file, expected) in [
+        ("real/playwright-1.66.1.xml", "2026-12-21T09:50:17Z"),
+        ("real/playwright-1.66.1-file.xml", "2026-12-21T09:50:20Z"),
+    ] {
+        let bytes = fs::read(fixtures_dir().join(file)).unwrap();
+        let read = read_titled(&bytes, Path::new(ROOT), None).unwrap();
+        assert_eq!(read.time, ReportTime::At(at(expected)), "{file}");
+    }
+}
+
+#[test]
+fn the_real_phpunit_and_pest_reports_have_no_time() {
+    for file in ["real/phpunit-13.4.5.xml", "real/pest-4.7.8.xml"] {
+        let bytes = fs::read(fixtures_dir().join(file)).unwrap();
+        let read = read_titled(&bytes, Path::new(ROOT), None).unwrap();
+        assert_eq!(read.time, ReportTime::Absent, "{file}");
+    }
+}
+
+#[test]
+fn the_earliest_suite_decides_and_one_that_cannot_be_read_makes_it_unknown() {
+    let at = |text: &str| crate::calendar::parse_utc_time(text).unwrap();
+    assert_eq!(
+        time_of(
+            r#"<testsuites timestamp="2026-12-25T11:00:00Z">
+<testsuite timestamp="2026-12-25T12:30:00+02:00"><testcase name="a"/></testsuite>
+<testsuite timestamp=" "/><testsuite/>
+</testsuites>"#
+        ),
+        ReportTime::At(at("2026-12-25T10:30:00Z"))
+    );
+    assert_eq!(
+        time_of(
+            r#"<testsuites><testsuite timestamp="2026-12-25T11:00:00Z"/>
+<testsuite timestamp="2026-12-25T10:00:00"/><testsuite timestamp="soon"/></testsuites>"#
+        ),
+        ReportTime::NoZone("2026-12-25T10:00:00".into())
+    );
+    assert_eq!(
+        time_of(r#"<testsuite timestamp="soon"><testcase name="a"/></testsuite>"#),
+        ReportTime::Malformed("soon".into())
+    );
+    assert_eq!(time_of("<testsuites/>"), ReportTime::Absent);
 }

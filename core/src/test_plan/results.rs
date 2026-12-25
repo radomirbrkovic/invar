@@ -6,16 +6,25 @@
 //! of a row when its name names the ticket, exactly one test case id, and the row's
 //! covers in its last bracket (§4.3, §4.4). Nothing is chosen between two tests of one
 //! row (D-16), and what no row counts is a note (D-17).
+//!
+//! A report made before the test plan's approval is stale: its test cases are not
+//! matched, and it fails the results (§15 step 3, D-26, *from 1.4.0*).
 
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::calendar::{parse_utc_time, utc_time};
 use crate::format::junit::{
-    self, JunitError, Outcome, TitledCase, last_bracket, names_ticket, test_case_ids,
+    self, JunitError, Outcome, ReportTime, TitledCase, last_bracket, names_ticket, test_case_ids,
 };
-use crate::format::test_plan::{PlanRef, Row, RowId, parse_covers};
+use crate::format::test_plan::{PlanRef, Row, RowId, Source, parse_covers};
+
+/// Under this gap between a stale report and the approval, the `stale report:` line
+/// suggests the clocks (D-26): a CI clock a few minutes behind the tester's dates a run
+/// made just after the approval before it.
+const CLOCK_HINT_SECONDS: i64 = 600;
 
 /// The reports to read, as the command line gave them.
 #[derive(Debug, Clone, Default)]
@@ -43,10 +52,19 @@ impl fmt::Display for ReportError {
 
 impl std::error::Error for ReportError {}
 
-/// Every test case of every report, in the order given. Every report that cannot be
-/// read is named.
-pub fn read(root: &Path, reports: &Reports) -> Result<Vec<TitledCase>, ReportError> {
-    let mut cases = Vec::new();
+/// One report that was read: where it is, its test cases and when it was made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadReport {
+    /// The report as shown: relative to the project root, with `/`, when it is under
+    /// it; else as the command line gave it, made absolute.
+    pub shown: String,
+    pub cases: Vec<TitledCase>,
+    pub time: ReportTime,
+}
+
+/// Every report, in the order given. Every report that cannot be read is named.
+pub fn read(root: &Path, reports: &Reports) -> Result<Vec<ReadReport>, ReportError> {
+    let mut read = Vec::new();
     let mut problems = Vec::new();
     for path in &reports.paths {
         let bytes = match fs::read(path) {
@@ -61,7 +79,11 @@ pub fn read(root: &Path, reports: &Reports) -> Result<Vec<TitledCase>, ReportErr
             }
         };
         match junit::read_titled(&bytes, root, reports.report_root.as_deref()) {
-            Ok(read) => cases.extend(read),
+            Ok(titled) => read.push(ReadReport {
+                shown: shown(root, path),
+                cases: titled.cases,
+                time: titled.time,
+            }),
             Err(err @ JunitError::OutsideRoot { .. }) if reports.report_root.is_none() => {
                 problems.push((
                     path.clone(),
@@ -75,17 +97,74 @@ pub fn read(root: &Path, reports: &Reports) -> Result<Vec<TitledCase>, ReportErr
         }
     }
     if problems.is_empty() {
-        Ok(cases)
+        Ok(read)
     } else {
         Err(ReportError { problems })
     }
 }
 
+/// `path` relative to `root`, with `/`, when it is under it; else as it is.
+fn shown(root: &Path, path: &Path) -> String {
+    match path.strip_prefix(root) {
+        Ok(relative) => relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/"),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+/// What a test plan's results are compared with (§15 step 5): its approval and the
+/// Plan it names.
+#[derive(Debug, Clone, Copy)]
+pub struct Approval<'a> {
+    /// `Approved-at`.
+    pub at: &'a str,
+    /// `Approved-time`, absent for a test plan approved before 1.4.0.
+    pub time: Option<&'a str>,
+    pub source: &'a Source,
+}
+
+/// How a report stands against the approval (§15 step 3, *from 1.4.0*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Age {
+    /// Made strictly after the approval, in whole seconds.
+    Fresh,
+    /// Made at the approval's second or before it: its test cases are not matched.
+    Stale,
+    /// Its time or the approval's is not known: read as before 1.4.0, with a warning.
+    Unknown,
+}
+
+impl Age {
+    /// The words the render writes (`test-plan-render.md` §6).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fresh => "fresh",
+            Self::Stale => "stale",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// One report, dated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dated {
+    pub path: String,
+    /// The report's time in UTC, `YYYY-MM-DDThh:mm:ssZ`, when it has one.
+    pub time: Option<String>,
+    pub age: Age,
+}
+
 /// What `results` prints, and whether every test case passed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
-    /// The summary, then a line per test case, for stdout.
+    /// The summary, the test plan, a line per report, then a line per test case, for
+    /// stdout.
     pub lines: Vec<String>,
+    /// For stderr, each once, without the `warning: ` prefix.
+    pub warnings: Vec<String>,
     /// For stderr, each once, without the `note: ` prefix.
     pub notes: Vec<String>,
     pub passed: bool,
@@ -115,6 +194,8 @@ pub enum RowState {
     Failed,
     Skipped,
     NoTest,
+    /// Its only tests are in stale reports (*from 1.4.0*).
+    StaleReport,
     Several,
 }
 
@@ -126,6 +207,7 @@ impl RowState {
             Self::Failed => "failed",
             Self::Skipped => "not run (skipped)",
             Self::NoTest => "not run (no test)",
+            Self::StaleReport => "not run (stale report)",
             Self::Several => "several",
         }
     }
@@ -145,7 +227,8 @@ pub struct RowOutcome {
     pub state: RowState,
     /// The line `results` prints for the row.
     pub line: String,
-    /// The tests counted for it, in the order the reports hold them.
+    /// The tests counted for it, in the order the reports hold them; for
+    /// `not run (stale report)`, the tests the stale reports hold for it.
     pub tests: Vec<Named>,
 }
 
@@ -156,27 +239,118 @@ pub struct Rows {
     pub rows: Vec<RowOutcome>,
     /// Each once, without the `note: ` prefix.
     pub notes: Vec<String>,
+    /// Each once, without the `warning: ` prefix: why an age cannot be checked.
+    pub warnings: Vec<String>,
     pub passed: usize,
     pub total: usize,
     /// The summary line.
     pub summary: String,
+    /// The line that names the test plan's approval and Plan, then one per report.
+    pub preamble: Vec<String>,
+    pub reports: Vec<Dated>,
+    /// Every test case passed, and no report is stale.
+    pub all_passed: bool,
 }
 
-/// The report of `ticket`'s test case rows against the test cases of `reports` reports.
-pub fn report(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) -> Report {
-    let outcome = outcome(ticket, rows, cases, reports);
+/// The report of `ticket`'s test case rows against `reports`.
+pub fn report(ticket: &str, rows: &[Row], reports: &[ReadReport], approval: Approval) -> Report {
+    let outcome = outcome(ticket, rows, reports, approval);
     let mut lines = vec![outcome.summary];
+    lines.extend(outcome.preamble);
     lines.extend(outcome.rows.into_iter().map(|row| row.line));
     Report {
         lines,
+        warnings: outcome.warnings,
         notes: outcome.notes,
-        passed: outcome.passed == outcome.total,
+        passed: outcome.all_passed,
     }
 }
 
-/// Each test case row of `rows` against the test cases of `reports` reports (§15 steps
-/// 3 and 4).
-pub fn outcome(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize) -> Rows {
+/// The age of each report against the approval, the line `results` prints for it, and
+/// the warnings (§15 steps 3 and 5).
+fn date(
+    ticket: &str,
+    reports: &[ReadReport],
+    approval: Approval,
+) -> (Vec<Dated>, Vec<String>, Vec<String>) {
+    let approved = approval.time.and_then(parse_utc_time);
+    let mut warnings = Vec::new();
+    if approved.is_none() && !reports.is_empty() {
+        warnings.push(format!(
+            "the age of the reports cannot be checked: the test plan was approved before \
+             invar recorded the time of an approval, and has no `Approved-time`, so a run \
+             from before the approval counts as a current one. `invar test-plan approve \
+             {ticket} --reapprove` records it"
+        ));
+    }
+    let mut dated = Vec::new();
+    let mut lines = Vec::new();
+    for report in reports {
+        let path = &report.shown;
+        let (time, age, line) = match (&report.time, approved) {
+            (ReportTime::At(made), Some(approved)) if *made > approved => (
+                Some(*made),
+                Age::Fresh,
+                format!("report: {path}, made {}", utc_time(*made)),
+            ),
+            (ReportTime::At(made), Some(approved)) => {
+                let hint = if approved - made < CLOCK_HINT_SECONDS {
+                    ". If the tests ran after the approval, check both machines' clocks"
+                } else {
+                    ""
+                };
+                (
+                    Some(*made),
+                    Age::Stale,
+                    format!(
+                        "stale report: {path}, made {}, before the approval at {}; its tests \
+                         are not counted: run them again{hint}",
+                        utc_time(*made),
+                        utc_time(approved)
+                    ),
+                )
+            }
+            (ReportTime::At(made), None) => (
+                Some(*made),
+                Age::Unknown,
+                format!("report: {path}, made {}, its age unknown", utc_time(*made)),
+            ),
+            (unknown, _) => {
+                let why = match unknown {
+                    ReportTime::Absent => "its suites have no `timestamp`".to_owned(),
+                    ReportTime::NoZone(value) => {
+                        format!("its `timestamp` `{value}` has no time zone, and none is assumed")
+                    }
+                    ReportTime::Malformed(value) => {
+                        format!("its `timestamp` `{value}` is not a date and a time")
+                    }
+                    ReportTime::At(_) => unreachable!("matched above"),
+                };
+                if approved.is_some() {
+                    warnings.push(format!(
+                        "the age of {path} cannot be checked: {why}, so a run from before the \
+                         approval counts as a current one"
+                    ));
+                }
+                (
+                    None,
+                    Age::Unknown,
+                    format!("report: {path}, made at a time it does not say, its age unknown"),
+                )
+            }
+        };
+        dated.push(Dated {
+            path: path.clone(),
+            time: time.map(utc_time),
+            age,
+        });
+        lines.push(line);
+    }
+    (dated, lines, warnings)
+}
+
+/// The tests of `cases`: a `classname` and a `name`, with every occurrence (§2.4, D-15).
+fn tests_of<'a>(cases: impl Iterator<Item = &'a TitledCase>) -> Vec<Test<'a>> {
     let mut tests: Vec<Test<'_>> = Vec::new();
     for case in cases {
         let classname = case.classname.as_deref();
@@ -196,10 +370,19 @@ pub fn outcome(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize)
             }),
         }
     }
+    tests
+}
 
-    let mut notes = Vec::new();
-    let mut claims: Vec<(u64, &Test<'_>)> = Vec::new();
-    for test in &tests {
+/// The row each test of `tests` is the test of (§15 step 3); what no row counts is a
+/// note.
+fn claims_of<'t, 'a>(
+    ticket: &str,
+    rows: &[Row],
+    tests: &'t [Test<'a>],
+    notes: &mut Vec<String>,
+) -> Vec<(u64, &'t Test<'a>)> {
+    let mut claims = Vec::new();
+    for test in tests {
         if !names_ticket(test.name, ticket) {
             continue;
         }
@@ -228,6 +411,29 @@ pub fn outcome(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize)
             Err(why) => notes.push(format!("{shown} {why}")),
         }
     }
+    claims
+}
+
+/// Each test case row of `rows` against `reports` (§15 steps 3 to 5). A stale report's
+/// test cases are not matched: a row whose only tests are in one is `not run (stale
+/// report)`, and what they would say otherwise is not noted.
+pub fn outcome(ticket: &str, rows: &[Row], reports: &[ReadReport], approval: Approval) -> Rows {
+    let (dated, report_lines, warnings) = date(ticket, reports, approval);
+    let counted = reports
+        .iter()
+        .zip(&dated)
+        .filter(|(_, dated)| dated.age != Age::Stale)
+        .flat_map(|(report, _)| &report.cases);
+    let stale = reports
+        .iter()
+        .zip(&dated)
+        .filter(|(_, dated)| dated.age == Age::Stale)
+        .flat_map(|(report, _)| &report.cases);
+    let tests = tests_of(counted);
+    let stale_tests = tests_of(stale);
+    let mut notes = Vec::new();
+    let claims = claims_of(ticket, rows, &tests, &mut notes);
+    let stale_claims = claims_of(ticket, rows, &stale_tests, &mut Vec::new());
 
     let mut out = Vec::new();
     let mut passed = 0;
@@ -235,12 +441,29 @@ pub fn outcome(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize)
         let RowId::Test(id) = row.id else {
             continue;
         };
-        let found: Vec<&Test<'_>> = claims
+        let mut found: Vec<&Test<'_>> = claims
+            .iter()
+            .filter(|(claimed, _)| *claimed == id)
+            .map(|(_, test)| *test)
+            .collect();
+        let in_stale: Vec<&Test<'_>> = stale_claims
             .iter()
             .filter(|(claimed, _)| *claimed == id)
             .map(|(_, test)| *test)
             .collect();
         let (state, line) = match found.as_slice() {
+            [] if !in_stale.is_empty() => {
+                let line = format!(
+                    "T{id} not run (stale report): {}, only in a stale report",
+                    in_stale
+                        .iter()
+                        .map(|test| test.shown())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                );
+                found = in_stale;
+                (RowState::StaleReport, line)
+            }
             [] => (
                 RowState::NoTest,
                 format!(
@@ -280,16 +503,45 @@ pub fn outcome(ticket: &str, rows: &[Row], cases: &[TitledCase], reports: usize)
         });
     }
     let total = out.len();
-    let noun = if reports == 1 { "report" } else { "reports" };
+    let count = reports.len();
+    let noun = if count == 1 { "report" } else { "reports" };
+    let stale = dated.iter().filter(|d| d.age == Age::Stale).count();
+    let of_them = if stale == 0 {
+        String::new()
+    } else if count == 1 {
+        ", and it is stale".to_owned()
+    } else {
+        format!(", {stale} of them stale")
+    };
+    let mut preamble = vec![approval_line(approval)];
+    preamble.extend(report_lines);
     Rows {
         summary: format!(
-            "results: {ticket} — {passed} of {total} test cases passed, from {reports} {noun}"
+            "results: {ticket} — {passed} of {total} test cases passed, from {count} \
+             {noun}{of_them}"
         ),
         rows: out,
         notes,
+        warnings,
+        all_passed: passed == total && stale == 0,
         passed,
         total,
+        preamble,
+        reports: dated,
     }
+}
+
+/// `test plan: approved <time>, for <repository>#<pr> at <commit>` (§15 step 5).
+fn approval_line(approval: Approval) -> String {
+    let when = match approval.time {
+        Some(time) => format!("approved {time}"),
+        None => format!("approved on {}, at a time not recorded", approval.at),
+    };
+    let source = approval.source;
+    format!(
+        "test plan: {when}, for {}#{} at {}",
+        source.repository, source.pr, source.commit
+    )
 }
 
 /// Whether a title that names `ticket` and the one test case id `id` is the test of the
@@ -462,8 +714,65 @@ mod tests {
         vec![row(1, "AC1.R1, AC2.T1"), excluded("AC1.R3"), row(2, "AC3")]
     }
 
+    const APPROVED: &str = "2026-12-25T10:30:12Z";
+
+    fn seconds(time: &str) -> i64 {
+        parse_utc_time(time).unwrap()
+    }
+
+    fn source() -> Source {
+        Source {
+            repository: "example/shop".into(),
+            pr: "88".into(),
+            commit: "9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b".into(),
+            checksum: format!("sha256:{}", "c".repeat(64)),
+        }
+    }
+
+    fn dated(shown: &str, cases: Vec<TitledCase>, time: ReportTime) -> ReadReport {
+        ReadReport {
+            shown: shown.into(),
+            cases,
+            time,
+        }
+    }
+
+    /// A report made a minute after the approval.
+    fn fresh(cases: &[TitledCase]) -> ReadReport {
+        dated(
+            "results/junit.xml",
+            cases.to_vec(),
+            ReportTime::At(seconds(APPROVED) + 60),
+        )
+    }
+
+    fn against(ticket: &str, rows: &[Row], reports: &[ReadReport], time: Option<&str>) -> Report {
+        let source = source();
+        report(
+            ticket,
+            rows,
+            reports,
+            Approval {
+                at: "2026-12-25",
+                time,
+                source: &source,
+            },
+        )
+    }
+
+    /// The report of one fresh report, without the lines that name the test plan and
+    /// the report.
+    fn of(ticket: &str, rows: &[Row], cases: &[TitledCase]) -> Report {
+        let mut got = against(ticket, rows, &[fresh(cases)], Some(APPROVED));
+        assert!(got.warnings.is_empty(), "{:?}", got.warnings);
+        assert!(got.lines[1].starts_with("test plan: "), "{:?}", got.lines);
+        assert!(got.lines[2].starts_with("report: "), "{:?}", got.lines);
+        got.lines.drain(1..3);
+        got
+    }
+
     fn lines(cases: &[TitledCase]) -> Report {
-        report("SHOP-214", &rows(), cases, 1)
+        of("SHOP-214", &rows(), cases)
     }
 
     #[test]
@@ -622,14 +931,13 @@ mod tests {
 
     #[test]
     fn a_ticket_that_looks_like_a_test_case_id_is_read_as_the_ticket() {
-        let got = report(
+        let got = of(
             "T2-5",
             &rows(),
             &[
                 case("T2-5 T1: cancels [AC1.R1, AC2.T1]", Outcome::Passed, None),
                 case("T2-5 › T2: shows [AC3]", Outcome::Passed, None),
             ],
-            1,
         );
         assert!(got.passed, "{:?} {:?}", got.lines, got.notes);
         assert!(got.notes.is_empty());
@@ -652,11 +960,227 @@ mod tests {
         ]);
         assert!(got.notes.is_empty());
         assert!(got.lines[1].starts_with("T1 not run (no test)"));
-        let got = report("SHOP-214", &[excluded("AC1")], &[], 2);
+        let got = against(
+            "SHOP-214",
+            &[excluded("AC1")],
+            &[fresh(&[]), fresh(&[])],
+            Some(APPROVED),
+        );
+        assert_eq!(
+            got.lines[0],
+            "results: SHOP-214 — 0 of 0 test cases passed, from 2 reports"
+        );
+        assert!(got.passed);
+    }
+
+    // --- the age of a report (§15 step 3, *from 1.4.0*) -----------------------------
+
+    const T2: &str = "SHOP-214 T2: shows [AC3]";
+
+    fn all_passed() -> Vec<TitledCase> {
+        vec![
+            case(T1, Outcome::Passed, None),
+            case(T2, Outcome::Passed, None),
+        ]
+    }
+
+    #[test]
+    fn a_fresh_report_is_named_with_its_time_and_reads_as_before() {
+        let got = against("SHOP-214", &rows(), &[fresh(&all_passed())], Some(APPROVED));
+        assert_eq!(
+            got.lines[..3],
+            [
+                "results: SHOP-214 — 2 of 2 test cases passed, from 1 report",
+                "test plan: approved 2026-12-25T10:30:12Z, for example/shop#88 at \
+                 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b",
+                "report: results/junit.xml, made 2026-12-25T10:31:12Z",
+            ]
+        );
+        assert!(got.passed);
+        assert!(got.warnings.is_empty());
+    }
+
+    #[test]
+    fn a_report_from_before_the_approval_is_stale_and_counts_for_no_row() {
+        let old = dated(
+            "results/old.xml",
+            all_passed(),
+            ReportTime::At(seconds("2026-12-25T09:50:20Z")),
+        );
+        let got = against("SHOP-214", &rows(), &[old], Some(APPROVED));
         assert_eq!(
             got.lines,
-            ["results: SHOP-214 — 0 of 0 test cases passed, from 2 reports"]
+            [
+                "results: SHOP-214 — 0 of 2 test cases passed, from 1 report, and it is stale",
+                "test plan: approved 2026-12-25T10:30:12Z, for example/shop#88 at \
+                 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b",
+                "stale report: results/old.xml, made 2026-12-25T09:50:20Z, before the approval \
+                 at 2026-12-25T10:30:12Z; its tests are not counted: run them again",
+                "T1 not run (stale report): SHOP-214 T1: cancels [AC1.R1, AC2.T1] \
+                 (orders/cancel.spec.ts), only in a stale report",
+                "T2 not run (stale report): SHOP-214 T2: shows [AC3] (orders/cancel.spec.ts), \
+                 only in a stale report",
+            ]
         );
+        assert!(!got.passed);
+        assert!(got.notes.is_empty() && got.warnings.is_empty());
+    }
+
+    #[test]
+    fn the_same_second_as_the_approval_is_stale_and_the_next_is_fresh() {
+        let at = |seconds: i64| {
+            let report = dated("r.xml", all_passed(), ReportTime::At(seconds));
+            against("SHOP-214", &rows(), &[report], Some(APPROVED))
+        };
+        let same = at(seconds(APPROVED));
+        assert!(
+            same.lines[2].starts_with("stale report: r.xml"),
+            "{:?}",
+            same.lines
+        );
+        assert!(!same.passed);
+        let next = at(seconds(APPROVED) + 1);
+        assert!(
+            next.lines[2].starts_with("report: r.xml"),
+            "{:?}",
+            next.lines
+        );
+        assert!(next.passed);
+    }
+
+    #[test]
+    fn a_stale_report_close_to_the_approval_suggests_the_clocks() {
+        let hint = "If the tests ran after the approval, check both machines' clocks";
+        let minutes_before = |minutes: i64| {
+            let report = dated(
+                "r.xml",
+                all_passed(),
+                ReportTime::At(seconds(APPROVED) - minutes * 60),
+            );
+            against("SHOP-214", &rows(), &[report], Some(APPROVED)).lines[2].clone()
+        };
+        let nine = minutes_before(9);
+        assert!(nine.ends_with(&format!("run them again. {hint}")), "{nine}");
+        let eleven = minutes_before(11);
+        assert!(eleven.ends_with("run them again"), "{eleven}");
+    }
+
+    #[test]
+    fn with_several_reports_a_stale_one_is_named_fails_the_results_and_passes_no_row() {
+        // T1 passes only in the stale report, T2 in the fresh one.
+        let old = dated(
+            "results/old.xml",
+            vec![case(T1, Outcome::Passed, None)],
+            ReportTime::At(seconds("2026-12-24T16:00:00Z")),
+        );
+        let new = fresh(&[case(T2, Outcome::Passed, None)]);
+        let got = against("SHOP-214", &rows(), &[old, new], Some(APPROVED));
+        assert_eq!(
+            got.lines[0],
+            "results: SHOP-214 — 1 of 2 test cases passed, from 2 reports, 1 of them stale"
+        );
+        assert!(got.lines[2].starts_with("stale report: results/old.xml"));
+        assert_eq!(
+            got.lines[3],
+            "report: results/junit.xml, made 2026-12-25T10:31:12Z"
+        );
+        assert!(
+            got.lines[4].starts_with("T1 not run (stale report): "),
+            "{}",
+            got.lines[4]
+        );
+        assert!(got.lines[5].starts_with("T2 passed: "), "{}", got.lines[5]);
+        assert!(!got.passed);
+
+        // Every row passes in the fresh report: the stale one still fails the results.
+        let old = dated(
+            "results/old.xml",
+            all_passed(),
+            ReportTime::At(seconds("2026-12-24T16:00:00Z")),
+        );
+        let got = against(
+            "SHOP-214",
+            &rows(),
+            &[old, fresh(&all_passed())],
+            Some(APPROVED),
+        );
+        assert!(got.lines[0].starts_with("results: SHOP-214 — 2 of 2 test cases passed"));
+        assert!(!got.passed);
+
+        // A stale report holding a failure does not fail a row the fresh one passes.
+        let old = dated(
+            "results/old.xml",
+            vec![case(T1, Outcome::Failure, None)],
+            ReportTime::At(seconds("2026-12-24T16:00:00Z")),
+        );
+        let outcome = outcome(
+            "SHOP-214",
+            &rows(),
+            &[old, fresh(&all_passed())],
+            Approval {
+                at: "2026-12-25",
+                time: Some(APPROVED),
+                source: &source(),
+            },
+        );
+        assert_eq!(outcome.rows[0].state, RowState::Passed);
+        assert_eq!(
+            outcome.reports.iter().map(|r| r.age).collect::<Vec<_>>(),
+            [Age::Stale, Age::Fresh]
+        );
+        assert!(!outcome.all_passed);
+    }
+
+    #[test]
+    fn a_report_of_unknown_age_is_counted_as_before_with_a_warning() {
+        for (time, why) in [
+            (ReportTime::Absent, "its suites have no `timestamp`"),
+            (
+                ReportTime::NoZone("2026-12-25T09:00:00".into()),
+                "its `timestamp` `2026-12-25T09:00:00` has no time zone, and none is assumed",
+            ),
+            (
+                ReportTime::Malformed("soon".into()),
+                "its `timestamp` `soon` is not a date and a time",
+            ),
+        ] {
+            let report = dated("results/junit.xml", all_passed(), time);
+            let got = against("SHOP-214", &rows(), &[report], Some(APPROVED));
+            assert_eq!(
+                got.lines[2],
+                "report: results/junit.xml, made at a time it does not say, its age unknown"
+            );
+            assert_eq!(
+                got.warnings,
+                [format!(
+                    "the age of results/junit.xml cannot be checked: {why}, so a run from \
+                     before the approval counts as a current one"
+                )]
+            );
+            assert!(got.passed, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_test_plan_approved_before_approved_time_gives_one_warning_and_reads_as_before() {
+        let old = dated(
+            "results/old.xml",
+            all_passed(),
+            ReportTime::At(seconds("2026-12-01T08:00:00Z")),
+        );
+        let got = against("SHOP-214", &rows(), &[old, fresh(&all_passed())], None);
+        assert_eq!(
+            got.lines[1],
+            "test plan: approved on 2026-12-25, at a time not recorded, for example/shop#88 at \
+             9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b"
+        );
+        assert_eq!(
+            got.lines[2],
+            "report: results/old.xml, made 2026-12-01T08:00:00Z, its age unknown"
+        );
+        assert_eq!(got.warnings.len(), 1, "{:?}", got.warnings);
+        assert!(got.warnings[0].contains("has no `Approved-time`"));
+        assert!(got.warnings[0].contains("invar test-plan approve SHOP-214 --reapprove"));
         assert!(got.passed);
     }
 }

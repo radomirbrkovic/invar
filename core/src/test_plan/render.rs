@@ -17,20 +17,20 @@ use serde::Serialize;
 
 use crate::format::config::Config;
 use crate::format::test_plan::{
-    APPROVED_AT, APPROVED_BY, APPROVED_CHECKSUM, FILE, Row, RowId, Source, Status, TESTS_DIR,
-    TestPlan,
+    APPROVED_AT, APPROVED_BY, APPROVED_CHECKSUM, APPROVED_TIME, FILE, Row, RowId, Source, Status,
+    TESTS_DIR, TestPlan,
 };
 use crate::format::values::is_ticket;
 use crate::fs::ProjectRoot;
 
 use super::check::{State, check};
 use super::found::{self, Found};
-use super::results::{self, ReportError, Reports, Rows};
+use super::results::{self, Approval, ReportError, Reports, Rows};
 use super::validate::validate;
 use super::{Paths, Problems, ReadError, read_text};
 
 /// The version of the contract this module writes.
-pub const VERSION: &str = "1.0.0";
+pub const VERSION: &str = "1.1.0";
 
 /// The render of one test plan (§3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +42,7 @@ pub struct Render {
     pub status: Option<&'static str>,
     pub approved_by: Option<String>,
     pub approved_at: Option<String>,
+    pub approved_time: Option<String>,
     pub checksum: Checksum,
     pub source: Sources,
     pub problems: Vec<Problem>,
@@ -138,11 +139,21 @@ pub struct RenderedTest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RenderedResults {
     pub reports: usize,
+    pub report_files: Vec<RenderedReport>,
     pub summary: Option<String>,
     pub passed: Option<usize>,
     pub total: Option<usize>,
     pub notes: Vec<String>,
+    pub warnings: Vec<String>,
     pub withheld: Option<String>,
+}
+
+/// One report, dated (§6, *new in 1.1.0*).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RenderedReport {
+    pub path: String,
+    pub time: Option<String>,
+    pub state: &'static str,
 }
 
 /// The list of a test repository's test plans (§8).
@@ -217,7 +228,8 @@ pub fn render(
     };
     let checked = TestPlan::check(&text);
     let validation = validate(root, config, paths);
-    let state = State::of(&check(paths));
+    let checked_state = check(paths);
+    let state = State::of(&checked_state);
 
     let value = |key: &str| {
         checked
@@ -233,33 +245,45 @@ pub fn render(
     };
     let found = found::search(root.path(), dir, &paths.ticket, rows);
 
-    let outcome = match reports {
-        Some(reports) if state == State::Approved => {
-            let cases = results::read(root.path(), reports).map_err(RenderError::Reports)?;
-            Some(results::outcome(
-                &paths.ticket,
-                rows,
-                &cases,
-                reports.paths.len(),
-            ))
+    let outcome = match (reports, &checked_state) {
+        (Some(reports), Ok(passed)) => {
+            let read = results::read(root.path(), reports).map_err(RenderError::Reports)?;
+            let approval = Approval {
+                at: &passed.at,
+                time: passed.plan.header().approved_time.as_deref(),
+                source: &passed.source,
+            };
+            Some(results::outcome(&paths.ticket, rows, &read, approval))
         }
         _ => None,
     };
     let rendered_results = reports.map(|reports| match &outcome {
         Some(outcome) => RenderedResults {
             reports: reports.paths.len(),
+            report_files: outcome
+                .reports
+                .iter()
+                .map(|dated| RenderedReport {
+                    path: dated.path.clone(),
+                    time: dated.time.clone(),
+                    state: dated.age.as_str(),
+                })
+                .collect(),
             summary: Some(outcome.summary.clone()),
             passed: Some(outcome.passed),
             total: Some(outcome.total),
             notes: outcome.notes.clone(),
+            warnings: outcome.warnings.clone(),
             withheld: None,
         },
         None => RenderedResults {
             reports: reports.paths.len(),
+            report_files: Vec::new(),
             summary: None,
             passed: None,
             total: None,
             notes: Vec::new(),
+            warnings: Vec::new(),
             withheld: Some(format!(
                 "the reports were not read: `invar test-plan results` reads them for an \
                  approved test plan only, and this one is {} (test-plan.md §15)",
@@ -279,6 +303,7 @@ pub fn render(
         }),
         approved_by: value(APPROVED_BY),
         approved_at: value(APPROVED_AT),
+        approved_time: value(APPROVED_TIME),
         checksum: Checksum {
             recorded: value(APPROVED_CHECKSUM),
             current: validation.plan.as_ref().map(TestPlan::approval_digest),

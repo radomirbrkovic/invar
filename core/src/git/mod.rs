@@ -1158,6 +1158,11 @@ impl Instant {
         )
     }
 
+    /// `YYYY-MM-DDTHH:MM:SSZ` in UTC: a test plan's `Approved-time` (test-plan.md §5).
+    pub fn utc_time(self) -> String {
+        crate::calendar::utc_time(self.seconds)
+    }
+
     /// `YYYY-MM-DD-HHMMSS` in UTC: a decision entry's filename prefix
     /// (decision-entry.md §2).
     pub fn utc_stamp(self) -> String {
