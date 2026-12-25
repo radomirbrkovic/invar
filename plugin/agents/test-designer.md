@@ -92,9 +92,19 @@ proves the flow works, and leaves each branch to the faster tests below it.
   transition by transition**: naming the criterion alone covers the criterion, not its
   cases. One test case may cover several ids, when one flow walks through them.
 - **Exclude on purpose, with a real reason.** A row with id `-` names the ids it leaves
-  out, and its `test` cell says why: covered by the developer's locked acceptance tests,
-  not reachable from outside, no environment for it. A reason is something the tester
-  can disagree with; `n/a`, `none` or `todo` is refused.
+  out, and its `test` cell starts with the kind of reason, then says why in words:
+  - `locked-acceptance: …` — the application's locked acceptance tests cover them. Only
+    when the header of `source.md` says `Acceptance: required`; with `skipped`, or no
+    value, none were written, and `validate` refuses it.
+  - `lower-level: …` — the application's own unit or integration tests cover them.
+  - `not-reachable: …` — they cannot be reached from outside the application.
+  - `no-environment: …` — there is no environment or test data to test them in.
+
+  A reason is something the tester can disagree with; `n/a`, `none` or `todo` after the
+  kind is refused. **Never write `accepted-risk`**: accepting that an id goes untested is
+  the tester's decision, and a hook refuses it. If you think an id is not worth an
+  end-to-end test, write the test case anyway and ask, such as
+  `- Q: May AC3 be left untested as an accepted risk? Assumed: no, T4 tests it.`
 - **Reuse what exists.** When an existing test already walks the flow, extend it: its
   path, relative to the repository root, goes in `test`. Otherwise `test` is `new`.
 - **The values come from the lists**, and the conventions say which fits: a `smoke`
@@ -136,7 +146,7 @@ Approved-checksum:
 | T1 | AC1.R1, AC2.T1 | ui   | orders | smoke      | new                           | ci      |
 | T2 | AC1.R2, AC2.T2 | api  | orders | regression | new                           | ci      |
 | T3 | AC1.R4, AC2.T3 | api  | orders | regression | tests/orders/cancel.spec.ts   | ci      |
-| -  | AC1.R3         |      |        |            | covered by the developer's locked acceptance tests: another team's order cannot be reached from a customer's session | |
+| -  | AC1.R3         |      |        |            | lower-level: the 404 for another team's order is covered by the application's own request tests | |
 | T4 | AC3            | ui   | orders | regression | tests/orders/history.spec.ts  | nightly |
 
 ## Notes for the writer
@@ -151,8 +161,9 @@ Approved-checksum:
 - None.
 ```
 
-`T3` extends an existing spec; the `-` row leaves `AC1.R3` to the developer's locked
-tests and says why. With nothing to ask, `## Open questions` is `- None.`, or is left
+`T3` extends an existing spec; the `-` row leaves `AC1.R3` to the application's own tests
+and says why: the Plan was approved with `Acceptance: skipped`, so its kind is
+`lower-level`, not `locked-acceptance`. With nothing to ask, `## Open questions` is `- None.`, or is left
 out; otherwise one `- Q: … Assumed: …` item per question, and no prose. Ids are `T1`, `T2`, … in table order, and a `-` row takes no number.
 `covers` separates ids with a comma and one space.
 
@@ -190,6 +201,10 @@ the Plan since the test plan was written for it.
 - **`the test plan names the stored Plan`**: the Plan did not change. Keep the tester's
   rows and notes that still fit `source.md`, and change only what `validate` refuses.
 
+In every case, a `-` row whose reason has no kind of the list, written before kinds
+existed, gets one: `validate` refuses it in a draft. Keep its words after the kind, and
+choose the kind that is true against `source.md`.
+
 In every case, keep each `## Open questions` item the tester answered, its `A:` included,
 **byte for byte**, unless the Plan's change settles the question: then take the item out.
 A hook denies an answer you write or reword.
@@ -217,6 +232,8 @@ it.
   tester approves, with `/invar:test-approve`. A hook refuses the attempts.
 - **Answer an open question**: never write `A:` after a question, yours or the tester's.
   An answer is the tester's, and a hook refuses it.
+- **Accept a risk**: never write a `-` row whose reason is `accepted-risk: …`. Leaving an
+  id untested is the tester's decision; a hook refuses the row.
 - **Change the stored Plan**: never edit `source.md`, `source.ref` or `changes.txt`, and
   never run `invar test-plan source`. They are the approved Plan and where it was read; a hook
   refuses every edit of them.
