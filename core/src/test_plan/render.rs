@@ -17,8 +17,8 @@ use serde::Serialize;
 
 use crate::format::config::Config;
 use crate::format::test_plan::{
-    APPROVED_AT, APPROVED_BY, APPROVED_CHECKSUM, APPROVED_TIME, FILE, Row, RowId, Source, Status,
-    TESTS_DIR, TestPlan,
+    ACCEPTED_OPEN_QUESTIONS, APPROVED_AT, APPROVED_BY, APPROVED_CHECKSUM, APPROVED_TIME, FILE, Row,
+    RowId, Source, Status, TESTS_DIR, TestPlan,
 };
 use crate::format::values::is_ticket;
 use crate::fs::ProjectRoot;
@@ -30,7 +30,7 @@ use super::validate::validate;
 use super::{Paths, Problems, ReadError, read_text};
 
 /// The version of the contract this module writes.
-pub const VERSION: &str = "1.1.0";
+pub const VERSION: &str = "1.2.0";
 
 /// The render of one test plan (§3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,6 +43,7 @@ pub struct Render {
     pub approved_by: Option<String>,
     pub approved_at: Option<String>,
     pub approved_time: Option<String>,
+    pub accepted_open_questions: Option<u32>,
     pub checksum: Checksum,
     pub source: Sources,
     pub problems: Vec<Problem>,
@@ -51,7 +52,16 @@ pub struct Render {
     pub tests_dir: Option<String>,
     pub rows: Vec<RenderedRow>,
     pub found_notes: Vec<String>,
+    pub open_questions: Vec<RenderedQuestion>,
     pub results: Option<RenderedResults>,
+}
+
+/// A question of `## Open questions` (§4.6, *new in 1.2.0*).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RenderedQuestion {
+    pub line: usize,
+    pub text: String,
+    pub answered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -304,6 +314,7 @@ pub fn render(
         approved_by: value(APPROVED_BY),
         approved_at: value(APPROVED_AT),
         approved_time: value(APPROVED_TIME),
+        accepted_open_questions: value(ACCEPTED_OPEN_QUESTIONS).and_then(|v| v.parse().ok()),
         checksum: Checksum {
             recorded: value(APPROVED_CHECKSUM),
             current: validation.plan.as_ref().map(TestPlan::approval_digest),
@@ -324,6 +335,20 @@ pub fn render(
             .map(|row| rendered_row(root, row, &found, outcome.as_ref()))
             .collect(),
         found_notes: found.notes,
+        open_questions: validation
+            .plan
+            .as_ref()
+            .map(|plan| {
+                plan.questions()
+                    .iter()
+                    .map(|question| RenderedQuestion {
+                        line: question.line,
+                        text: question.text.clone(),
+                        answered: question.answered(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         results: rendered_results,
     })
 }

@@ -680,3 +680,44 @@ fn a_report_of_unknown_age_and_an_old_approval_give_warnings_and_unknown() {
     assert!(warnings[0].as_str().unwrap().contains("no `Approved-time`"));
     assert_eq!(rendered["results"]["passed"], 2);
 }
+
+// --- open questions (test-plan-render.md §4.6, *new in 1.2.0*) -----------------------
+
+#[test]
+fn the_open_questions_are_rendered_with_their_lines_and_whether_answered() {
+    let draft = example("12.1").replace(
+        "## Open questions\n- None.\n",
+        "## Open questions\n- Q: Refunds? Assumed: no. A: No.\n- Q: Does plan A: the cheapest one, apply? Assumed: yes.\n",
+    );
+    let project = with_test_plan(&draft);
+    let rendered = json(&render(&project, &[]));
+    let line = draft
+        .lines()
+        .position(|l| l.starts_with("- Q: Refunds?"))
+        .unwrap()
+        + 1;
+    assert_eq!(
+        rendered["open_questions"],
+        serde_json::json!([
+            { "line": line, "text": "Q: Refunds? Assumed: no. A: No.", "answered": true },
+            {
+                "line": line + 1,
+                "text": "Q: Does plan A: the cheapest one, apply? Assumed: yes.",
+                "answered": false
+            }
+        ])
+    );
+    assert_eq!(rendered["accepted_open_questions"], Value::Null);
+
+    project
+        .invar(&[
+            "test-plan",
+            "approve",
+            "SHOP-214",
+            "--accept-open-questions",
+        ])
+        .success();
+    let rendered = json(&render(&project, &[]));
+    assert_eq!(rendered["state"], "approved");
+    assert_eq!(rendered["accepted_open_questions"], 1);
+}

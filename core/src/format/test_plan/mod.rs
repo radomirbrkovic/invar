@@ -1,6 +1,6 @@
 //! The test plan: `.invar/tests/<TICKET>/test-plan.md` in a test repository.
 //!
-//! Implements `contracts/formats/test-plan.md` v1.4.0; section numbers and decision ids
+//! Implements `contracts/formats/test-plan.md` v1.5.0; section numbers and decision ids
 //! below (`§6.4`, `D-7`) point into it. This module reads one file, checks every rule
 //! that can be checked from the file alone (§4 to §7), and writes the approval back
 //! byte for byte. What a test plan is checked against, its source Plan and the lists of
@@ -9,6 +9,7 @@
 //! The header is read as the Plan's is (`format::header`): every line kept verbatim, so
 //! an approval changes five values and nothing else (§5.3).
 
+mod questions;
 mod source;
 mod table;
 
@@ -18,6 +19,7 @@ mod tests;
 use std::io;
 use std::path::Path;
 
+pub use questions::{Question, answers as open_question_answers};
 pub use source::{
     CHECKSUM as SOURCE_CHECKSUM, COMMIT as SOURCE_COMMIT, KEYS as SOURCE_KEYS, PR as SOURCE_PR,
     REPOSITORY as SOURCE_REPOSITORY, Source, parse_ref, value_problem,
@@ -43,6 +45,8 @@ pub const CHANGES_FILE: &str = "changes.txt";
 /// The required heading, the body's first line, and the two optional ones, in order
 /// (§6.1).
 pub const TEST_CASES: &str = "Test cases";
+/// The section of the questions the tester answers before approving (§6.7).
+pub const OPEN_QUESTIONS: &str = "Open questions";
 pub const HEADINGS: [&str; 3] = [TEST_CASES, "Notes for the writer", "Open questions"];
 
 const TICKET: &str = "Ticket";
@@ -52,6 +56,9 @@ pub const APPROVED_AT: &str = "Approved-at";
 /// The moment of the approval, in UTC: optional (§5, *new in 1.4.0*).
 pub const APPROVED_TIME: &str = "Approved-time";
 pub const APPROVED_CHECKSUM: &str = "Approved-checksum";
+/// How many open questions the approval accepted without an answer: optional (§5,
+/// *new in 1.5.0*).
+pub const ACCEPTED_OPEN_QUESTIONS: &str = "Accepted-open-questions";
 
 /// The approval keys every test plan has, and an approved one has values for (§5,
 /// §5.1). `Approved-time` is not one: absent, it means a test plan approved before
@@ -59,9 +66,15 @@ pub const APPROVED_CHECKSUM: &str = "Approved-checksum";
 pub const APPROVAL_KEYS: [&str; 3] = [APPROVED_BY, APPROVED_AT, APPROVED_CHECKSUM];
 
 /// Every key only `invar test-plan approve` fills (§5, §14): the three of
-/// [`APPROVAL_KEYS`] and the optional `Approved-time`. What the guard denies an agent.
-pub const WRITTEN_BY_APPROVE: [&str; 4] =
-    [APPROVED_BY, APPROVED_AT, APPROVED_TIME, APPROVED_CHECKSUM];
+/// [`APPROVAL_KEYS`], and the optional `Approved-time` and `Accepted-open-questions`.
+/// What the guard denies an agent.
+pub const WRITTEN_BY_APPROVE: [&str; 5] = [
+    APPROVED_BY,
+    APPROVED_AT,
+    APPROVED_TIME,
+    ACCEPTED_OPEN_QUESTIONS,
+    APPROVED_CHECKSUM,
+];
 
 const DIALECT: Dialect = Dialect {
     document: "a test plan",
@@ -86,6 +99,8 @@ pub struct Header {
     pub approved_at: Option<String>,
     /// `Approved-time`; `None` when absent or empty.
     pub approved_time: Option<String>,
+    /// `Accepted-open-questions`; `None` when absent or empty.
+    pub accepted_open_questions: Option<u32>,
     pub approved_checksum: Option<String>,
 }
 
@@ -104,6 +119,7 @@ pub struct TestPlan {
     /// The `## Test cases` table as written, without the blank lines around it.
     table: String,
     rows: Vec<Row>,
+    questions: Vec<Question>,
 }
 
 /// What [`TestPlan::check`] found: every problem, and what could be read despite them.
@@ -143,6 +159,11 @@ impl TestPlan {
 
     pub fn header(&self) -> &Header {
         &self.header
+    }
+
+    /// The questions of `## Open questions`, answered or not (§6.7).
+    pub fn questions(&self) -> &[Question] {
+        &self.questions
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -185,6 +206,7 @@ impl TestPlan {
         by: &str,
         at: &str,
         time: &str,
+        accepted: Option<u32>,
         checksum: &str,
     ) -> Result<(), String> {
         document::check_approver(by, at)?;
@@ -213,6 +235,16 @@ impl TestPlan {
             }
         }
         self.set_or_add_after(APPROVED_TIME, APPROVED_AT, time);
+        // Written only when the approval accepted a question; an earlier approval's
+        // count is emptied otherwise (§5.3, *from 1.5.0*).
+        let accepted = accepted.filter(|count| *count > 0);
+        match accepted {
+            Some(count) => {
+                self.set_or_add_after(ACCEPTED_OPEN_QUESTIONS, APPROVED_TIME, &count.to_string())
+            }
+            None => self.set_if_present(ACCEPTED_OPEN_QUESTIONS, ""),
+        }
+        self.header.accepted_open_questions = accepted;
         self.header.status = Status::Approved;
         self.header.approved_by = Some(by.to_owned());
         self.header.approved_at = Some(at.to_owned());
@@ -222,7 +254,8 @@ impl TestPlan {
     }
 
     /// Return the test plan to `draft` after its Plan was refreshed (§13.3): `Status`
-    /// and the approval values emptied, `Approved-time` too when it is there, their keys
+    /// and the approval values emptied, `Approved-time` and `Accepted-open-questions` too
+    /// when they are there, their keys
     /// kept. No key is added. The `Source-` lines and the body are untouched (D-18).
     pub fn reset_to_draft(&mut self) {
         for (key, value) in [
@@ -230,6 +263,7 @@ impl TestPlan {
             (APPROVED_BY, ""),
             (APPROVED_AT, ""),
             (APPROVED_TIME, ""),
+            (ACCEPTED_OPEN_QUESTIONS, ""),
             (APPROVED_CHECKSUM, ""),
         ] {
             if let Some(line) = self
@@ -244,7 +278,19 @@ impl TestPlan {
         self.header.approved_by = None;
         self.header.approved_at = None;
         self.header.approved_time = None;
+        self.header.accepted_open_questions = None;
         self.header.approved_checksum = None;
+    }
+
+    /// Set `key` when the header has it; an absent key stays absent.
+    fn set_if_present(&mut self, key: &str, value: &str) {
+        if let Some(line) = self
+            .header_lines
+            .iter_mut()
+            .find(|line| line.key() == Some(key))
+        {
+            line.set_value(value);
+        }
     }
 
     /// Set `key`, or add it right after `after` when the header has no such key.
@@ -299,7 +345,8 @@ fn analyze(text: &str) -> Checked {
     let lines = document::parse_lines(&split.header, 2, DIALECT, &mut found);
     let header = read_header(&lines, &mut found);
 
-    let (body_start, table, rows) = read_body(&split.rest, split.rest_first_line, &mut found);
+    let (body_start, table, rows, questions) =
+        read_body(&split.rest, split.rest_first_line, &mut found);
     let body = split.rest.get(body_start..).map(str::to_owned);
 
     let plan = match (&header.header, found.is_empty()) {
@@ -314,6 +361,7 @@ fn analyze(text: &str) -> Checked {
             source_lines: header.source_lines,
             table,
             rows,
+            questions,
         }),
         _ => None,
     };
@@ -441,6 +489,18 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
             ),
         );
     }
+    if let Some((value, line)) = value_of(ACCEPTED_OPEN_QUESTIONS)
+        && !value.is_empty()
+        && count(value).is_none()
+    {
+        found.at(
+            line,
+            format!(
+                "`Accepted-open-questions` must be a positive number with no leading zero; \
+                 found `{value}`"
+            ),
+        );
+    }
     if let Some((value, line)) = value_of(APPROVED_CHECKSUM)
         && !value.is_empty()
         && !document::is_digest(value)
@@ -482,6 +542,7 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
         approved_by: filled(APPROVED_BY),
         approved_at: filled(APPROVED_AT),
         approved_time: filled(APPROVED_TIME),
+        accepted_open_questions: filled(ACCEPTED_OPEN_QUESTIONS).and_then(|value| count(&value)),
         approved_checksum: filled(APPROVED_CHECKSUM),
     });
     ReadHeader {
@@ -497,6 +558,14 @@ fn read_header(lines: &[HeaderLine], found: &mut Diagnostics) -> ReadHeader {
         source,
         source_lines,
     }
+}
+
+/// A positive number with no leading zero: an `Accepted-open-questions` value.
+fn count(value: &str) -> Option<u32> {
+    (value.bytes().all(|b| b.is_ascii_digit()) && !value.starts_with('0'))
+        .then(|| value.parse().ok())
+        .flatten()
+        .filter(|count| *count > 0)
 }
 
 // --- the body (§6) ------------------------------------------------------------------
@@ -516,13 +585,17 @@ fn heading(line: &str) -> Option<&str> {
 /// A level-2 section of the body: the line of its heading, the heading, and its lines.
 type Section<'a> = (usize, &'a str, Vec<(usize, &'a str)>);
 
-fn read_body(rest: &str, first_line: usize, found: &mut Diagnostics) -> (usize, String, Vec<Row>) {
+fn read_body(
+    rest: &str,
+    first_line: usize,
+    found: &mut Diagnostics,
+) -> (usize, String, Vec<Row>, Vec<Question>) {
     let Some((body_start, first_index, first)) = document::first_non_blank(rest) else {
         found.general(
             "the body is empty: it starts with `## Test cases` and the table of test cases \
              under it (test-plan.md §6)",
         );
-        return (rest.len(), String::new(), Vec::new());
+        return (rest.len(), String::new(), Vec::new(), Vec::new());
     };
     let body_first_line = first_line + first_index;
     if heading(first) != Some(TEST_CASES) {
@@ -551,6 +624,7 @@ fn read_body(rest: &str, first_line: usize, found: &mut Diagnostics) -> (usize, 
     let mut next = 0;
     let mut table = String::new();
     let mut rows = Vec::new();
+    let mut questions = Vec::new();
     for (line, name, content) in &sections {
         match HEADINGS.iter().position(|known| known == name) {
             None => {
@@ -581,6 +655,8 @@ fn read_body(rest: &str, first_line: usize, found: &mut Diagnostics) -> (usize, 
                 next = index + 1;
                 if index == 0 {
                     (table, rows) = read_test_cases(*line, content, found);
+                } else if *name == OPEN_QUESTIONS {
+                    questions = questions::read(content);
                 }
             }
         }
@@ -588,7 +664,7 @@ fn read_body(rest: &str, first_line: usize, found: &mut Diagnostics) -> (usize, 
     if !sections.iter().any(|(_, name, _)| *name == TEST_CASES) && heading(first).is_some() {
         found.general("the body has no `## Test cases` section (test-plan.md §6.1)");
     }
-    (body_start, table, rows)
+    (body_start, table, rows, questions)
 }
 
 /// `## Test cases`: one table, blank lines around it, and nothing else (§6.2).

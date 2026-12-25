@@ -1624,6 +1624,95 @@ fn an_approved_time_written_into_a_draft_test_plan_is_denied() {
     ));
 }
 
+/// An answer under `## Open questions` is the tester's (test-plan.md §14, D-28).
+#[test]
+fn an_agent_may_not_answer_an_open_question_of_a_test_plan() {
+    let question = "- Q: Is a refund expected on cancel? Assumed: no.";
+    let draft = test_plan_example("12.1").replace("- None.", question);
+    let project = with_test_plan(&draft);
+    for answer in [
+        format!("{question} A: No, refunds are SHOP-230."),
+        format!("{question}\n  A: No."),
+    ] {
+        guard(edit_with(
+            &project.root(),
+            &project.path(TEST_PLAN),
+            question,
+            &answer,
+        ))
+        .code(2)
+        .stderr(contains("this would write an answer, `A: No"))
+        .stderr(contains("leave the `A:` to the tester"));
+    }
+    // A whole file, and an edit of a file that is not there: a fragment, read alone.
+    guard(write_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        &draft.replace(question, &format!("{question} A: No.")),
+    ))
+    .code(2)
+    .stderr(contains("`A: No.`"));
+    guard(edit_with(
+        &project.root(),
+        &project.path(".invar/tests/SHOP-216/test-plan.md"),
+        "x",
+        &format!("{question} A: No."),
+    ))
+    .code(2)
+    .stderr(contains("`A: No.`"));
+}
+
+#[test]
+fn an_agent_keeps_the_testers_answers_and_writes_questions_with_their_assumptions() {
+    let answered = "- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.";
+    let project = with_test_plan(&test_plan_example("12.1").replace("- None.", answered));
+    // A new question, the answer kept word for word.
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        answered,
+        &format!("{answered}\n- Q: Does plan A: the cheapest one, apply? Assumed: yes."),
+    ));
+    // An answer emptied, a placeholder, and `A:` inside a sentence: none is an answer.
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        " A: No, refunds are SHOP-230.",
+        " A: TODO",
+    ));
+    // Elsewhere in the body, an `A:` is no answer.
+    passes_silently(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "- T3 extends",
+        "- A: setup first.\n- T3 extends",
+    ));
+    // A changed answer is a new one.
+    guard(edit_with(
+        &project.root(),
+        &project.path(TEST_PLAN),
+        "A: No, refunds are SHOP-230.",
+        "A: Yes.",
+    ))
+    .code(2)
+    .stderr(contains("`A: Yes.`"));
+}
+
+#[test]
+fn the_tester_accepting_open_questions_is_still_denied_to_an_agent() {
+    let project = Project::new(APPROVED);
+    for command in [
+        "invar test-plan approve SHOP-214 --accept-open-questions",
+        "invar test-plan approve SHOP-214 --reapprove --accept-open-questions",
+    ] {
+        guard(bash(&project.root(), command))
+            .code(2)
+            .stderr(contains(
+                "`invar test-plan approve` is the tester's decision",
+            ));
+    }
+}
+
 #[test]
 fn a_new_test_plan_written_approved_is_denied() {
     let project = Project::new(APPROVED);

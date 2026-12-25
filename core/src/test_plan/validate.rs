@@ -12,7 +12,8 @@ use super::{Paths, Problems, ReadError, Stored, coverage, read_text, stored};
 #[derive(Debug)]
 pub struct Report {
     pub problems: Problems,
-    /// Warnings, which refuse nothing: a `test` path that names no file (§6.4).
+    /// Warnings, which refuse nothing: a `test` path that names no file (§6.4), and an
+    /// open question with no answer (§6.7).
     pub warnings: Problems,
     /// The test plan, when it could be read in full (§4 to §7).
     pub plan: Option<TestPlan>,
@@ -69,6 +70,7 @@ pub fn validate(root: &ProjectRoot, config: &Config, paths: &Paths) -> Report {
 
         let mut warned = Diagnostics::new();
         coverage::missing_tests(plan, root, &mut warned);
+        unanswered(plan, &paths.ticket, &mut warned);
         warnings.add(&paths.test_plan, warned);
     }
 
@@ -158,4 +160,29 @@ pub(super) fn read_plan(
     let plan = if found.is_empty() { checked.plan } else { None };
     problems.add(&paths.test_plan, found);
     (plan, Some(text))
+}
+
+/// A warning for each open question with no answer (§6.7, *from 1.5.0*): `approve` refuses
+/// the test plan until each is answered or accepted, and the test-designer can still
+/// finish its draft.
+fn unanswered(plan: &TestPlan, ticket: &str, warnings: &mut Diagnostics) {
+    let next = format!(
+        "the tester answers it after `A:` before approving, or accepts it with `invar \
+         test-plan approve {ticket} --accept-open-questions` (test-plan.md §6.7)"
+    );
+    for question in plan.questions().iter().filter(|q| !q.answered()) {
+        let message = if question.prose {
+            format!(
+                "warning: this is not a list item, so it is read as an open question with no \
+                 answer: {}; write each question as `- Q: … Assumed: …`, and {next}",
+                question.text
+            )
+        } else {
+            format!(
+                "warning: open question with no answer: {}; {next}",
+                question.text
+            )
+        };
+        warnings.at(question.line, message);
+    }
 }

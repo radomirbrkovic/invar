@@ -491,7 +491,24 @@ fn judge_test_plan(
     if !matches!(tool, "Write" | "Edit") {
         return Verdict::Pass;
     }
-    let written = match text_after(payload, text.as_deref()) {
+    let after_text = text_after(payload, text.as_deref());
+    // An answer in `## Open questions` the file did not have, word for word (§14, D-28).
+    let answers = match &after_text {
+        Some(after) => {
+            let had = text
+                .as_deref()
+                .map(|before| test_plan::open_question_answers(before, false))
+                .unwrap_or_default();
+            test_plan::open_question_answers(after, false)
+                .into_iter()
+                .filter(|answer| !had.contains(answer))
+                .collect::<Vec<_>>()
+        }
+        None => fragment_text(payload)
+            .map(|fragment| test_plan::open_question_answers(fragment, true))
+            .unwrap_or_default(),
+    };
+    let written = match after_text {
         Some(after) => {
             let after = TestPlan::check(&after);
             let mut written = Vec::new();
@@ -514,7 +531,12 @@ fn judge_test_plan(
         None => approval_in_fragment(payload, &test_plan::WRITTEN_BY_APPROVE),
     };
     if written.is_empty() {
-        return Verdict::Pass;
+        return match answers.first() {
+            None => Verdict::Pass,
+            Some(answer) => Verdict::Deny {
+                reason: answer_reason(relative, ticket, answer),
+            },
+        };
     }
     let noun = if written.len() == 1 { "it" } else { "them" };
     Verdict::Deny {
@@ -528,6 +550,28 @@ fn judge_test_plan(
             relative.display()
         ),
     }
+}
+
+/// Why an agent may not answer an open question of a test plan (test-plan.md §14, D-28).
+fn answer_reason(relative: &Path, ticket: &str, answer: &str) -> String {
+    format!(
+        "this would write an answer, `A: {answer}`, under `## Open questions` of {}. An answer \
+         is the tester's: `invar test-plan approve` approves a test plan only when each open \
+         question has one, so an answer an agent writes would settle the question for them. \
+         Write the question as `- Q: … Assumed: …`, with what you assume meanwhile, and \
+         leave the `A:` to the tester. Only the tester approves the test plan, with \
+         `/invar:test-approve {ticket}`",
+        relative.display()
+    )
+}
+
+/// The text a `Write` or `Edit` writes on its own: its `content` or its `new_string`.
+fn fragment_text(payload: &Value) -> Option<&str> {
+    let input = payload.get("tool_input")?;
+    input
+        .get("content")
+        .or_else(|| input.get("new_string"))
+        .and_then(Value::as_str)
 }
 
 /// The reason a `Write` or `Edit` of `relative` is denied, when it is the baseline or the

@@ -2065,3 +2065,257 @@ fn a_test_plan_approved_before_approved_time_is_approved_warns_and_reapprove_rec
         .code(1)
         .stdout(contains("stale report: junit.xml"));
 }
+
+// --- approve: open questions (§5.3 step 2a, §6.7, *from 1.5.0*) ---------------------
+
+const ANSWERED: &str =
+    "- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.";
+const UNANSWERED: &str = "- Q: Does the history show who cancelled? Assumed: the customer only.";
+
+/// Example 12.1 with `## Open questions` holding `section`, its lines.
+fn with_questions(section: &str) -> String {
+    let draft = example("12.1");
+    assert!(draft.contains("## Open questions\n- None.\n"));
+    draft.replace(
+        "## Open questions\n- None.\n",
+        &format!("## Open questions\n{section}"),
+    )
+}
+
+/// The 1-based line of the line of `text` that starts with `start`.
+fn line_of(text: &str, start: &str) -> usize {
+    text.lines()
+        .position(|line| line.starts_with(start))
+        .unwrap()
+        + 1
+}
+
+fn approve_args(project: &Project, extra: &[&str]) -> assert_cmd::assert::Assert {
+    let mut args = vec!["test-plan", "approve", "SHOP-214"];
+    args.extend(extra);
+    project.invar(&args)
+}
+
+#[test]
+fn approve_with_no_section_an_empty_one_or_none_is_as_before() {
+    let draft = example("12.1");
+    for text in [
+        draft.replace("\n## Open questions\n- None.\n", ""),
+        draft.replace("## Open questions\n- None.\n", "## Open questions\n"),
+        draft.clone(),
+        draft.replace("- None.\n", "None\n"),
+    ] {
+        let project = with_test_plan(&text);
+        let out = approve_args(&project, &[]).success();
+        let out = stdout(&out);
+        assert!(!out.contains("Open questions of"), "{out}");
+        assert!(out.contains(&format!("approved: {TEST_PLAN}\n")), "{out}");
+        assert!(
+            !project
+                .read(TEST_PLAN)
+                .unwrap()
+                .contains("Accepted-open-questions")
+        );
+    }
+}
+
+#[test]
+fn approve_shows_an_answered_question_and_records_the_approval() {
+    let text = with_questions(&format!("{ANSWERED}\n"));
+    let project = with_test_plan(&text);
+    let out = approve_args(&project, &[]).success();
+    let out = stdout(&out);
+    let line = line_of(&text, "- Q: Is a refund");
+    assert!(
+        out.contains(&format!(
+            "Open questions of SHOP-214 (1, 0 unanswered):\n\n  {TEST_PLAN}:{line}  answered    \
+             Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.\n"
+        )),
+        "{out}"
+    );
+    // Before the result.
+    assert!(out.find("Open questions of").unwrap() < out.find("approved: ").unwrap());
+    assert!(out.contains(&format!("approved: {TEST_PLAN}\n")));
+}
+
+#[test]
+fn approve_refuses_an_unanswered_question_lists_it_and_records_nothing() {
+    let text = with_questions(&format!("{ANSWERED}\n{UNANSWERED}\n"));
+    let project = with_test_plan(&text);
+    let out = approve_args(&project, &[]).code(1);
+    let printed = stdout(&out);
+    let answered = line_of(&text, "- Q: Is a refund");
+    let unanswered = line_of(&text, "- Q: Does the history");
+    assert_eq!(
+        printed,
+        format!(
+            "Open questions of SHOP-214 (2, 1 unanswered):\n\n  {TEST_PLAN}:{answered}  answered  \
+             \x20 Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.\n  \
+             {TEST_PLAN}:{unanswered}  unanswered  Q: Does the history show who cancelled? \
+             Assumed: the customer only.\n\n"
+        )
+    );
+    let stderr = stderr_of(&out);
+    assert!(stderr.starts_with("error: "), "{stderr}");
+    assert!(
+        stderr.contains("1 open question has no answer, so nothing was approved"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("invar test-plan approve SHOP-214 --accept-open-questions"));
+    assert_eq!(project.read(TEST_PLAN).unwrap(), text);
+
+    // With `--skill`, the refusal is on stdout and the exit code 0, as for the others.
+    let out = approve_args(&project, &["--skill"]).success();
+    let printed = stdout(&out);
+    assert!(
+        printed.contains("unanswered  Q: Does the history"),
+        "{printed}"
+    );
+    assert!(printed.contains("error: "), "{printed}");
+    assert!(
+        printed.contains("1 open question has no answer"),
+        "{printed}"
+    );
+    assert_eq!(project.read(TEST_PLAN).unwrap(), text);
+}
+
+#[test]
+fn approve_reads_plan_a_inside_a_sentence_and_a_placeholder_as_unanswered() {
+    for question in [
+        "- Q: Does plan A: the cheapest one, apply to refunds? Assumed: yes.",
+        "- Q: Is stock released at once? Assumed: yes. A: TODO",
+        "Refunds are still open with the team, assumed none.",
+    ] {
+        let project = with_test_plan(&with_questions(&format!("{question}\n")));
+        approve_args(&project, &[])
+            .code(1)
+            .stdout(contains("(1, 1 unanswered)"))
+            .stderr(contains("1 open question has no answer"));
+    }
+}
+
+#[test]
+fn approve_accepting_open_questions_records_the_approval_and_the_count() {
+    let text = with_questions(&format!(
+        "{ANSWERED}\n{UNANSWERED}\n- BLOCKER: staff cancels? Assumed no.\n"
+    ));
+    let project = with_test_plan(&text);
+    let out = approve_args(&project, &["--accept-open-questions"]).success();
+    let out = stdout(&out);
+    assert!(
+        out.contains("Open questions of SHOP-214 (3, 2 unanswered):"),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!(
+            "approved: {TEST_PLAN}, with 2 open questions accepted unanswered: the tests are \
+             written on what it assumes\n"
+        )),
+        "{out}"
+    );
+    assert!(out.contains("  Accepted-open-questions: 2\n"), "{out}");
+    let written = project.read(TEST_PLAN).unwrap();
+    assert_eq!(header_value(&written, "Status"), "approved");
+    assert_eq!(header_value(&written, "Accepted-open-questions"), "2");
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
+#[test]
+fn approve_accepting_with_nothing_unanswered_says_so_and_records_no_count() {
+    let project = with_test_plan(&with_questions(&format!("{ANSWERED}\n")));
+    let out = approve_args(&project, &["--accept-open-questions"]).success();
+    let out = stdout(&out);
+    assert!(
+        out.contains(
+            "note: no open question is unanswered; `--accept-open-questions` accepts nothing\n"
+        ),
+        "{out}"
+    );
+    assert!(out.contains(&format!("approved: {TEST_PLAN}\n")), "{out}");
+    assert!(
+        !project
+            .read(TEST_PLAN)
+            .unwrap()
+            .contains("Accepted-open-questions")
+    );
+}
+
+#[test]
+fn reapprove_of_a_test_plan_that_gained_an_unanswered_question_follows_the_same_rule() {
+    let text = with_questions(&format!("{ANSWERED}\n"));
+    let project = with_test_plan(&text);
+    approve_args(&project, &[]).success();
+    let approved = project.read(TEST_PLAN).unwrap();
+    project.write(TEST_PLAN, &format!("{approved}{UNANSWERED}\n"));
+    approve_args(&project, &["--reapprove"])
+        .code(1)
+        .stdout(contains("(2, 1 unanswered)"))
+        .stderr(contains("1 open question has no answer"));
+    assert_eq!(
+        header_value(&project.read(TEST_PLAN).unwrap(), "Status"),
+        "approved"
+    );
+    approve_args(&project, &["--reapprove", "--accept-open-questions"])
+        .success()
+        .stdout(contains("re-approving: the test plan changed after"))
+        .stdout(contains("  Accepted-open-questions: 1\n"));
+    project.invar(&["test-plan", "check", "SHOP-214"]).success();
+}
+
+#[test]
+fn validate_warns_for_each_unanswered_question_and_still_passes() {
+    let text = with_questions(&format!(
+        "{ANSWERED}\n{UNANSWERED}\n\nRefunds are still open with the team.\n"
+    ));
+    let project = with_test_plan(&text);
+    let out = project
+        .invar(&["test-plan", "validate", "SHOP-214"])
+        .success();
+    let out = stdout(&out);
+    let unanswered = line_of(&text, "- Q: Does the history");
+    let prose = line_of(&text, "Refunds are still open");
+    assert!(
+        out.contains(&format!(
+            "{TEST_PLAN}:{unanswered}: warning: open question with no answer: Q: Does the \
+             history show who cancelled? Assumed: the customer only.; the tester answers it \
+             after `A:` before approving, or accepts it with `invar test-plan approve SHOP-214 \
+             --accept-open-questions` (test-plan.md §6.7)\n"
+        )),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!(
+            "{TEST_PLAN}:{prose}: warning: this is not a list item, so it is read as an open \
+             question with no answer: Refunds are still open with the team.; write each \
+             question as `- Q: … Assumed: …`, and the tester answers it"
+        )),
+        "{out}"
+    );
+    assert_eq!(out.matches("read as an open question").count(), 1, "{out}");
+    assert_eq!(
+        out.matches("warning: open question with no answer").count(),
+        1,
+        "{out}"
+    );
+    assert!(out.ends_with(&format!("ok: {TEST_PLAN}\n")), "{out}");
+}
+
+#[test]
+fn a_test_plan_approved_before_open_questions_were_checked_still_passes_check() {
+    // Approved with its questions accepted, then the count removed: what an approval
+    // before 1.5.0 left. The count is not in the digest.
+    let project = with_test_plan(&with_questions(&format!("{UNANSWERED}\n")));
+    approve_args(&project, &["--accept-open-questions"]).success();
+    let approved = project.read(TEST_PLAN).unwrap();
+    let before = approved.replace("Accepted-open-questions: 1\n", "");
+    assert_ne!(before, approved);
+    project.write(TEST_PLAN, &before);
+    project
+        .invar(&["test-plan", "check", "SHOP-214"])
+        .success()
+        .stdout(contains("ok: "));
+    // Unchanged since: `approve` has nothing to do, open question or not.
+    approve_args(&project, &[])
+        .success()
+        .stdout(contains("already approved: "));
+}

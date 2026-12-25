@@ -4,7 +4,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::format::config::Config;
-use crate::format::test_plan::{PlanRef, TestPlan};
+use crate::format::test_plan::{PlanRef, Question, TestPlan};
 use crate::fs::ProjectRoot;
 
 use super::coverage::{Standing, standings};
@@ -33,14 +33,20 @@ pub struct Pending {
     checksum: String,
     standings: Vec<(PlanRef, Standing)>,
     replaces: Option<Prior>,
+    /// How many unanswered questions the tester accepted, when more than none.
+    accepted: Option<u32>,
+    /// `--accept-open-questions` was given, and no question was unanswered.
+    nothing_to_accept: bool,
 }
 
-/// Validate, then compare with an earlier approval (§5.3 steps 1 and 2).
+/// Validate, compare with an earlier approval, then the open questions (§5.3 steps 1, 2
+/// and 2a). An unanswered question refuses the approval unless `accept`.
 pub fn prepare(
     root: &ProjectRoot,
     config: &Config,
     paths: &Paths,
     reapprove: bool,
+    accept: bool,
 ) -> Result<Decision, ApproveError> {
     let report = validate(root, config, paths);
     if !report.is_valid() {
@@ -69,6 +75,15 @@ pub fn prepare(
         }
         other => Some(other),
     };
+    let unanswered = plan.questions().iter().filter(|q| !q.answered()).count();
+    if unanswered > 0 && !accept {
+        return Err(ApproveError::OpenQuestions {
+            path: paths.test_plan.clone(),
+            ticket: paths.ticket.clone(),
+            questions: plan.questions().to_vec(),
+        });
+    }
+    let accepted = u32::try_from(unanswered).ok().filter(|count| *count > 0);
     let standings = standings(&plan, &stored.plan.criteria());
     Ok(Decision::Approve(Box::new(Pending {
         path: paths.test_plan.clone(),
@@ -77,6 +92,8 @@ pub fn prepare(
         checksum,
         standings,
         replaces,
+        accepted,
+        nothing_to_accept: accept && unanswered == 0,
     })))
 }
 
@@ -91,6 +108,21 @@ impl Pending {
 
     pub fn checksum(&self) -> &str {
         &self.checksum
+    }
+
+    /// The questions of `## Open questions`, answered or not (§6.7).
+    pub fn questions(&self) -> &[Question] {
+        self.plan.questions()
+    }
+
+    /// How many unanswered questions this approval accepts, when more than none.
+    pub fn accepted(&self) -> Option<u32> {
+        self.accepted
+    }
+
+    /// `--accept-open-questions` was given, and there was nothing to accept.
+    pub fn nothing_to_accept(&self) -> bool {
+        self.nothing_to_accept
     }
 
     /// The earlier approval this one replaces, with `--reapprove`.
@@ -125,7 +157,7 @@ impl Pending {
     pub fn check_values(&self, by: &str, at: &str, time: &str) -> Result<(), ApproveError> {
         self.plan
             .clone()
-            .approve(by, at, time, &self.checksum)
+            .approve(by, at, time, self.accepted, &self.checksum)
             .map_err(ApproveError::Unwritable)
     }
 
@@ -139,7 +171,7 @@ impl Pending {
             return Err(ApproveError::ChangedMeanwhile { path: self.path });
         }
         self.plan
-            .approve(by, at, time, &self.checksum)
+            .approve(by, at, time, self.accepted, &self.checksum)
             .map_err(ApproveError::Unwritable)?;
         self.plan
             .write(&self.path)
@@ -172,6 +204,13 @@ pub enum ApproveError {
         path: PathBuf,
         prior: Prior,
         current: String,
+    },
+    /// A question of `## Open questions` has no answer, and they were not accepted
+    /// (§5.3 step 2a, *from 1.5.0*).
+    OpenQuestions {
+        path: PathBuf,
+        ticket: String,
+        questions: Vec<Question>,
     },
     ChangedMeanwhile {
         path: PathBuf,
@@ -229,6 +268,26 @@ impl fmt::Display for ApproveError {
                         write!(f, "cannot be approved in its current state")
                     }
                 }
+            }
+            Self::OpenQuestions {
+                path,
+                ticket,
+                questions,
+            } => {
+                let count = questions.iter().filter(|q| !q.answered()).count();
+                let (noun, has) = if count == 1 {
+                    ("open question has", "it")
+                } else {
+                    ("open questions have", "each")
+                };
+                write!(
+                    f,
+                    "{}: {count} {noun} no answer, so nothing was approved: the tests would be \
+                     written on an assumption nobody confirmed. Answer {has} in the file after \
+                     `A:` (test-plan.md §6.7) and approve again, or accept the assumptions as \
+                     they stand with `invar test-plan approve {ticket} --accept-open-questions`",
+                    path.display()
+                )
             }
             Self::ChangedMeanwhile { path } => write!(
                 f,

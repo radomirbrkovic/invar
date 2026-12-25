@@ -1,5 +1,5 @@
 {
-  "render": "1.1.0",
+  "render": "1.2.0",
   "ticket": "SHOP-214",
   "path": ".invar/tests/SHOP-214/test-plan.md",
   "state": "approved",
@@ -7,6 +7,7 @@
   "approved_by": "rade",
   "approved_at": "2026-12-21",
   "approved_time": "2026-12-21T09:12:05Z",
+  "accepted_open_questions": null,
   "checksum": {
     "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
     "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
@@ -182,6 +183,7 @@
     }
   ],
   "found_notes": [],
+  "open_questions": [],
   "results": {
     "reports": 1,
     "report_files": [
