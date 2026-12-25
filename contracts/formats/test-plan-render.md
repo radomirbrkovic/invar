@@ -1,6 +1,6 @@
 # Contract: the test plan render
 
-**Version:** 1.1.0 — the time of the approval and of each report; see §11
+**Version:** 1.2.0 — the open questions, and how many an approval accepted; see §11
 **Status:** stable
 **Stability:** a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #235 (test plans in a viewer); builds on `test-plan.md` (the test plan, its
@@ -59,7 +59,7 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 
 | Key | Type | Holds |
 |---|---|---|
-| `render` | string | `"1.1.0"`: the version of this contract. Always first |
+| `render` | string | `"1.2.0"`: the version of this contract. Always first |
 | `ticket` | string | The ticket the command was given: the directory's name |
 | `path` | string | The test plan, relative to the project root, with `/` |
 | `state` | string | §4.1 |
@@ -67,6 +67,7 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 | `approved_by` | string or null | The header's `Approved-by` as written; null when empty or absent |
 | `approved_at` | string or null | The header's `Approved-at` as written; null when empty or absent |
 | `approved_time` | string or null | The header's `Approved-time` as written (`test-plan.md` §5); null when empty or absent. *New in 1.1.0* |
+| `accepted_open_questions` | number or null | The header's `Accepted-open-questions` (`test-plan.md` §5): how many open questions the approval accepted unanswered; null when empty or absent. *New in 1.2.0* |
 | `checksum` | object | §4.2 |
 | `source` | object | §4.3 |
 | `problems` | array | §4.4 |
@@ -75,6 +76,7 @@ one newline (§7). The top-level object has exactly these keys, in this order:
 | `tests_dir` | string or null | §5.3: `tests.dir` as `invar.yaml` writes it, relative to the project root, the directory the search read; null without a usable `tests` section |
 | `rows` | array | §5 |
 | `found_notes` | array of strings | §5.3 |
+| `open_questions` | array | §4.6. *New in 1.2.0* |
 | `results` | object or null | §6 |
 
 **Absent is null, never a missing key.** Every key of every object in this contract is always
@@ -138,6 +140,21 @@ The test plan's body as written (`test-plan.md` §4.3): from its first non-blank
 the closing delimiter to the end of the file. It is there whether or not the body breaks a
 rule, so a viewer shows what was written when the table cannot be read. Null when the
 delimiters themselves cannot be read.
+
+### 4.6 `open_questions`
+
+*New in 1.2.0.* The questions of the body's `## Open questions`, as `approve` reads and shows
+them (`test-plan.md` §6.7), in file order; `[]` when there is none, or when the body cannot be
+read. Each is an object:
+
+| Key | Type | Holds |
+|---|---|---|
+| `line` | number | The line its block starts at, counted from 1 in the file |
+| `text` | string | The block's text, every run of whitespace one space, without the list marker |
+| `answered` | boolean | Whether it has an answer (§6.7); `false` is what `approve` refuses unless accepted |
+
+A viewer shows them before the approval, so the tester sees what `approve` will refuse; it
+decides nothing from them (D-1).
 
 ## 5. The rows
 
@@ -264,7 +281,7 @@ Refused only when there is no project root or `invar.yaml` cannot be read. It pr
 
 | Key | Type | Holds |
 |---|---|---|
-| `list` | string | `"1.1.0"`, the version of this contract. Always first |
+| `list` | string | `"1.2.0"`, the version of this contract. Always first |
 | `tests_section` | object | `{ "state", "problems" }`, below |
 | `test_plans` | array | One object per test plan, below |
 
@@ -322,7 +339,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
 
 ```json
 {
-  "render": "1.1.0",
+  "render": "1.2.0",
   "ticket": "SHOP-214",
   "path": ".invar/tests/SHOP-214/test-plan.md",
   "state": "approved",
@@ -330,6 +347,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
   "approved_by": "rade",
   "approved_at": "2026-12-21",
   "approved_time": "2026-12-21T09:12:05Z",
+  "accepted_open_questions": null,
   "checksum": {
     "recorded": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594",
     "current": "sha256:a37a8b816e77c835ee3e8b09ac061f996b30db200bbbd700370ff7c867bc9594"
@@ -505,6 +523,7 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
     }
   ],
   "found_notes": [],
+  "open_questions": [],
   "results": {
     "reports": 1,
     "report_files": [
@@ -531,6 +550,12 @@ of `test-plan.md` example 12.15. This is the real output, byte for byte:
 ```
 
 ## 11. Version history
+
+**1.2.0** — the open questions (#267): `accepted_open_questions` and `open_questions`
+(`test-plan.md` 1.5.0 §6.7). *Why:* a tester approving from a viewer must see the questions
+`approve` reads, and which of them have no answer. *Compatibility:* keys only added. The list
+document changes only its version. Example §10 has `accepted_open_questions` null and
+`open_questions` `[]`, as 12.2's `- None.` reads.
 
 **1.1.0** — the time of the approval and of each report (#265): `approved_time`,
 `results.report_files` and `results.warnings`, and the row result state

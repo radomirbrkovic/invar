@@ -43,7 +43,10 @@ of the file.
 
 There is no answer for questions. You cannot pause to ask the tester, and the tester
 reads the test plan before approving it: a question goes into the test plan's
-`## Open questions`, with what you assumed meanwhile.
+`## Open questions`, with what you assumed meanwhile, as one list item:
+`- Q: Is a refund expected when a paid order is cancelled? Assumed: no, refunds are another ticket.`
+The answer is the tester's: never write `A:` after a question. `invar test-plan approve`
+refuses while a question has no answer, unless the tester accepts what you assumed.
 
 `BLOCKED` is a correct answer, not a failure. Answer it for:
 
@@ -149,7 +152,8 @@ Approved-checksum:
 ```
 
 `T3` extends an existing spec; the `-` row leaves `AC1.R3` to the developer's locked
-tests and says why. Ids are `T1`, `T2`, … in table order, and a `-` row takes no number.
+tests and says why. With nothing to ask, `## Open questions` is `- None.`, or is left
+out; otherwise one `- Q: … Assumed: …` item per question, and no prose. Ids are `T1`, `T2`, … in table order, and a `-` row takes no number.
 `covers` separates ids with a comma and one space.
 
 ### 4a. A test plan that is already there
@@ -186,6 +190,10 @@ the Plan since the test plan was written for it.
 - **`the test plan names the stored Plan`**: the Plan did not change. Keep the tester's
   rows and notes that still fit `source.md`, and change only what `validate` refuses.
 
+In every case, keep each `## Open questions` item the tester answered, its `A:` included,
+**byte for byte**, unless the Plan's change settles the question: then take the item out.
+A hook denies an answer you write or reword.
+
 ### 5. Validate
 
 Run `invar test-plan validate <TICKET>`. It lists every problem at once, each at its
@@ -204,8 +212,11 @@ it.
 ## What you never do
 
 - **Approve the test plan**, or write a value into `Status`, `Approved-by`,
-  `Approved-at` or `Approved-checksum`: never run `invar test-plan approve`. Only the
+  `Approved-at`, `Approved-time`, `Accepted-open-questions` or `Approved-checksum`:
+  never run `invar test-plan approve`. Only the
   tester approves, with `/invar:test-approve`. A hook refuses the attempts.
+- **Answer an open question**: never write `A:` after a question, yours or the tester's.
+  An answer is the tester's, and a hook refuses it.
 - **Change the stored Plan**: never edit `source.md`, `source.ref` or `changes.txt`, and
   never run `invar test-plan source`. They are the approved Plan and where it was read; a hook
   refuses every edit of them.

@@ -57,7 +57,8 @@ function stateIcon(state: string): string {
   }
 }
 
-export type Action = "approve" | "reapprove" | "write" | "refresh";
+/** `accept` is the preview's alone: approving with the open questions that have no answer. */
+export type Action = "approve" | "reapprove" | "accept" | "write" | "refresh";
 
 /**
  * The buttons a test plan shows, by its state and its number of problems.
@@ -78,14 +79,37 @@ export function contextValue(state: string, problemCount: number): string {
   return ["testPlan", ...actions(state, problemCount)].join(" ");
 }
 
-/** `/invar:test-approve <TICKET>`, with `--reapprove` for an approval that no longer holds. */
-export function testApproveCommand(ticket: string, reapprove: boolean): string {
-  return ["/invar:test-approve", shellQuote(ticket), ...(reapprove ? ["--reapprove"] : [])].join(" ");
+function approveFlags(reapprove: boolean, accept: boolean): string[] {
+  return [...(reapprove ? ["--reapprove"] : []), ...(accept ? ["--accept-open-questions"] : [])];
+}
+
+/**
+ * `/invar:test-approve <TICKET>`, with `--reapprove` for an approval that no longer holds,
+ * and `--accept-open-questions` to approve with the questions that have no answer.
+ */
+export function testApproveCommand(ticket: string, reapprove: boolean, accept = false): string {
+  return ["/invar:test-approve", shellQuote(ticket), ...approveFlags(reapprove, accept)].join(" ");
 }
 
 /** The CLI's own command, for a terminal without Claude Code. */
-export function testApproveCli(binary: string, ticket: string, reapprove: boolean): string {
-  return [shellQuote(binary), "test-plan", "approve", shellQuote(ticket), ...(reapprove ? ["--reapprove"] : [])].join(" ");
+export function testApproveCli(binary: string, ticket: string, reapprove: boolean, accept = false): string {
+  return [shellQuote(binary), "test-plan", "approve", shellQuote(ticket), ...approveFlags(reapprove, accept)].join(" ");
+}
+
+/** How many open questions have no answer; 0 from a CLI before render 1.2.0. */
+export function unanswered(render: TestPlanRender): number {
+  return (render.open_questions ?? []).filter((q) => !q.answered).length;
+}
+
+/**
+ * The preview's buttons: the tree's, but while an open question has no answer the
+ * approval button is replaced by `accept`, since `approve` alone would be refused.
+ * The tree keeps its own: it shows no question.
+ */
+export function previewActions(render: TestPlanRender): Action[] {
+  const shown = actions(render.state, render.problems.length);
+  if (unanswered(render) === 0) return shown;
+  return shown.map((action) => (action === "approve" || action === "reapprove" ? "accept" : action));
 }
 
 export function testWriteCommand(ticket: string): string {
@@ -139,7 +163,12 @@ export function pullRequestForTests(text: string): { kind: "link"; link: string 
  */
 export function commandFor(render: TestPlanRender, action: Action): string | undefined {
   const problems = render.problems.length;
-  if (!actions(render.state, problems).includes(action)) return undefined;
+  const shown = actions(render.state, problems);
+  if (action === "accept") {
+    if (!previewActions(render).includes("accept")) return undefined;
+    return testApproveCommand(render.ticket, shown.includes("reapprove"), true);
+  }
+  if (!shown.includes(action)) return undefined;
   switch (action) {
     case "approve":
       return testApproveCommand(render.ticket, false);
@@ -158,6 +187,7 @@ export function commandFor(render: TestPlanRender, action: Action): string | und
 export const BUTTON: Record<Action, string> = {
   approve: "Approve",
   reapprove: "Approve again",
+  accept: "Approve, accepting open questions",
   write: "Write tests",
   refresh: "Refresh from PR",
 };

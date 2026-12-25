@@ -4045,3 +4045,36 @@ disabled, and once after; that `1.2.0-beta.2` arrives with
 `claude plugin marketplace update invar-beta` and `claude plugin update
 invar@invar-beta`. Record the results here, and correct `docs/INSTALL.md`, "Installing
 a beta", where they differ.
+
+## 35. Open questions of a test plan (#267)
+
+**Why.** The test-designer cannot stop to ask, so it wrote its questions into
+`## Open questions` and went on; `validate` passed them and `approve` recorded the
+approval without showing them, so tests were written on an assumption nobody confirmed.
+Now `invar test-plan approve` reads the section (`test-plan.md` 1.5.0 §6.7), shows every
+question with its line, and refuses while one has no answer, unless the tester passes
+`--accept-open-questions`. All of it is the CLI's; the prompts only say the form.
+
+**What the prompts say.**
+
+- `agents/test-designer.md`: each question as one list item,
+  `- Q: <question> Assumed: <what the draft assumed>`; never `A:`, which is the tester's;
+  on a refresh, keep each answered item byte for byte. `Approved-time` and
+  `Accepted-open-questions` join the header values it never writes.
+- `agents/e2e-writer.md`: an answer after `A:` settles its question; a question with no
+  answer was accepted as it stands, so the writer follows its `Assumed:` and names in its
+  answer each assumption a test relies on, as `Assumed: <assumption> (T<n>)`.
+- `skills/test-approve/SKILL.md`: the flag in `argument-hint` (passed through with
+  `$ARGUMENTS`), and the two ways past the refusal, both the tester's.
+
+**Why a hook and not only the prompt.** An answer an agent writes would pass the tester's
+gate on their behalf. `invar plan guard` denies an edit that leaves an answer the file did
+not have (`test-plan.md` §14, D-28), by the same token rule `approve` reads, so a
+question such as `Does plan A: the cheapest one, apply?` is neither read as answered nor
+denied as one. It compares answers, not lines, so the test-designer can rewrite a draft
+and keep the tester's answers.
+
+**Not exercised yet on a real ticket:** whether the test-designer keeps to the
+`- Q: … Assumed: …` form and never writes `A:`, and whether the e2e-writer follows an
+accepted assumption and names it in its answer. `plugin_prompts.rs` checks only that the
+prompts say so.

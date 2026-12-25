@@ -8,6 +8,15 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **Open questions in the test plan's preview** (#267). Each question of the test
+  plan's `## Open questions` is listed at its line, **answered** or **unanswered**,
+  as `invar test-plan approve` reads it, above the buttons. While one has no
+  answer, Approve becomes **Approve, accepting N unanswered questions…**, which
+  types `/invar:test-approve <TICKET> --accept-open-questions`, **not sent**; answer
+  each after `A:` in the file and Approve comes back. An approval that accepted
+  questions says how many. The tree's buttons are unchanged. With an `invar` that
+  writes render 1.1.0 or earlier, the preview is as before.
+
 - **A stale report is not shown as passed** (#265). With `invar.testResults`
   set, the test plan's preview lists each report with when it was made. A report
   from before the approval is marked **stale: not counted**, a note says to run

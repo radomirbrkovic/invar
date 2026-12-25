@@ -38,10 +38,10 @@ export async function typeTestPlanAction(
     return;
   }
   let fallback = claudeWith(prompt);
-  if (action === "approve" || action === "reapprove") {
+  if (action === "approve" || action === "reapprove" || action === "accept") {
     // `invar` when it is on PATH; the binary found otherwise, which a shell has no other way to reach.
     const binary = found.kind === "found" && found.via !== "path" ? found.binary : "invar";
-    fallback = testApproveCli(binary, render.ticket, action === "reapprove");
+    fallback = testApproveCli(binary, render.ticket, prompt.includes(" --reapprove"), action === "accept");
   }
   await typeForClaude(folder, prompt, fallback, claude, {
     title: `Where should ${prompt.split(" ")[0]} be typed?`,

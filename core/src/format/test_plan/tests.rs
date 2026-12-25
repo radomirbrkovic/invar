@@ -111,6 +111,7 @@ fn contract_12_2_holds_the_approval_digest_of_12_1() {
             "rade",
             "2026-12-21",
             "2026-12-21T09:12:05Z",
+            None,
             &draft.approval_digest(),
         )
         .unwrap();
@@ -280,7 +281,7 @@ fn unknown_keys_and_comments_are_kept_through_an_approval() {
     );
     let mut plan = valid(&text);
     let digest = plan.approval_digest();
-    plan.approve("rade", "2026-12-21", "2026-12-21T09:12:05Z", &digest)
+    plan.approve("rade", "2026-12-21", "2026-12-21T09:12:05Z", None, &digest)
         .unwrap();
     let written = plan.to_text();
     assert!(written.contains("Status: approved # set by the gate\nReviewer: ana\r\n"));
@@ -601,7 +602,9 @@ fn approving_sets_approved_time_or_adds_it_after_approved_at() {
     let draft = valid(&example("12.1"));
     let digest = draft.approval_digest();
     let mut added = draft.clone();
-    added.approve("rade", "2026-12-21", TIME, &digest).unwrap();
+    added
+        .approve("rade", "2026-12-21", TIME, None, &digest)
+        .unwrap();
     assert!(added.to_text().contains(&format!(
         "Approved-at: 2026-12-21\nApproved-time: {TIME}\nApproved-checksum:"
     )));
@@ -611,7 +614,8 @@ fn approving_sets_approved_time_or_adds_it_after_approved_at() {
     let with_key =
         example("12.1").replace("Approved-checksum:", "Approved-time:\r\nApproved-checksum:");
     let mut set = valid(&with_key);
-    set.approve("rade", "2026-12-21", TIME, &digest).unwrap();
+    set.approve("rade", "2026-12-21", TIME, None, &digest)
+        .unwrap();
     let text = set.to_text();
     assert_eq!(text.matches("Approved-time").count(), 1, "{text}");
     assert!(
@@ -629,7 +633,7 @@ fn approving_sets_approved_time_or_adds_it_after_approved_at() {
         assert!(
             draft
                 .clone()
-                .approve("rade", "2026-12-21", bad, &digest)
+                .approve("rade", "2026-12-21", bad, None, &digest)
                 .is_err(),
             "{bad}"
         );
@@ -691,4 +695,97 @@ fn approved_time_is_held_to_its_form_and_is_an_approval_value() {
             .iter()
             .any(|(key, value)| *key == APPROVED_TIME && value == TIME)
     );
+}
+
+// --- `## Open questions` and `Accepted-open-questions` (§6.7, §5, *new in 1.5.0*) ----
+
+/// Example 12.1 with `## Open questions` holding `section`.
+fn with_questions(section: &str) -> String {
+    example("12.1").replace(
+        "## Open questions\n- None.\n",
+        &format!("## Open questions\n{section}"),
+    )
+}
+
+#[test]
+fn the_questions_are_read_from_their_section_only_with_their_lines() {
+    let text = with_questions(
+        "- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.\n\
+         - Q: Does the history show who cancelled? Assumed: the customer only.\n",
+    );
+    let plan = valid(&text);
+    let questions = plan.questions();
+    assert_eq!(questions.len(), 2);
+    let line = text
+        .lines()
+        .position(|l| l.starts_with("- Q: Is a refund"))
+        .unwrap()
+        + 1;
+    assert_eq!(questions[0].line, line);
+    assert!(questions[0].answered());
+    assert_eq!(questions[1].line, line + 1);
+    assert!(!questions[1].answered());
+    assert_eq!(valid(&example("12.1")).questions(), []);
+    let notes_only = example("12.1").replace(
+        "- T3 extends",
+        "- Q: in the notes, not a question? Assumed: yes.\n- T3 extends",
+    );
+    assert_eq!(valid(&notes_only).questions(), []);
+}
+
+#[test]
+fn an_accepted_count_is_written_after_approved_time_emptied_and_reset() {
+    let draft = valid(&example("12.1"));
+    let digest = draft.approval_digest();
+    let mut accepted = draft.clone();
+    accepted
+        .approve("rade", "2026-12-21", TIME, Some(2), &digest)
+        .unwrap();
+    let text = accepted.to_text();
+    assert!(
+        text.contains(&format!(
+            "Approved-time: {TIME}\nAccepted-open-questions: 2\nApproved-checksum:"
+        )),
+        "{text}"
+    );
+    let read = valid(&text);
+    assert_eq!(read.header().accepted_open_questions, Some(2));
+    assert_eq!(read.approval_digest(), digest);
+
+    // Approved again with nothing accepted: the count an earlier approval left is emptied,
+    // and a test plan without the key gets none.
+    let mut again = read.clone();
+    again
+        .approve("rade", "2026-12-22", TIME, None, &digest)
+        .unwrap();
+    assert!(again.to_text().contains("\nAccepted-open-questions:\n"));
+    assert_eq!(again.header().accepted_open_questions, None);
+    let mut none = draft.clone();
+    none.approve("rade", "2026-12-21", TIME, Some(0), &digest)
+        .unwrap();
+    assert!(!none.to_text().contains("Accepted-open-questions"));
+
+    // A refresh empties it, keeping the key.
+    let mut reset = read;
+    reset.reset_to_draft();
+    assert!(reset.to_text().contains("\nAccepted-open-questions:\n"));
+    assert_eq!(reset.header().accepted_open_questions, None);
+}
+
+#[test]
+fn accepted_open_questions_is_held_to_its_form_and_guarded() {
+    for bad in ["0", "02", "two", "-1"] {
+        let text = example("12.1").replace(
+            "Approved-checksum:",
+            &format!("Accepted-open-questions: {bad}\nApproved-checksum:"),
+        );
+        let found = problems(&text);
+        assert_eq!(found.len(), 1, "{bad}: {found:?}");
+        assert!(
+            has(&found, "`Accepted-open-questions` must be"),
+            "{found:?}"
+        );
+    }
+    assert!(WRITTEN_BY_APPROVE.contains(&ACCEPTED_OPEN_QUESTIONS));
+    assert!(!APPROVAL_KEYS.contains(&ACCEPTED_OPEN_QUESTIONS));
 }

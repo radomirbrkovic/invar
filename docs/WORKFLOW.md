@@ -102,7 +102,7 @@ outline, a hand-off between the repositories.
 | 11 | developer | [`/invar:done`](COMMANDS.md#invardone) | the Plan deleted in the same pull request; the cycle closed ([USAGE](USAGE.md#5-review-pr-decision-entry-close)) |
 | 12 | tester, then the test-designer agent | [`/invar:test-plan`](COMMANDS.md#invartest-plan), [`invar test-plan source`](COMMANDS.md#invar-test-plan-source) | the Plan stored, and a draft test plan ([USAGE](USAGE.md#the-flow)) |
 | 13 | tester | the draft, read and edited | the test plan you agree with |
-| 14 | tester | [`/invar:test-approve`](COMMANDS.md#invartest-approve) | the approved test plan |
+| 14 | tester | [`/invar:test-approve`](COMMANDS.md#invartest-approve) | the approved test plan; refused while an open question has no answer, unless you accept them with `--accept-open-questions` ([USAGE](USAGE.md#the-flow)) |
 | 15 | tester, then the e2e-writer agent | [`/invar:test-write`](COMMANDS.md#invartest-write), [`invar test-plan check`](COMMANDS.md#invar-test-plan-check) | the tests, and how to run them in each run place |
 | 16 | tester or CI | the project's own test command | a JUnit report |
 | 17 | tester | [`invar test-plan results`](COMMANDS.md#invar-test-plan-results) | a line per test case: passed, failed, not run; a report from before the approval is stale, and not counted |

@@ -4049,7 +4049,10 @@ fn the_e2e_writers_titles_carry_the_rows_id_and_exactly_its_covers() {
 fn test_approve_is_the_testers_and_starts_nothing() {
     let (meta, body) = frontmatter("skills/test-approve/SKILL.md");
     assert_eq!(meta["name"], "test-approve");
-    assert_eq!(meta["argument-hint"], "<ticket> [--reapprove]");
+    assert_eq!(
+        meta["argument-hint"],
+        "<ticket> [--reapprove] [--accept-open-questions]"
+    );
     let flat = one_line(&body);
     assert!(
         flat.contains("Then stop. Start no agent and write nothing, whatever the output says.")
@@ -4570,6 +4573,111 @@ fn the_e2e_writer_updates_a_written_test_and_lists_the_stale_ones() {
     assert!(
         flat.contains("**A test whose `T<n>` is a retired row, or one the table no longer has**")
     );
+}
+
+// --- Open questions of a test plan (#267) -------------------------------------------------
+
+/// The question the test-designer learns its form from.
+fn the_designers_question() -> String {
+    let (_, body) = frontmatter("agents/test-designer.md");
+    body.lines()
+        .find_map(|line| {
+            line.strip_prefix('`')
+                .and_then(|rest| rest.strip_suffix('`'))
+                .filter(|item| item.starts_with("- Q: "))
+        })
+        .expect("a question in the form")
+        .to_owned()
+}
+
+#[test]
+fn the_test_designer_writes_each_question_with_its_assumption_and_never_an_answer() {
+    let (_, body) = frontmatter("agents/test-designer.md");
+    let flat = one_line(&body);
+    let question = the_designers_question();
+    assert!(question.contains(" Assumed: "), "{question}");
+    assert!(!question.contains("A: "), "{question}");
+    assert!(flat.contains("The answer is the tester's: never write `A:` after a question."));
+    assert!(flat.contains("one `- Q: … Assumed: …` item per question, and no prose"));
+    assert!(flat.contains(
+        "keep each `## Open questions` item the tester answered, its `A:` included, **byte for \
+         byte**"
+    ));
+    assert!(flat.contains("**Answer an open question**: never write `A:` after a question"));
+    assert!(flat.contains("`Approved-time`, `Accepted-open-questions` or `Approved-checksum`"));
+}
+
+#[test]
+fn the_test_designers_question_is_unanswered_for_validate_and_approve_until_answered() {
+    // The form the designer learns is one the CLI reads as a question (test-plan.md §6.7):
+    // validate warns, approve refuses, and the tester's `A:` answers it.
+    let (dir, _) = test_repository();
+    let draft = markdown_example("agents/test-designer.md");
+    let question = the_designers_question();
+    let path = dir.path().join(".invar/tests/SHOP-214/test-plan.md");
+    fs::write(&path, draft.replace("- None.", &question)).unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::cargo_bin("invar")
+            .unwrap()
+            .current_dir(dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        format!(
+            "{}{}",
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap()
+        )
+    };
+    let validated = run(&["test-plan", "validate", "SHOP-214"]);
+    assert!(validated.contains("ok: "), "{validated}");
+    assert!(
+        validated.contains("warning: open question with no answer"),
+        "{validated}"
+    );
+    let refused = run(&["test-plan", "approve", "--skill", "SHOP-214"]);
+    assert!(
+        refused.contains("unanswered  Q: Is a refund expected"),
+        "{refused}"
+    );
+    assert!(
+        refused.contains("1 open question has no answer, so nothing was approved"),
+        "{refused}"
+    );
+    assert!(refused.contains("--accept-open-questions"), "{refused}");
+    assert!(fs::read_to_string(&path).unwrap().contains("Status: draft"));
+
+    fs::write(
+        &path,
+        draft.replace(
+            "- None.",
+            &format!("{question} A: No, refunds are SHOP-230."),
+        ),
+    )
+    .unwrap();
+    let validated = run(&["test-plan", "validate", "SHOP-214"]);
+    assert!(!validated.contains("open question"), "{validated}");
+}
+
+#[test]
+fn the_e2e_writer_follows_answers_and_names_the_assumptions_its_tests_rely_on() {
+    let (_, body) = frontmatter("agents/e2e-writer.md");
+    let flat = one_line(&body);
+    assert!(flat.contains("Read its `## Open questions`"));
+    assert!(flat.contains("a question with an answer after `A:` is settled by that answer"));
+    assert!(flat.contains("follow that assumption, and name in your answer each one a test you wrote relies on, as `Assumed: <the assumption> (T<n>)`"));
+}
+
+#[test]
+fn test_approve_says_how_past_an_open_question_and_leaves_it_to_the_tester() {
+    let (_, body) = frontmatter("skills/test-approve/SKILL.md");
+    let flat = one_line(&body);
+    assert!(flat.contains("`/invar:test-approve <TICKET> --accept-open-questions`"));
+    assert!(flat.contains("do not answer a question yourself"));
+    // The flag reaches the command through `$ARGUMENTS`, and the command has it.
+    assert!(body.contains("invar test-plan approve --skill $ARGUMENTS"));
+    let help = invar_in(Path::new("."), &["test-plan", "approve", "--help"]);
+    assert!(help.contains("--accept-open-questions"), "{help}");
 }
 
 // --- /invar:review --pr (#234) -------------------------------------------------------------

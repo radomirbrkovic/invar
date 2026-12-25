@@ -27,6 +27,19 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **Open questions of a test plan, answered or accepted before approval** (#267).
+  `invar test-plan approve` shows each question of the test plan's
+  `## Open questions` with its line, answered or not, and records nothing while one
+  has no answer: the tester answers it in the file after `A:`, or approves with
+  `--accept-open-questions`, recorded in the header as `Accepted-open-questions`.
+  `validate` warns for each unanswered question. The test-designer writes each
+  question as `- Q: … Assumed: …` and never an answer, which the guard denies to
+  an agent; the e2e-writer follows the answers and names the accepted assumptions
+  its tests rely on. A test plan with no questions, or `- None.`, is approved as
+  before, and every approved test plan stays approved (`test-plan.md` 1.5.0,
+  `test-plan-render.md` 1.2.0). The VS Code preview lists the questions, and
+  offers **Approve, accepting N unanswered questions…** while one has no answer.
+
 - **VS Code: an Audit button** (#261). On a draft Plan with no problems, in the Plans
   view and in its preview, **Audit** types `/invar:plan-audit <TICKET>` into Claude
   Code without sending it, the way Approve does. An approved Plan, one changed after

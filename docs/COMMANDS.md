@@ -216,10 +216,11 @@ which writes the draft test plan and runs
 ### `/invar:test-approve`
 
 Approve a test plan: the tester's gate. Runs `invar test-plan approve`, which shows the
-table of test cases and what covers each id of the Plan, then records the approval.
-Starts nothing.
+table of test cases, what covers each id of the Plan and the open questions, then records
+the approval. While an open question has no answer it records nothing, unless you accept
+the assumptions with `--accept-open-questions`. Starts nothing.
 
-- **Usage**: `/invar:test-approve <ticket> [--reapprove]`
+- **Usage**: `/invar:test-approve <ticket> [--reapprove] [--accept-open-questions]`
 - **Who runs it**: you, the tester; developer-only.
 - **When**: you have read the draft test plan and agree with it; with `--reapprove`, after
   you edited an approved one.
@@ -689,11 +690,14 @@ change`. A `test` path that names no file is a warning.
 
 Approve a test plan: validate it, print its table of test cases and, for each
 criterion, case and transition of the source Plan, the test cases that cover it or why
-it is excluded; then record the approval in the header. The body stays byte-identical.
+it is excluded, and each open question, answered or not, with its line; then record the
+approval in the header. The body stays byte-identical. While a question under
+`## Open questions` has no `A:` answer it records nothing and exits 1, unless
+`--accept-open-questions` is given.
 On an approved test plan that is unchanged it prints `already approved: …` and changes
 nothing, as `invar plan approve` does.
 
-- **Usage**: `invar test-plan approve <TICKET> [--reapprove] [--skill]`
+- **Usage**: `invar test-plan approve <TICKET> [--reapprove] [--accept-open-questions] [--skill]`
 - **Who runs it**: you, the tester, through `/invar:test-approve` or a terminal;
   developer-only.
 - **When**: on a draft test plan you agree with; with `--reapprove`, on an approved one
@@ -701,11 +705,15 @@ nothing, as `invar plan approve` does.
 - **Flags**:
   - `--reapprove`: replace the approval of a test plan changed since, or one whose
     approval values are missing.
+  - `--accept-open-questions`: approve with the open questions that have no answer,
+    on what the test plan assumed for each; the count is recorded as
+    `Accepted-open-questions`. With nothing unanswered it prints a note and approves.
   - `--skill`: for the slash command: a refusal is printed on stdout and exits 0.
 - **Reads**: `test-plan.md`, `source.md`, `source.ref`, `invar.yaml` and
   `git config user.name`.
-- **Writes**: the header's `Status`, `Approved-by`, `Approved-at`, `Approved-time` and
-  `Approved-checksum`. `Approved-time` is the same moment as `Approved-at`, in UTC
+- **Writes**: the header's `Status`, `Approved-by`, `Approved-at`, `Approved-time`,
+  `Approved-checksum`, and `Accepted-open-questions` when it accepted any (emptied when
+  it accepted none). `Approved-time` is the same moment as `Approved-at`, in UTC
   (`2026-12-25T10:30:12Z`), from git's committer clock, and is printed; it is added
   after `Approved-at` when the header has no such key. No signature and no commit
   ([`test-plan.md`](../contracts/formats/test-plan.md) §5.3).
