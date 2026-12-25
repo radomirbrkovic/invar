@@ -105,7 +105,7 @@ outline, a hand-off between the repositories.
 | 14 | tester | [`/invar:test-approve`](COMMANDS.md#invartest-approve) | the approved test plan |
 | 15 | tester, then the e2e-writer agent | [`/invar:test-write`](COMMANDS.md#invartest-write), [`invar test-plan check`](COMMANDS.md#invar-test-plan-check) | the tests, and how to run them in each run place |
 | 16 | tester or CI | the project's own test command | a JUnit report |
-| 17 | tester | [`invar test-plan results`](COMMANDS.md#invar-test-plan-results) | a line per test case: passed, failed, not run |
+| 17 | tester | [`invar test-plan results`](COMMANDS.md#invar-test-plan-results) | a line per test case: passed, failed, not run; a report from before the approval is stale, and not counted |
 | 18 | tester, then the test-designer agent | [`/invar:test-plan`](COMMANDS.md#invartest-plan) with `--refresh`, [`invar test-plan diff`](COMMANDS.md#invar-test-plan-diff) | the test plan back in draft, with what changed, for step 13 again ([USAGE](USAGE.md#the-flow)) |
 
 Steps 12 to 18 start any time after step 6, and the application's cycle goes on
@@ -255,7 +255,8 @@ approves it again at step 3. In the test repository:
    keep.
 
 Until you approve again, `invar test-plan check` and `results` refuse the test plan.
-After `/invar:done` the Plan can no longer be fetched from the pull request: see
+Once you have, a report from before the new approval is a `stale report:` for `results`:
+run the tests again. After `/invar:done` the Plan can no longer be fetched from the pull request: see
 [above](#before-invardone). The details are in
 [USAGE](USAGE.md#the-flow), under "When the Plan changes".
 

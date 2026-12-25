@@ -704,8 +704,10 @@ nothing, as `invar plan approve` does.
   - `--skill`: for the slash command: a refusal is printed on stdout and exits 0.
 - **Reads**: `test-plan.md`, `source.md`, `source.ref`, `invar.yaml` and
   `git config user.name`.
-- **Writes**: the header's `Status`, `Approved-by`, `Approved-at` and
-  `Approved-checksum`. No signature and no commit
+- **Writes**: the header's `Status`, `Approved-by`, `Approved-at`, `Approved-time` and
+  `Approved-checksum`. `Approved-time` is the same moment as `Approved-at`, in UTC
+  (`2026-12-25T10:30:12Z`), from git's committer clock, and is printed; it is added
+  after `Approved-at` when the header has no such key. No signature and no commit
   ([`test-plan.md`](../contracts/formats/test-plan.md) §5.3).
 
 ### `invar test-plan check`
@@ -750,8 +752,16 @@ and that every row is to be reviewed.
 Whether each test case of an approved test plan passed, in your own JUnit reports. First
 everything `check` requires. A test is the test of row `T<n>` when its name names the
 ticket, exactly one test case id, and the row's `covers` in its last bracket:
-`SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]`. Prints a summary, then a line per
-test case: `passed`, `failed`, `not run (skipped)`, `not run (no test)` or `several`.
+`SHOP-214 T3: cancels a shipped order [AC1.R4, AC2.T3]`. Prints a summary, the Plan the
+test plan names (its `Source-commit`) with the time of its approval, each report with the
+time it was made, then a line per test case: `passed`, `failed`, `not run (skipped)`,
+`not run (no test)`, `not run (stale report)` or `several`.
+
+A report made before the approval, or in its second, is a `stale report:`, with both
+times: its tests are not counted. Its time is the earliest `timestamp` of its suites,
+which Playwright writes in UTC. A report with no `timestamp`, or one with no time zone,
+and a test plan approved before `Approved-time` existed, give a `warning:` that the age
+cannot be checked, and are read as before.
 
 - **Usage**: `invar test-plan results <TICKET> --results <REPORT>... [--report-root <DIR>]`
 - **Who runs it**: you, after the tests have run. `/invar:test-write` names it; no agent
@@ -762,11 +772,12 @@ test case: `passed`, `failed`, `not run (skipped)`, `not run (no test)` or `seve
     in them: Playwright writes it only with `addFileAttribute`, from 1.66.
   - `--report-root <DIR>`: the absolute path at which the tests saw this repository, when
     a report's `file` is absolute under another one, such as `/project` in a container.
-- **Exit code**: 0 when every test case passed; 1 when one did not, with the lines on
-  stdout and no `error:`. A refusal (the test plan does not pass `check`, a report cannot
+- **Exit code**: 0 when every test case passed and no report is stale; 1 otherwise,
+  with the lines on stdout and no `error:`: a stale report exits 1 even when every test
+  case passed in another. A refusal (the test plan does not pass `check`, a report cannot
   be read) is an `error: …` on stderr, and exits 1 as well. Tests of the ticket that no
-  row counts, such as an id the table does not have, are `note:` lines on stderr and
-  change nothing.
+  row counts, such as an id the table does not have, are `note:` lines on stderr, and an
+  age that cannot be checked is a `warning:` line; neither changes the exit code.
 - **Reads**: `test-plan.md`, `source.md`, `source.ref`, and the reports.
 - **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §15).
 
@@ -793,7 +804,8 @@ One test plan as JSON, for a viewer (`test-plan-render.md`): its state as `check
 classifies it and its `Status`, its approval and source values, `validate`'s problems and
 warnings, its body, its rows, the file and line of each test case's title, found by a text
 search under `tests.dir` and in the files rows extend, and with `--results` each test
-case's result as `results` reads it.
+case's result as `results` reads it, with each report's time and whether it is fresh,
+stale or of unknown age.
 
 - **Usage**: `invar test-plan render <TICKET> --json [--results <REPORT>... [--report-root <DIR>]]`
 - **Who runs it**: the VS Code extension's Test plans; you, to script around a test plan.

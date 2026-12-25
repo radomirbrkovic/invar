@@ -1043,10 +1043,13 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
 5. **Run the tests** with those commands, or let CI run them.
 6. **`invar test-plan results SHOP-214 --results results/junit.xml`**, with the report of
    the run: one or more files, such as one per CI job. It checks the test plan as `check`
-   does, then prints a line per test case:
+   does, then prints which Plan the test plan names, each report with when it was made,
+   and a line per test case:
 
    ```
    results: SHOP-214 — 2 of 4 test cases passed, from 1 report
+   test plan: approved 2026-12-25T10:30:12Z, for example/shop#88 at b479e652c1cd135cf9eb4fc13cba0bcca68cd7e3
+   report: results/junit.xml, made 2026-12-25T11:02:41Z
    T1 passed: SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] (tests/orders/cancel.spec.ts), 2 runs
    T2 failed: orders › cancel › SHOP-214 T2: a paid pending order cannot be cancelled [AC1.R2, AC2.T2] (tests/orders/cancel.spec.ts), failure in 1 of 2 runs (mobile): the 403 on a small screen
    T3 not run (skipped): SHOP-214 T3: a shipped order cannot be cancelled [AC1.R4, AC2.T3] (tests/orders/cancel.spec.ts), skipped in 2 of 2 runs
@@ -1061,6 +1064,27 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
    `note:` on stderr. The command exits 0 when every test case passed, and 1 otherwise; a
    refusal is an `error:` line. It is your report: nothing in the application repository
    waits for it.
+
+   **A report from before the approval is stale.** `/invar:test-approve` records the
+   moment of the approval, `Approved-time`, and a report counts only if its run started
+   after it. An older report, such as this morning's run after you refreshed and approved
+   the test plan again at noon, is named and not counted, and the command exits 1:
+
+   ```
+   results: SHOP-214 — 0 of 4 test cases passed, from 1 report, and it is stale
+   test plan: approved 2026-12-25T12:00:00Z, for example/shop#88 at 9d2e5f04a1c3b7e86d0f2a4c6e8b1d3f5a7c9e0b
+   stale report: results/junit.xml, made 2026-12-25T09:30:00Z, before the approval at 2026-12-25T12:00:00Z; its tests are not counted: run them again
+   T1 not run (stale report): SHOP-214 T1: an unpaid pending order is cancelled [AC1.R1, AC2.T1] (tests/orders/cancel.spec.ts), only in a stale report
+   ```
+
+   A report's time is the earliest `timestamp` of its suites, which Playwright writes in
+   UTC. Times are compared to the second, and the approval is dated on your machine while
+   the tests often run in CI: a CI clock a few minutes behind makes a run started just
+   after the approval read as stale, and the line then suggests checking both machines'
+   clocks. A report with no `timestamp` (PHPUnit, Pest), or a local time with no zone, and
+   a test plan approved before Invar recorded the time, give a `warning:` that the age
+   cannot be checked, and count as before; `/invar:test-approve SHOP-214 --reapprove`
+   records the time.
 
 **How a test is titled.** Every test is titled with the ticket, its test case id, what it
 shows, and exactly the row's `covers`, in the same order, in the last bracket of the title:
@@ -1154,7 +1178,8 @@ it needs `invar` 1.2.0 or later.
   is written, under `tests.dir` or in the file the row extends.
 - Set `invar.testResults` to your reports, such as `["results/junit.xml"]`, and each test
   case of an approved test plan shows `passed`, `failed`, `not run` or `several`, as
-  `invar test-plan results` reads them.
+  `invar test-plan results` reads them. Each report is listed with when it was made; a
+  report from before the approval is marked stale and not counted.
 
 Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`,
 `check`, `results` and `diff` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
