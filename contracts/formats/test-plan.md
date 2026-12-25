@@ -1,6 +1,6 @@
 # Contract: the test plan
 
-**Version:** 1.4.0 — the time of an approval, and results from a report made before it; see §11
+**Version:** 1.5.0 — open questions, answered or accepted at the approval; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
@@ -102,6 +102,7 @@ file, as `plan-header.md` §4.3 and its D-1. Blank lines between the delimiter a
 | `Approved-by` | key present always; value only when `Status: approved` | Non-empty; a git `user.name` | **Command only** (`invar test-plan approve`) |
 | `Approved-at` | key present always; value only when `Status: approved` | `YYYY-MM-DD` | **Command only** |
 | `Approved-time` | optional (*new in 1.4.0*); value only when `Status: approved` | `YYYY-MM-DDThh:mm:ssZ`: the moment of the approval, in UTC, in whole seconds | **Command only** |
+| `Accepted-open-questions` | optional (*new in 1.5.0*); value only when `Status: approved` | A positive integer, no leading zero: how many open questions the approval accepted without an answer (§6.7) | **Command only** |
 | `Approved-checksum` | key present always; value only when `Status: approved` | `sha256:` + 64 lowercase hex: the approval digest (§5.2) | **Command only** |
 
 **The four `Source-` fields have values from creation, in a draft too** (D-2). A test plan
@@ -117,6 +118,13 @@ empties it. An absent key means a test plan approved before 1.4.0, which is stil
 `results` then cannot tell a report made before the approval from one made after it, and
 says so (§15). It is not one of "the three approval keys" anywhere this contract names them.
 
+**`Accepted-open-questions` is optional** (*new in 1.5.0*, D-29), for the same reasons.
+`approve --accept-open-questions` writes it, after `Approved-time`, when it accepted at least
+one question; an approval that accepted none empties a value an earlier approval left, and
+adds no key. `source --refresh` empties it. Absent or empty means no question was accepted
+unanswered, or a test plan approved before 1.5.0. Which questions were accepted is in the
+body, which the digest covers: those without an answer.
+
 **"Command only" is a protocol rule, not an enforcement**, as in `plan-header.md` §5. What
 makes an edit after approval detectable is `Approved-checksum` (§5.2).
 
@@ -127,7 +135,8 @@ makes an edit after approval detectable is `Approved-checksum` (§5.2).
   mean nothing.
 - `Status: approved` — `Approved-by`, `Approved-at` and `Approved-checksum` are non-empty.
   `Approved-time` is not required (D-25).
-- `Approved-time`, when it has a value, has the form of §5. `validate` checks the form, as
+- `Approved-time` and `Accepted-open-questions`, when they have a value, have the form of
+  §5. `validate` checks the form, as
   for every non-empty value; a draft that holds one is not an error, as for the other
   approval values.
 - `Ticket` equals the directory name.
@@ -159,7 +168,8 @@ line ending the file uses; then the body (§4.3), canonicalized.
 any of them after approval, to point the test plan at another Plan, makes the approval
 stale, as changing a row does. The other header lines are not covered: `Ticket` is fixed by
 the directory, `Status` and the approval values are what the approval writes, `Approved-time`
-included (D-25), and unknown keys are not part of what was approved.
+and `Accepted-open-questions` included (D-25, D-29), and unknown keys are not part of what
+was approved.
 
 ### 5.3 What approval writes
 
@@ -180,6 +190,14 @@ In order (*new in 1.1.0*):
      succeeds.
    - `Status: approved`, and the digest differs or an approval value is empty — **refused**,
      unless `--reapprove` is given; with it, approve as for a draft.
+
+   2a. **The open questions** (*new in 1.5.0*, D-29). When a question of `## Open questions`
+   has no answer (§6.7), the approval is **refused**, unless `--accept-open-questions` is
+   given: nothing is written, every question is printed, answered or not, with its line,
+   then an `error:` that says how many have no answer, that the tester answers each after
+   `A:`, or accepts them with the flag. It applies under `--reapprove` too. With the flag and
+   no unanswered question, a note that no open question is unanswered and the flag
+   accepts nothing is printed, and the approval goes on.
 3. **Read the approver, the date and the time from git**, as `plan-header.md` §5.3 step 3
    does, before anything is shown. The date and the time are one moment, git's committer
    clock (`git var GIT_COMMITTER_IDENT`): the date in the committer's local zone, the time in
@@ -194,10 +212,15 @@ In order (*new in 1.1.0*):
 - `Approved-at`: today's date, `YYYY-MM-DD`, as there;
 - `Approved-time` (*new in 1.4.0*): the same moment in UTC, `YYYY-MM-DDThh:mm:ssZ`; a test
   plan without the key gets it right after `Approved-at`, with that line's line ending;
+- `Accepted-open-questions` (*new in 1.5.0*): the number of questions accepted without an
+  answer, right after `Approved-time` when the key is absent; when none was, a value an
+  earlier approval left is emptied, and no key is added;
 - `Approved-checksum`: the approval digest (§5.2).
 
-It prints the values it wrote, the time among them, so the tester sees when the approval is
-dated. Nothing else changes: not the other header lines, not their comments, not the line
+Before the result it prints every open question, answered or not, each with its line and
+`answered` or `unanswered` (*from 1.5.0*); then the values it wrote, the time among them, so
+the tester sees when the approval is dated, and with accepted questions how many, on the
+`approved:` line and as `Accepted-open-questions`. Nothing else changes: not the other header lines, not their comments, not the line
 endings, not one byte of the body. A test plan approval writes **no `Approval-id` and no signature**,
 even when `approval.signed` is on in the test repository's `invar.yaml` (OQ-1). It commits
 nothing. What returns an approved test plan to draft after the Plan changed is
@@ -416,11 +439,60 @@ row of the table, retired rows included (D-24).
 ### 6.7 `## Notes for the writer` and `## Open questions`
 
 Optional, after the table, in this order. Free prose for whoever writes the tests: setup the
-tests share, data they need, what the tester still has to settle. The core does not read
-them. Absent means none, and a present section with no content means none as well.
+tests share, data they need, what the tester still has to settle. Absent means none, and a
+present section with no content means none as well. The core does not read
+`## Notes for the writer`; it reads `## Open questions` as below (*from 1.5.0*).
 
 They are part of the body, so `Approved-checksum` covers them: the notes the writer follows
-are notes the tester approved.
+are notes the tester approved, and so are the answers and the assumptions.
+
+**The questions** (*new in 1.5.0*, D-27). HTML comments are removed first. The section is
+read in blocks, and **each block is one question**:
+
+- a **top-level list item**: a line that starts, at its first column, with `- `, `* `, `+ `,
+  or digits and `. ` or `) `, with the lines after it that are indented or blank, up to the
+  next line that is neither, and with an unindented line right after it, with no blank line
+  between, as a lazy continuation. A nested item is part of the item it is in, never a
+  question of its own;
+- a **paragraph of prose**: lines that are not list items, up to a blank line. It is read
+  as a question, because a question written as prose is still one, and `validate` warns
+  that it should be a list item.
+
+The test-designer writes each question as `- Q: <the question> Assumed: <what the draft
+assumed meanwhile>`. A block in another form is still a question.
+
+**An answer** is the text after an `A:` token, up to an `Assumed:` token or the end of the
+block, every run of whitespace one space. `A:` is a token, written exactly, followed by
+whitespace or the end of a line, only:
+
+- at the start of a line's text, after the indent and a list marker; or
+- after the end of a sentence: `.`, `?`, `!` or `)`, then whitespace.
+
+The first `A:` token of the block is the one read. The question is **answered** when that
+text is content (`plan-header.md` §6, D-14: a letter or digit) and not a placeholder
+(`plan-header.md` §6.4: `_none_`, `none`, `n/a`, `tbd`, `todo`). Otherwise it is unanswered.
+
+**No question:** no section, a section with no content, or a section whose only content is
+one line that is `none` in any capitalisation, emphasis and trailing punctuation, with or
+without a list marker: `- None.`, `None`, `- none`, `_none_`.
+
+| `## Open questions` | Read as |
+|---|---|
+| `- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.` | answered: `No, refunds are SHOP-230.` |
+| `- Q: Does the history show who cancelled?`<br>`  Assumed: the customer only.`<br>`  A: Yes, staff too.` | answered, on a continuation line |
+| `- Q: Plan A: or B? (see the ticket) A: plan B.` | answered: `plan B.`, after `)` |
+| `- Q: Does plan A: the cheapest one, apply to refunds? Assumed: yes.` | **unanswered**: `A:` inside a sentence is no token |
+| `- BLOCKER: is a refund expected on cancel? Assumed no.` | **unanswered**: a question in another form |
+| `- Q: Refunds? A: TODO`, `A: ?`, `A: -`, `A:` | **unanswered**: a placeholder, or no letter or digit |
+| `- Q: Refunds? a: yes`, `Answer: yes`, `Refunds?A: yes` | **unanswered**: not the token |
+| `Refunds are still open with the team.` | **unanswered**, a paragraph of prose, with a warning |
+| `- None so far, but refunds?` | **unanswered**: more than `none` |
+
+**What reads them.** `validate` warns, at its line, for each unanswered question, and for a
+paragraph of prose; a warning refuses nothing, so the test-designer can finish its draft.
+`approve` shows every question and refuses while one has no answer, unless the tester
+accepts them (§5.3 step 2a). `check` does not read them: a test plan approved is approved,
+whatever its questions (D-29). Who may write an answer is §14's.
 
 ## 7. Problems `validate` reports from the file alone
 
@@ -688,6 +760,40 @@ matched every row as before, and read as passed (#265). So a report is dated (`t
   safe side, so it stays; the `stale report:` line says to check the clocks when the gap is
   under 10 minutes.
 
+**D-27 — A question is any block of `## Open questions`, and an answer is an `A:` at a
+sentence's start** (1.5.0). The approval must not pass a question the tester did not see
+(#267), so where reading is in doubt the reader goes to the side of "unanswered": a block in
+another form than `- Q: … Assumed: …` is a question, prose is a question, and only an exact
+`none` means there is none. The answer borrows the form of a Plan's
+`## Open questions / answers` (`- Q: … A: …`). `A:` counts only where an answer starts: at a
+line's start, or after a sentence ends. Read anywhere after a space, `Does plan A: the
+cheapest one, apply?` would read as answered, the one error that goes to the unsafe side. An
+answer that says nothing, or a placeholder, is no answer, by the rule the contracts already
+use for a reason (`plan-header.md` §6.4, D-14). An answer runs up to `Assumed:`, so that the
+two can be written in either order.
+
+**D-28 — An answer is the tester's, and the guard denies it to an agent** (1.5.0). An answer
+an agent writes would satisfy the tester's gate on the tester's behalf, as an approval value
+would (`CLAUDE.md` principle 6). The test-designer is told never to write one, which is a
+convenience; the guard holds the same rule on the edit's text, as it holds the approval
+values (§14). It compares answers, not lines, so the test-designer can rewrite a draft on a
+refresh and keep the tester's answers. As every rule of §14, it is a convenience against an
+agent's tools and not a boundary against the shell: the boundary is that `approve` is a
+person's command, and shows every question and its answer before it records anything.
+
+**D-29 — An unanswered question refuses the approval, unless the tester accepts it, and the
+acceptance is counted** (1.5.0). The test-designer cannot stop to ask, so it writes what it
+assumed and goes on; the tester then answers in the file, or accepts the assumptions as they
+stand, explicitly, with `--accept-open-questions`. Refusing by default is what makes the
+question seen; the flag keeps a tester who agrees with the assumptions from having to copy
+them into answers. The count is recorded in `Accepted-open-questions`, outside the digest,
+as `Approved-time` is (D-25): the body already says which questions have no answer, and the
+count says that a person accepted them, which a test plan approved before 1.5.0 cannot say.
+The flag with nothing to accept is a note, not an error, so a button or a script that always
+passes it does not fail, and not silent, so a slip is seen. `check` does not refuse an
+approved test plan with unanswered questions: it was approved by a person, before 1.5.0 or
+with the flag, and the digest holds what they approved.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -709,6 +815,28 @@ sets `Status: draft` again when the source Plan changed after the test plan was 
 (§13.3, D-18), and `invar test-plan diff` says what changed (§16).
 
 ## 11. Version history
+
+**1.5.0 — open questions, answered or accepted at the approval (#267).**
+
+- §6.7: what a question of `## Open questions` is, what answers it, and what means none
+  (D-27); `validate` warns for each unanswered question.
+- §5.3 step 2a: `approve` prints every question, and refuses while one has no answer, unless
+  `--accept-open-questions`; it applies under `--reapprove`. §5: the optional key
+  `Accepted-open-questions`, written by `approve`, emptied by `source --refresh` (§13.3),
+  outside the digest (§5.2) (D-29).
+- §14: the guard denies an agent an answer it did not find in the file, and the new key
+  (D-28).
+- Examples 12.21 and 12.22.
+
+**Why:** a question the test-designer could not settle stayed in the draft, `validate`
+passed it, and `approve` recorded the approval without mentioning it, so the tests were
+written on an assumption nobody confirmed (#267).
+
+**Compatibility:** a test plan with no section, an empty one or `- None.` is approved as
+before. A draft with an unanswered question was approved before, and is now refused unless
+the flag is given. Every approved test plan stays approved: `check` reads no question, and
+an absent `Accepted-open-questions` means none was accepted, or an approval before 1.5.0.
+The approval digest of every test plan is unchanged.
 
 **1.4.0 — the time of an approval, and results from a report made before it (#265).**
 
@@ -906,8 +1034,8 @@ reaches no network; the command checks it and stores it. In order:
    - otherwise, **with `--refresh`** (*new in 1.3.0*, D-18): if the new Plan's checksum is
      the test plan's `Source-checksum`, it is the same Plan, and nothing is written (D-19).
      Else the test plan is returned to draft, written atomically and first: `Status: draft`,
-     `Approved-by`, `Approved-at` and `Approved-checksum` emptied, and `Approved-time` when
-     the key is there (*from 1.4.0*), their keys kept, no key added, and nothing else, not the `Source-` lines, the comments, the line endings or one byte of
+     `Approved-by`, `Approved-at` and `Approved-checksum` emptied, and `Approved-time` and
+     `Accepted-open-questions` when the key is there (*from 1.4.0*, *1.5.0*), their keys kept, no key added, and nothing else, not the `Source-` lines, the comments, the line endings or one byte of
      the body. Then the pair is written, as step 4 says;
    - otherwise the command refuses, naming the pair the test plan names, the stored Plan's
      checksum when there is one, and the new pair, and that `--refresh` returns the test
@@ -951,8 +1079,14 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
 - **`.invar/tests/<TICKET>/test-plan.md`**: an edit when it says `Status: approved`; and an
   edit of a draft, or the file written for the first time, that would leave
   `Status: approved` or an approval value (`Approved-by`, `Approved-at`, `Approved-time`,
-  `Approved-checksum`) it did not have. Only `invar test-plan approve` writes them.
+  `Accepted-open-questions`, `Approved-checksum`) it did not have. Only `invar test-plan approve` writes them.
   `Approved-time` is guarded though a test plan need not have it (*from 1.4.0*, D-25).
+- **An answer in `## Open questions`** (*new in 1.5.0*, D-28): an edit of a test plan, or
+  the file written for the first time, that would leave an answer (§6.7) the file did not
+  have, word for word. Keeping the tester's answers, moving or rewording a question with
+  its answer unchanged, adding a question with no answer, and removing an answer pass. When
+  the guard cannot tell the file the call would leave, the text it writes is read as the
+  section itself, and any answer in it is denied: this may over-deny, never under-deny.
 - **`.invar/tests/<TICKET>/test-plan.md` whose `Status` cannot be read**, or that is not
   valid UTF-8: every edit. `invar test-plan source` treats such a file as approved (§13.3),
   and the guard does the same, so an edit cannot turn a damaged approved test plan into a
@@ -1525,3 +1659,47 @@ A row added later is `T5`.
 **Why invalid:** three problems, each at its line: `T2`, a retired row, was deleted, so `T3`
 is out of sequence (§6.4, §6.6); `T4` is retired and has a `type`; and its reason is a
 placeholder (§6.6).
+
+### 12.21 Open questions — one answered, one not
+
+The `## Open questions` of 12.1 (§12.1), written by the test-designer, and answered once by the
+tester:
+
+```markdown
+## Open questions
+- Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.
+- Q: Does the history show who cancelled? Assumed: the customer only.
+```
+
+`validate` passes it with one warning, at the second question. `invar test-plan approve
+SHOP-214` prints, with the section's heading at line 31:
+
+```
+Open questions of SHOP-214 (2, 1 unanswered):
+
+  .invar/tests/SHOP-214/test-plan.md:32  answered    Q: Is a refund expected on cancel? Assumed: no. A: No, refunds are SHOP-230.
+  .invar/tests/SHOP-214/test-plan.md:33  unanswered  Q: Does the history show who cancelled? Assumed: the customer only.
+
+error: .invar/tests/SHOP-214/test-plan.md: 1 open question has no answer, so nothing was approved: the tests would be written on an assumption nobody confirmed. Answer it in the file after `A:` (test-plan.md §6.7) and approve again, or accept the assumptions as they stand with `invar test-plan approve SHOP-214 --accept-open-questions`
+```
+
+and exits 1, writing nothing. With `--accept-open-questions` it shows the table, the
+coverage and the same questions, writes `Accepted-open-questions: 1` after `Approved-time`,
+and prints `approved: .invar/tests/SHOP-214/test-plan.md, with 1 open question accepted
+unanswered: the tests are written on what it assumes`.
+
+### 12.22 Open questions — none answered, as the reader reads them
+
+```markdown
+## Open questions
+- BLOCKER: is a refund expected on cancel? Assumed no.
+- Q: Does plan A: the cheapest one, apply to refunds? Assumed: yes.
+- Q: Is stock released at once? Assumed: yes. A: TODO
+
+Refunds are still open with the team.
+```
+
+**Why each is unanswered:** the first is in another form, and has no `A:`; in the second
+`A:` is inside a sentence, after `plan`, so it is no token; the third's answer is a
+placeholder; the paragraph is prose, read as a question, with a warning that it should be a
+list item (§6.7, D-27). `approve` refuses with `4 open questions have no answer`.
