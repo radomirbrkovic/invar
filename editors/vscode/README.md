@@ -142,7 +142,10 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
   - **Results**: with `invar.testResults` set, each test case of an approved
     test plan shows `passed`, `failed`, `not run (skipped)`,
     `not run (no test)` or `several`, as `invar test-plan results` reads the
-    reports, and the notes it would print.
+    reports, and the notes it would print. Each report is listed with when it
+    was made: one from before the approval is **stale: not counted**, and its
+    test cases show `not run (stale report)`, never `passed`; one whose age
+    cannot be checked is **age unknown**, with the reason.
 
   Test plans need `invar` 1.2.0 or later. With an older one, the Test plans
   group says so in a folder that has `.invar/tests/`, and Plans work as before.

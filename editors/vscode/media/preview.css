@@ -81,6 +81,10 @@ ul.tests { margin: 0; padding-left: 18px; }
 .result-passed { background: var(--vscode-testing-iconPassed, #388a34); color: #fff; }
 .result-not-passed { background: var(--vscode-testing-iconFailed, #f14c4c); color: #fff; }
 .result-not-run { border: 1px solid var(--vscode-descriptionForeground); }
+.result-age-unknown {
+  border: 1px solid var(--vscode-editorWarning-foreground, #bf8803);
+  color: var(--vscode-editorWarning-foreground, #bf8803);
+}
 .named { color: var(--vscode-testing-iconPassed, #388a34); }
 .not-named { color: var(--vscode-editorWarning-foreground, #bf8803); font-weight: bold; }
 
@@ -123,6 +127,14 @@ ul.tests { margin: 0; padding-left: 18px; }
 .state-stale-source,
 .state-invalid { border-left-color: var(--vscode-editorWarning-foreground, #bf8803); }
 .row-retired th { text-decoration: line-through; }
+ul.reports { margin: 4px 0 8px; padding-left: 18px; }
+.stale-reports,
+ul.age-warnings {
+  border-left: 3px solid var(--vscode-editorWarning-foreground, #bf8803);
+  padding: 4px 12px;
+  margin: 8px 0;
+}
+ul.age-warnings { padding-left: 28px; color: var(--vscode-editorWarning-foreground, #bf8803); }
 .row-retired td, .row-retired th { color: var(--vscode-descriptionForeground); }
 .row-excluded td, .row-excluded th { color: var(--vscode-descriptionForeground); }
 .test-plan-actions .action { margin: 8px 0; }

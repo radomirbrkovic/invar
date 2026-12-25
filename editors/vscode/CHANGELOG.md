@@ -8,6 +8,14 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **A stale report is not shown as passed** (#265). With `invar.testResults`
+  set, the test plan's preview lists each report with when it was made. A report
+  from before the approval is marked **stale: not counted**, a note says to run
+  the tests again, and its test cases show `not run (stale report)`, never
+  `passed`. A report whose age cannot be checked is marked **age unknown**, with
+  the CLI's warning. The banner shows the time of the approval. With an `invar`
+  that writes render 1.0.0, the preview is as before.
+
 - **Audit** (#261). On a draft Plan with no problems, an **Audit** button in the
   Plans view and in the Plan's preview types `/invar:plan-audit <TICKET>` into Claude
   Code's prompt box, **not sent**, through the same path as Approve; without Claude

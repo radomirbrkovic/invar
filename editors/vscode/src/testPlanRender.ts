@@ -1,6 +1,7 @@
 // The documents `invar test-plan render --json` and `invar test-plan list --json`
-// print: contracts/formats/test-plan-render.md 1.0.0. The extension reads them and
-// nothing else about a test plan; every value it shows is one of these fields.
+// print: contracts/formats/test-plan-render.md 1.1.0. The extension reads them and
+// nothing else about a test plan; every value it shows is one of these fields. A key
+// new in 1.1.0 is optional here: a 1.0.0 CLI does not write it.
 
 export type TestPlanState =
   | "stale source"
@@ -10,7 +11,13 @@ export type TestPlanState =
   | "changed after approval"
   | "approved";
 
-export type RowResultState = "passed" | "failed" | "not run (skipped)" | "not run (no test)" | "several";
+export type RowResultState =
+  | "passed"
+  | "failed"
+  | "not run (skipped)"
+  | "not run (no test)"
+  | "not run (stale report)"
+  | "several";
 
 export interface SourceValues {
   repository: string;
@@ -54,12 +61,25 @@ export interface Row {
   result: RowResult | null;
 }
 
+/** One report given, dated against the approval (§6, new in 1.1.0). */
+export interface ReportFile {
+  path: string;
+  /** UTC, `YYYY-MM-DDThh:mm:ssZ`; null when the report does not say. */
+  time: string | null;
+  /** "fresh", "stale" or "unknown", or one a later minor version announces. */
+  state: string;
+}
+
 export interface Results {
   reports: number;
+  /** New in 1.1.0. */
+  report_files?: ReportFile[];
   summary: string | null;
   passed: number | null;
   total: number | null;
   notes: string[];
+  /** Why an age cannot be checked. New in 1.1.0. */
+  warnings?: string[];
   withheld: string | null;
 }
 
@@ -72,6 +92,8 @@ export interface TestPlanRender {
   status: string | null;
   approved_by: string | null;
   approved_at: string | null;
+  /** `Approved-time`, UTC. New in 1.1.0; null for a test plan approved before it. */
+  approved_time?: string | null;
   checksum: { recorded: string | null; current: string | null };
   source: { named: SourceValues | null; stored: SourceValues | null };
   problems: Problem[];

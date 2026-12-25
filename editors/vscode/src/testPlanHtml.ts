@@ -17,9 +17,11 @@ function sourceText(source: { repository: string; pr: string; commit: string }):
 
 function banner(render: TestPlanRender): string {
   const lines: string[] = [];
+  const time = render.approved_time ?? null;
   const approval =
     render.approved_by !== null || render.approved_at !== null
-      ? `Approved by ${escapeHtml(render.approved_by ?? "—")} on ${escapeHtml(render.approved_at ?? "—")}`
+      ? `Approved by ${escapeHtml(render.approved_by ?? "—")} on ${escapeHtml(render.approved_at ?? "—")}` +
+        (time === null ? "" : ` at <time>${escapeHtml(time)}</time>`)
       : "";
   if (render.state === "approved") {
     lines.push(`<p>${approval}. What is shown is the approved test plan: its checksum is the one recorded.</p>`);
@@ -118,11 +120,37 @@ function table(render: TestPlanRender): string {
   );
 }
 
+const AGE: Record<string, string> = {
+  stale: `<span class="result result-not-passed">stale: not counted</span>`,
+  unknown: `<span class="result result-age-unknown">age unknown</span>`,
+};
+
+/** Each report with its time, and what its age means for the results (§6). */
+function reports(r: NonNullable<TestPlanRender["results"]>): string {
+  const files = r.report_files ?? [];
+  const warnings = r.warnings ?? [];
+  if (files.length === 0 && warnings.length === 0) return "";
+  const items = files.map((file) => {
+    const when = file.time === null ? "made at a time it does not say" : `made <time>${escapeHtml(file.time)}</time>`;
+    const badge = AGE[file.state] ?? (file.state === "fresh" ? "" : `<span class="result result-not-run">${escapeHtml(file.state)}</span>`);
+    return `<li class="report report-${file.state.replace(/[^a-z]+/g, "-")}"><code>${escapeHtml(file.path)}</code>, ${when}${badge === "" ? "" : ` ${badge}`}</li>`;
+  });
+  const stale = files.some((file) => file.state === "stale")
+    ? `<p class="stale-reports">A report was made before this approval: its tests are not counted, and no test case passes on it. Run the tests again.</p>`
+    : "";
+  const warned = warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("");
+  return (
+    stale +
+    (items.length === 0 ? "" : `<ul class="reports">${items.join("")}</ul>`) +
+    (warned === "" ? "" : `<ul class="age-warnings">${warned}</ul>`)
+  );
+}
+
 function results(render: TestPlanRender): string {
   if (render.results === null) return "";
   const r = render.results;
   if (r.withheld !== null) return `<p class="note">${escapeHtml(r.withheld)}</p>`;
-  return r.summary === null ? "" : `<p class="summary">${escapeHtml(r.summary)}</p>`;
+  return (r.summary === null ? "" : `<p class="summary">${escapeHtml(r.summary)}</p>`) + reports(r);
 }
 
 function notes(render: TestPlanRender): string {
