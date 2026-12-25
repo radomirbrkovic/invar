@@ -4035,6 +4035,9 @@ one off `PATH`, and confirm the version in the **Invar** Output channel
 (`docs/INSTALL.md`, "Installing a beta"). The `.vsix` given to testers has the
 published extension's version, so a bug report has to say it came from the `.vsix`. Its only version comparison is Initialize's, against 1.0.0, which a beta passes;
 test plans are detected by what `invar` answers, not by its version.
+Keep it so: `atLeast` ranks a pre-release below its release, so comparing a version
+with `MINIMUM_TEST_PLANS` (`1.2.0`) would show a tester with `1.2.0-beta.1` a false
+"invar needs updating" (`init.test.ts`).
 
 **Not checked yet, to do on the first real beta** (`v1.2.0-beta.1`): that `dist` keeps
 its commit and the release is a pre-release that `releases/latest` skips; the
