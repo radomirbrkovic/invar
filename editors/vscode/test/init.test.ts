@@ -69,6 +69,11 @@ test("Initialize needs invar 1.0.0, whatever the rest of the extension accepts",
   assert.equal(atLeast("0.99.99", MINIMUM_INIT), false);
   assert.equal(atLeast("1.0.0-rc.1", MINIMUM_INIT), false);
   assert.equal(atLeast("1.0.1-rc.1", MINIMUM_INIT), true);
+  assert.equal(atLeast("1.2.0-beta.1", MINIMUM_INIT), true);
+  // A pre-release ranks below its release (#273). Nothing compares a version with
+  // MINIMUM_TEST_PLANS ("1.2.0"): test plans are detected by what invar answers. If
+  // something did, a tester with 1.2.0-beta.1 would see a false "invar needs updating".
+  assert.equal(atLeast("1.2.0-beta.1", "1.2.0"), false);
 });
 
 test("the version is read from invar --version", () => {
