@@ -125,7 +125,8 @@ In a test repository, where a tester plans a ticket's end-to-end tests:
 - `/invar:test-approve` writes the approval into the header of `test-plan.md`;
 - `/invar:test-write` has the e2e-writer write the tests under `tests.dir`;
 - `/invar:test-done` deletes those four files, and the ticket's directory when
-  nothing else is in it, and commits that deletion. It never touches a test.
+  nothing else is in it, and commits that deletion. With no test plan, it deletes the
+  other three, when any was left. It never touches a test.
 
 ### Git commands
 

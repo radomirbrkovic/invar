@@ -4167,11 +4167,17 @@ e2e-writer find a test by the ticket and the id, so tests of the closed one can 
 new ones. `invar test-plan source` lists them on an `earlier tests:` line, and
 `skills/test-plan/SKILL.md` stops there until the tester says to go on. It lists them
 whenever the ticket has no test plan, not only on the first `stored:`: a session that
-stopped there and was started again prints `unchanged:`, and must stop too.
+stopped there and was started again prints `unchanged:`, and must stop too. The e2e-writer
+may put the ticket on a describe block, `SHOP-214 › T2:`, so in a file that names the ticket a
+line with a `T<n>` and valid covers is listed too. That can list a title too many;
+`results` and `render` match as before.
 
 **`--refresh` on a closed ticket** still stores the pair, as `test-plan.md` §13.3 says it
 does under no test plan, and adds a `no test plan:` line that names the command to run; the
 skill stops on it. The command run after it finds the pair `unchanged:`.
+
+**A stored Plan nobody goes on with**, after that or after a stop at `earlier tests:`, is
+removed by `/invar:test-done` too, which then says there was no test plan. Both stops name it.
 
 #### Not exercised (needs a real Claude Code session)
 
@@ -4200,9 +4206,21 @@ section, on a branch, after a real `/invar:test-plan`, `/invar:test-approve` and
 5. In VS Code, on another approved test plan, with its preview open: **Close**.
    Expected: `/invar:test-done <TICKET>` in Claude Code's prompt box, not sent. After Enter,
    the ticket leaves **Test plans**, and the preview says the test plan was closed.
+6. As step 4, for a closed ticket whose only tests are in a describe block:
+   `test.describe('SHOP-214', …)` with `test('T2: … [AC1.R2, AC2.T2]', …)` inside.
+   Expected: `earlier tests: …` lists the `T2: …` title, and the session stops, naming
+   `/invar:test-done SHOP-214` for a tester who does not go on.
+7. After step 6, without going on: `/invar:test-done SHOP-214`. Then
+   `/invar:test-plan SHOP-214 <PR link> --refresh`, and `/invar:test-done SHOP-214` again.
+   Expected: each `/invar:test-done` prints `removed: source.md, source.ref of
+   .invar/tests/SHOP-214, the stored Plan only: there was no test plan …`, the session does
+   not call it a closed test plan, and `.invar/tests/SHOP-214` is gone; `--refresh` prints
+   `no test plan: …`, which names the same command, and the session stops.
 
 - [ ] Step 1, in auto mode and outside it
 - [ ] Step 2
 - [ ] Step 3
 - [ ] Step 4
 - [ ] Step 5
+- [ ] Step 6
+- [ ] Step 7

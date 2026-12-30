@@ -80,7 +80,8 @@ it still carry its test case ids. After the output, say: *"These tests are from 
 test plan of <TICKET>. A new one starts at `T1` again, so an old title can be counted as the
 result of a new test case, and the e2e-writer can overwrite an old test that is still
 needed. Retitle or remove the ones that would be taken for new test cases, or leave them as
-they are; then tell me to go on."* Go on with this skill, in this session, **only when the
+they are; then tell me to go on. If you do not go on, `/invar:test-done <TICKET>` removes the
+stored Plan."* Go on with this skill, in this session, **only when the
 tester says so**: with the `check` at the end of step 3, then step 4. Never retitle, edit or
 delete a test yourself.
 
@@ -94,7 +95,8 @@ Keep the directory `mktemp` made for now: step 3a removes it. Show the output as
 
 - **A line starts with `no test plan:`**: the ticket has nothing to refresh; its test plan
   was closed, or never written. Remove the directory and stop: the line names the command
-  that starts one, and the tester runs it.
+  that starts one, and `/invar:test-done <TICKET>`, which removes the stored Plan if the
+  tester does not go on. The tester runs either.
 - **A line starts with `previous:`**: the test plan was written for another Plan than the
   one now stored. Go on with step 3a.
 - **Otherwise, the first line starts with `unchanged:`**: remove the directory, say *"The

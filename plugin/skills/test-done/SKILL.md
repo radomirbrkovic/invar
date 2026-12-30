@@ -22,7 +22,9 @@ copy the table into the pull request. Then stop.
   deleted, and the command committed the deletion, alone — or only staged it, with
   `--no-commit` or when `invar.yaml` sets `done.commit: false`; the line says which. Remind
   the tester, in one line, to push it, or to commit it when it is only staged. When the line
-  says the commit is on no branch, say that instead of the reminder to push.
+  says the commit is on no branch, say that instead of the reminder to push. When it says
+  there was no test plan, only the stored Plan was removed, and there is no table: do not
+  call it a closed test plan.
 - A line starting `kept:` names files in the ticket's directory that are not Invar's. They
   are the tester's: do not delete them.
 - A line starting `warning:` is the tester's to act on. When it names tests with uncommitted

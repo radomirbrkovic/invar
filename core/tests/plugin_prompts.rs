@@ -4136,9 +4136,16 @@ fn test_plan_stops_for_the_tester_at_earlier_tests_and_at_no_test_plan() {
     assert!(earlier < flat.find("## 4. The draft test plan").unwrap());
     assert!(flat[earlier..].contains("**only when the tester says so**"));
     assert!(flat[earlier..].contains("Never retitle, edit or delete a test yourself."));
+    // Both stops name what removes the stored Plan.
+    assert!(
+        flat[earlier..]
+            .contains("If you do not go on, `/invar:test-done <TICKET>` removes the stored Plan.")
+    );
     // Before the lines that would go on: a refresh of a closed ticket prints `stored:` too.
     let none = flat.find("**A line starts with `no test plan:`**").unwrap();
-    assert!(none < flat.find("**A line starts with `previous:`**").unwrap());
+    let previous = flat.find("**A line starts with `previous:`**").unwrap();
+    assert!(none < previous);
+    assert!(flat[none..previous].contains("`/invar:test-done <TICKET>`, which removes"));
     // The words the command prints.
     let source = include_str!("../src/cli/test_plan/source.rs");
     assert!(source.contains("\"earlier tests: ") && source.contains("\"no test plan: "));
