@@ -120,9 +120,11 @@ pub enum Command {
     /// directory: approve it with /invar:log-approve, or delete it. Writes no
     /// decision entry and requires none.
     ///
-    /// Commits the deletion, alone, with `--commit <MESSAGE>`, or when
-    /// `invar.yaml` sets `done.commit: true` (under `done.commit_message`,
-    /// default "Remove plan {ticket}"); `--no-commit` only stages it.
+    /// Commits the deletion, alone, with `-c` (under `done.commit_message` in
+    /// `invar.yaml`, default "Remove plan {ticket}") or `--commit <MESSAGE>`;
+    /// `--no-commit` only stages it. Without a flag, `done.commit` decides.
+    /// Without that key too, `/invar:done` commits, and this command in a
+    /// terminal or CI only stages. Nothing is pushed.
     ///
     /// With `--results <REPORT>...`, also refuses, changing nothing, unless every
     /// locked acceptance test of the ticket passed in those JUnit reports.
@@ -239,18 +241,19 @@ fn for_skill(skill: bool, result: Result<()>) -> Result<()> {
 }
 
 /// Whether a command line clap refused was `plan approve … --skill`, `plan audit begin …
-/// --skill`, `acceptance unlock … --skill` or `test-plan approve … --skill`, the
+/// --skill`, `acceptance unlock … --skill`, `test-plan approve … --skill` or `done … --skill`, the
 /// commands whose argument errors have to reach a skill (see `for_skill`): a typo in `/invar:approve T --acceptence` is a
 /// refusal like any other. Nothing after a `--` is a flag.
 pub fn reports_argument_errors_for_skill(args: &[OsString]) -> bool {
     args.len() >= 2
-        && ((args[0] == "plan" && args[1] == "approve")
+        && (args[0] == "done"
+            || (args[0] == "plan" && args[1] == "approve")
             || (args[0] == "plan"
                 && args[1] == "audit"
                 && args.get(2).is_some_and(|a| a == "begin"))
             || (args[0] == "acceptance" && args[1] == "unlock")
             || (args[0] == "test-plan" && args[1] == "approve"))
-        && args[2..]
+        && args[1..]
             .iter()
             .take_while(|arg| *arg != "--")
             .any(|arg| arg == "--skill")
@@ -295,7 +298,10 @@ mod tests {
 
         assert!(!for_skill("plan approve T --acceptence"));
         assert!(!for_skill("plan approve T -- --skill"));
-        assert!(!for_skill("done --skill --bogus"));
+        assert!(for_skill("done --skill -c --no-commit"));
+        assert!(for_skill("done T --bogus --skill"));
+        assert!(!for_skill("done -c --no-commit"));
+        assert!(!for_skill("done T -- --skill"));
         assert!(!for_skill("decision approve --skill --bogus"));
         assert!(!for_skill("plan check --skill"));
         assert!(!for_skill("acceptance lock --skill"));

@@ -583,6 +583,12 @@ fn every_way_of_writing_done_is_denied() {
     for command in [
         "invar done",
         "invar done SHOP-214",
+        "invar done -c",
+        "invar done -c SHOP-214",
+        "invar done SHOP-214 -c",
+        "invar done --skill SHOP-214",
+        "invar done SHOP-214 --no-commit",
+        "invar done SHOP-214 --commit 'chore: close'",
         "invar done .invar/plans/SHOP-214-cancel",
         "/usr/local/bin/invar done",
         "cd app && invar done",

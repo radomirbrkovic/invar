@@ -96,11 +96,15 @@ impl Project {
     }
 
     fn done(&self, args: &[&str]) -> assert_cmd::assert::Assert {
+        self.done_in(&self.root(), args)
+    }
+
+    fn done_in(&self, dir: &Path, args: &[&str]) -> assert_cmd::assert::Assert {
         let mut all = vec!["done"];
         all.extend_from_slice(args);
         Command::cargo_bin("invar")
             .unwrap()
-            .current_dir(self.root())
+            .current_dir(dir)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", self.root().join(".gitconfig-test"))
             .env("HOME", self.root())
@@ -576,12 +580,12 @@ fn skill_reports_a_refusal_on_stdout_exits_0_and_deletes_nothing() {
 }
 
 #[test]
-fn skill_closes_an_approved_plan_as_without_it() {
+fn skill_closes_an_approved_plan() {
     let project = Project::in_git(&approved_plan(), "feat/SHOP-214-cancel");
     project
         .done(&["--skill"])
         .success()
-        .stdout(contains(format!("removed: {PLAN_DIR} (staged")));
+        .stdout(contains(format!("removed: {PLAN_DIR} (committed: ")));
     assert!(!project.exists(PLAN_DIR));
 }
 
@@ -593,4 +597,507 @@ fn a_plan_approved_before_criteria_had_ids_closes() {
     let project = Project::new(&fs::read_to_string(path).unwrap());
     project.done(&["SHOP-214"]).success();
     assert!(!project.exists(PLAN_DIR));
+}
+
+// --- the default of the slash command, and -c (#280) ---------------------------------
+
+const BRANCH: &str = "feat/SHOP-214-cancel";
+
+impl Project {
+    fn head(&self) -> String {
+        self.git(&["rev-parse", "HEAD"])
+    }
+
+    fn subject(&self) -> String {
+        self.git(&["log", "-1", "--format=%s"])
+    }
+
+    /// What the last commit changed.
+    fn committed(&self) -> String {
+        self.git(&["show", "--format=", "--name-status", "--no-renames", "HEAD"])
+    }
+
+    fn staged(&self) -> String {
+        self.git(&["diff", "--cached", "--name-status", "--no-renames"])
+    }
+
+    /// The deletion is the last commit, alone, under `message`.
+    fn assert_committed_alone(&self, message: &str) {
+        assert!(!self.exists(PLAN_DIR));
+        assert_eq!(self.subject(), format!("{message}\n"));
+        assert_eq!(self.committed(), format!("D\t{SPEC}\n"));
+    }
+
+    /// The deletion is staged, and `before` is still the last commit.
+    fn assert_only_staged(&self, before: &str) {
+        assert!(!self.exists(PLAN_DIR));
+        assert_eq!(self.head(), before);
+        assert_eq!(self.staged(), format!("D\t{SPEC}\n"));
+    }
+
+    #[cfg(unix)]
+    fn pre_commit(&self, script: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let hook = self.root().join(".git/hooks/pre-commit");
+        fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        fs::write(&hook, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// Run a git command expected to stop halfway, on a conflict.
+    fn git_stops(&self, args: &[&str]) {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(self.root())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", self.root().join(".gitconfig-test"))
+            .env("HOME", self.root())
+            .env("GIT_EDITOR", "true")
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "git {args:?} did not stop");
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        fs::write(self.root().join(name), text).unwrap();
+    }
+
+    /// `app.php` changed one way on the branch and another way on `other`, which has two
+    /// commits; both hold the Plan.
+    fn with_a_conflict() -> Self {
+        let project = Self::in_git(&approved_plan(), BRANCH);
+        project.write("app.php", "base\n");
+        project.git(&["add", "app.php"]);
+        project.git(&["commit", "-q", "-m", "app"]);
+        project.git(&["checkout", "-q", "-b", "other"]);
+        for text in ["theirs\n", "theirs again\n"] {
+            project.write("app.php", text);
+            project.git(&["commit", "-q", "-a", "-m", "theirs"]);
+        }
+        project.git(&["checkout", "-q", BRANCH]);
+        project.write("app.php", "ours\n");
+        project.git(&["commit", "-q", "-a", "-m", "ours"]);
+        project
+    }
+}
+
+#[test]
+fn the_slash_command_commits_the_deletion_alone_with_no_configuration() {
+    // The issue's "How to check it is done", with more than one other file.
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.write("app.php", "<?php\n");
+    project.git(&["add", "app.php"]);
+    project.git(&["commit", "-q", "-m", "app"]);
+    project.write("app.php", "<?php // changed\n");
+    project.write("staged.php", "<?php\n");
+    project.git(&["add", "staged.php"]);
+    project.write("untracked.php", "<?php\n");
+    let before = project.git(&["status", "--short"]);
+    let parent = project.head();
+
+    let done = project.done(&["--skill", "SHOP-214"]).success().stderr("");
+    let said = String::from_utf8(done.get_output().stdout.clone()).unwrap();
+    let show = project.git(&["show", "--name-status", "--format=%h %s", "HEAD"]);
+    let status = project.git(&["status", "--short"]);
+    println!("{said}\n$ git show --name-status HEAD\n{show}\n$ git status --short\n{status}");
+
+    let short = project.git(&["rev-parse", "--short", "HEAD"]);
+    assert_eq!(
+        said,
+        format!(
+            "removed: {PLAN_DIR} (committed: Remove plan SHOP-214) — commit {}, not pushed: \
+             push it with the branch\n",
+            short.trim()
+        )
+    );
+    project.assert_committed_alone("Remove plan SHOP-214");
+    assert_eq!(project.git(&["rev-parse", "HEAD~1"]), parent);
+    // The staged, the modified and the untracked file are as they were.
+    assert_eq!(status, before);
+    assert_eq!(project.read("app.php"), "<?php // changed\n");
+}
+
+#[test]
+fn the_slash_command_without_a_ticket_commits_for_the_plan_the_branch_names() {
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.done(&["--skill"]).success();
+    project.assert_committed_alone("Remove plan SHOP-214");
+}
+
+#[test]
+fn the_slash_command_only_stages_with_no_commit_or_done_commit_false() {
+    for (config, args) in [
+        ("", vec!["--skill", "--no-commit"]),
+        ("done:\n  commit: false\n", vec!["--skill"]),
+    ] {
+        let project = Project::in_git_with_config(&approved_plan(), BRANCH, config);
+        let before = project.head();
+        project
+            .done(&args)
+            .success()
+            .stdout(contains(format!("removed: {PLAN_DIR} (staged")));
+        project.assert_only_staged(&before);
+    }
+}
+
+#[test]
+fn the_slash_command_takes_the_configured_message_and_a_message_of_ones_own() {
+    let config = "done:\n  commit_message: \"chore: close {ticket}\"\n";
+    let project = Project::in_git_with_config(&approved_plan(), BRANCH, config);
+    project.done(&["--skill"]).success();
+    project.assert_committed_alone("chore: close SHOP-214");
+
+    let project = Project::in_git_with_config(&approved_plan(), BRANCH, config);
+    project
+        .done(&["--skill", "SHOP-214", "--commit", "chore: my own"])
+        .success();
+    project.assert_committed_alone("chore: my own");
+}
+
+#[test]
+fn c_commits_under_the_configured_message_and_never_takes_the_ticket() {
+    for config in ["", "done:\n  commit: false\n"] {
+        for args in [["-c", "SHOP-214"], ["SHOP-214", "-c"]] {
+            // The branch names no Plan, so the ticket can only come from the arguments.
+            let project = Project::in_git_with_config(&approved_plan(), "work", config);
+            project.done(&args).success().stderr("");
+            project.assert_committed_alone("Remove plan SHOP-214");
+        }
+    }
+}
+
+#[test]
+fn done_commit_false_only_stages_in_a_terminal() {
+    let project = Project::in_git_with_config(&approved_plan(), BRANCH, "done:\n  commit: false\n");
+    let before = project.head();
+    project.done(&["SHOP-214"]).success();
+    project.assert_only_staged(&before);
+}
+
+#[test]
+fn any_two_of_the_flags_are_refused_and_the_session_sees_it() {
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    let pairs: [&[&str]; 3] = [
+        &["-c", "--no-commit"],
+        &["-c", "--commit", "x"],
+        &["--commit", "x", "--no-commit"],
+    ];
+    for pair in pairs {
+        project
+            .done(pair)
+            .failure()
+            .stderr(contains("cannot be used with"));
+        // Claude Code drops the output of a block that exits non-zero.
+        let mut skill = vec!["--skill"];
+        skill.extend_from_slice(pair);
+        project
+            .done(&skill)
+            .success()
+            .stdout(predicates::str::starts_with("error: "))
+            .stdout(contains("cannot be used with"))
+            .stderr("");
+        assert!(project.exists(SPEC));
+        assert_eq!(project.staged(), "");
+    }
+}
+
+#[test]
+fn outside_a_repository_the_slash_commands_default_deletes_and_warns() {
+    let project = Project::new(&approved_plan());
+    project
+        .done(&["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("warning: nothing was committed"))
+        .stdout(contains(format!("\nremoved: {PLAN_DIR}\n")));
+    assert!(!project.exists(PLAN_DIR));
+}
+
+#[test]
+fn outside_a_repository_a_commit_asked_for_is_refused() {
+    let project = Project::new(&approved_plan());
+    project
+        .done(&["SHOP-214", "-c"])
+        .failure()
+        .stderr(contains("`-c` needs a git repository"));
+    for args in [&["--skill", "-c"][..], &["--skill", "--commit", "x"]] {
+        let mut all = vec!["SHOP-214"];
+        all.extend_from_slice(args);
+        project
+            .done(&all)
+            .success()
+            .stdout(contains("error: "))
+            .stdout(contains("needs a git repository"));
+    }
+    project.write("invar.yaml", "done:\n  commit: true\n");
+    project
+        .done(&["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("error: "))
+        .stdout(contains("needs a git repository"));
+    assert!(project.exists(SPEC));
+}
+
+#[test]
+fn a_plan_no_commit_holds_is_deleted_with_nothing_to_commit() {
+    // Never tracked; then only staged, which `git commit --only` would refuse.
+    for staged in [false, true] {
+        let project = Project::in_git(&approved_plan(), BRANCH);
+        project.git(&["rm", "-r", "-q", "--cached", PLAN_DIR]);
+        project.git(&["commit", "-q", "-m", "untrack"]);
+        if staged {
+            project.git(&["add", PLAN_DIR]);
+        }
+        let before = project.head();
+        project
+            .done(&["--skill", "SHOP-214"])
+            .success()
+            .stdout(contains(format!("removed: {PLAN_DIR} (")))
+            .stdout(contains("nothing to commit"));
+        assert!(!project.exists(PLAN_DIR));
+        assert_eq!(project.head(), before);
+        assert_eq!(project.staged(), "");
+    }
+}
+
+#[test]
+fn a_repository_with_no_commit_yet_has_nothing_to_commit() {
+    let project = Project::new(&approved_plan());
+    project.git(&["init", "-q", "-b", "main"]);
+    project.git(&["add", "-A"]);
+    project
+        .done(&["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("nothing to commit"));
+    assert!(!project.exists(PLAN_DIR));
+}
+
+// --- what the commit holds, and the hooks ---------------------------------------------
+
+#[cfg(unix)]
+#[test]
+fn files_a_hook_adds_are_named_and_the_way_out_works() {
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.write("app.php", "<?php\n");
+    project.git(&["add", "app.php"]);
+    project.pre_commit(
+        "echo generated > gen.txt\necho '# x' >> invar.yaml\ngit add gen.txt invar.yaml",
+    );
+
+    let done = project.done(&["--skill", "SHOP-214"]).success();
+    let said = String::from_utf8(done.get_output().stdout.clone()).unwrap();
+    println!("{said}");
+    let (warning, removed) = said.trim_end().rsplit_once('\n').unwrap();
+    assert!(
+        warning.starts_with("warning: the commit holds more"),
+        "{said}"
+    );
+    assert!(warning.contains("added: gen.txt, invar.yaml."), "{said}");
+    assert!(
+        removed.starts_with(&format!("removed: {PLAN_DIR} (committed: ")),
+        "{said}"
+    );
+    // Not rewritten.
+    assert_eq!(
+        project.committed(),
+        format!("D\t{SPEC}\nA\tgen.txt\nM\tinvar.yaml\n")
+    );
+
+    // The commands of the warning, with the hook stopped as it says.
+    assert!(warning.contains("`git reset --soft HEAD~1`"), "{said}");
+    let again = "git commit --only -m \"Remove plan SHOP-214\" -- ";
+    assert!(warning.contains(&format!("`{again}{PLAN_DIR}`")), "{said}");
+    project.git(&["reset", "--soft", "HEAD~1"]);
+    fs::remove_file(project.root().join(".git/hooks/pre-commit")).unwrap();
+    project.git(&[
+        "commit",
+        "-q",
+        "--only",
+        "-m",
+        "Remove plan SHOP-214",
+        "--",
+        PLAN_DIR,
+    ]);
+    project.assert_committed_alone("Remove plan SHOP-214");
+    assert_eq!(project.staged(), "A\tapp.php\n");
+    assert_eq!(project.read("gen.txt"), "generated\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn in_a_terminal_the_warning_about_a_hook_is_on_stderr() {
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.pre_commit("echo generated > gen.txt\ngit add gen.txt");
+    project
+        .done(&["SHOP-214", "-c"])
+        .success()
+        .stdout(predicates::str::starts_with("removed: "))
+        .stderr(contains("warning: the commit holds more"))
+        .stderr(contains("gen.txt"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_hook_that_refuses_leaves_the_deletion_staged_and_the_command_finishes_it() {
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.pre_commit("echo 'no commits today' >&2\nexit 1");
+    let before = project.head();
+
+    project
+        .done(&["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("error: "))
+        .stdout(contains("no commits today"))
+        .stdout(contains(format!(
+            "`git commit --only -m \"Remove plan SHOP-214\" -- {PLAN_DIR}`"
+        )))
+        .stdout(contains("removed:").not());
+    project.assert_only_staged(&before);
+
+    fs::remove_file(project.root().join(".git/hooks/pre-commit")).unwrap();
+    project.git(&[
+        "commit",
+        "-q",
+        "--only",
+        "-m",
+        "Remove plan SHOP-214",
+        "--",
+        PLAN_DIR,
+    ]);
+    project.assert_committed_alone("Remove plan SHOP-214");
+}
+
+#[test]
+fn in_a_project_below_the_top_of_the_repository_the_plan_is_not_taken_for_another_file() {
+    let project = Project::new(&approved_plan());
+    let top = project.root();
+    fs::create_dir(top.join("app")).unwrap();
+    fs::rename(top.join(".invar"), top.join("app/.invar")).unwrap();
+    fs::rename(top.join("invar.yaml"), top.join("app/invar.yaml")).unwrap();
+    project.git(&["init", "-q", "-b", BRANCH]);
+    project.git(&["add", "-A"]);
+    project.git(&["commit", "-q", "-m", "initial"]);
+
+    project
+        .done_in(&top.join("app"), &["--skill"])
+        .success()
+        .stdout(predicates::str::starts_with("removed: "))
+        .stderr("");
+    assert_eq!(project.committed(), format!("D\tapp/{SPEC}\n"));
+}
+
+// --- during a merge, rebase, cherry-pick or revert -----------------------------------------
+
+impl Project {
+    /// Every run that would commit is refused with the Plan in place, and one that only
+    /// stages is not.
+    fn assert_refused_during(&self, operation: &str) {
+        let staged = self.staged();
+        let head = self.head();
+        for args in [
+            &["--skill", "SHOP-214"][..],
+            &["--skill", "SHOP-214", "-c"],
+            &["--skill", "SHOP-214", "--commit", "x"],
+        ] {
+            self.done(args)
+                .success()
+                .stdout(contains(format!("error: a {operation} is in progress")))
+                .stdout(contains("Finish it first"))
+                .stdout(contains("`--no-commit`"))
+                .stdout(contains("removed:").not());
+        }
+        self.done(&["SHOP-214", "-c"])
+            .failure()
+            .stderr(contains(format!("a {operation} is in progress")));
+        assert!(self.exists(SPEC));
+        assert_eq!(self.staged(), staged);
+        assert_eq!(self.head(), head);
+
+        self.done(&["--skill", "SHOP-214", "--no-commit"])
+            .success()
+            .stdout(contains(format!("removed: {PLAN_DIR} (staged")));
+        assert!(!self.exists(PLAN_DIR));
+        assert_eq!(self.head(), head);
+    }
+}
+
+#[test]
+fn a_run_that_would_commit_is_refused_during_a_merge() {
+    let project = Project::with_a_conflict();
+    project.git_stops(&["merge", "other"]);
+    project.assert_refused_during("merge");
+}
+
+#[test]
+fn a_run_that_would_commit_is_refused_during_a_rebase() {
+    for backend in ["--merge", "--apply"] {
+        let project = Project::with_a_conflict();
+        project.git_stops(&["rebase", backend, "other"]);
+        project.assert_refused_during("rebase");
+    }
+}
+
+#[test]
+fn a_run_that_would_commit_is_refused_during_a_cherry_pick() {
+    let project = Project::with_a_conflict();
+    project.git_stops(&["cherry-pick", "other"]);
+    project.assert_refused_during("cherry-pick");
+}
+
+#[test]
+fn a_run_that_would_commit_is_refused_between_two_picks_of_a_series() {
+    // The developer committed the first themselves: no CHERRY_PICK_HEAD is left.
+    let project = Project::with_a_conflict();
+    project.git_stops(&["cherry-pick", "other~2..other"]);
+    project.write("app.php", "resolved\n");
+    project.git(&["commit", "-q", "-a", "-m", "resolved"]);
+    project.assert_refused_during("cherry-pick");
+}
+
+#[test]
+fn a_run_that_would_commit_is_refused_during_a_revert() {
+    let project = Project::with_a_conflict();
+    project.git_stops(&["revert", "--no-edit", "other~1"]);
+    project.assert_refused_during("revert");
+}
+
+#[test]
+fn an_operation_in_a_linked_work_tree_is_seen_there_and_only_there() {
+    let project = Project::with_a_conflict();
+    let linked = project.root().join("linked");
+    project.git(&["worktree", "add", "-q", "-b", "side", "linked"]);
+    let stopped = std::process::Command::new("git")
+        .args(["merge", "other"])
+        .current_dir(&linked)
+        .env("GIT_CONFIG_GLOBAL", project.root().join(".gitconfig-test"))
+        .output()
+        .unwrap();
+    assert!(!stopped.status.success());
+
+    project
+        .done_in(&linked, &["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("error: a merge is in progress"));
+    assert!(linked.join(SPEC).exists());
+
+    // The main work tree has nothing in progress.
+    project.done(&["--skill", "SHOP-214"]).success();
+    project.assert_committed_alone("Remove plan SHOP-214");
+}
+
+#[test]
+fn a_cherry_pick_is_seen_in_a_repository_with_reftable_refs() {
+    let project = Project::with_a_conflict();
+    let migrated = std::process::Command::new("git")
+        .args(["refs", "migrate", "--ref-format=reftable"])
+        .current_dir(project.root())
+        .env("GIT_CONFIG_GLOBAL", project.root().join(".gitconfig-test"))
+        .output()
+        .unwrap();
+    if !migrated.status.success() {
+        eprintln!("skipped: this git cannot migrate to reftable");
+        return;
+    }
+    project.git_stops(&["cherry-pick", "other"]);
+    assert!(!project.exists(".git/CHERRY_PICK_HEAD"));
+    project.assert_refused_during("cherry-pick");
 }

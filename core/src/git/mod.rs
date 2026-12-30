@@ -171,17 +171,149 @@ pub fn stage_removal(dir: &Path, path: &Path) -> Result<(), GitError> {
     Ok(())
 }
 
-/// Whether git tracks anything at `path` (relative to `dir`, a file or a
-/// directory): `git ls-files`. Read before a deletion, to know whether there
-/// will be anything to commit.
-pub fn is_tracked(dir: &Path, path: &Path) -> Result<bool, GitError> {
-    const COMMAND: &str = "git ls-files";
-    let path = path.to_string_lossy();
-    let output = run(dir, &["ls-files", "-z", "--", &path])?;
+/// Whether the last commit holds anything at `path` (relative to `dir`, a file or a
+/// directory). Read before a deletion, to know whether there will be anything to
+/// commit: a file that is only staged, or that git never tracked, leaves nothing. A
+/// repository with no commit yet holds nothing.
+pub fn head_holds(dir: &Path, path: &Path) -> Result<bool, GitError> {
+    match commit_of(dir, "HEAD") {
+        Ok(_) => Ok(!files_at(dir, "HEAD", &path.to_string_lossy())?.is_empty()),
+        Err(GitError::BaseNotFound { .. }) => Ok(false),
+        Err(err) => Err(err),
+    }
+}
+
+/// Something git has begun and not finished, during which a commit of some paths
+/// alone is refused by git, or would land in the middle of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operation {
+    Merge,
+    Rebase,
+    CherryPick,
+    Revert,
+    /// `git am`, which keeps its state where a rebase does.
+    ApplyPatches,
+}
+
+impl fmt::Display for Operation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Merge => "merge",
+            Self::Rebase => "rebase",
+            Self::CherryPick => "cherry-pick",
+            Self::Revert => "revert",
+            Self::ApplyPatches => "`git am`",
+        })
+    }
+}
+
+/// The operation in progress in the work tree of `dir`, if any.
+///
+/// Git is asked where its state is (`git rev-parse --git-path`), because in a linked
+/// work tree it is not under `.git`; and the `*_HEAD` names are resolved as refs, not
+/// looked for as files, because a repository with the `reftable` format has no file
+/// for some of them. A rebase comes first: it stops on a `CHERRY_PICK_HEAD` or a
+/// `MERGE_HEAD` of its own.
+pub fn operation_in_progress(dir: &Path) -> Result<Option<Operation>, GitError> {
+    if git_path(dir, "rebase-merge")?.exists() {
+        return Ok(Some(Operation::Rebase));
+    }
+    if git_path(dir, "rebase-apply")?.exists() {
+        let patches = git_path(dir, "rebase-apply/applying")?.exists();
+        return Ok(Some(if patches {
+            Operation::ApplyPatches
+        } else {
+            Operation::Rebase
+        }));
+    }
+    for (head, operation) in [
+        ("MERGE_HEAD", Operation::Merge),
+        ("CHERRY_PICK_HEAD", Operation::CherryPick),
+        ("REVERT_HEAD", Operation::Revert),
+    ] {
+        if run(dir, &["rev-parse", "--verify", "--quiet", head])?
+            .status
+            .success()
+        {
+            return Ok(Some(operation));
+        }
+    }
+    // Between two commits of a series, when the developer committed the first
+    // themselves, no head is left: only the list of what is still to do.
+    let todo = std::fs::read_to_string(git_path(dir, "sequencer/todo")?).unwrap_or_default();
+    Ok(match todo.split_whitespace().next() {
+        Some("pick" | "p") => Some(Operation::CherryPick),
+        Some("revert") => Some(Operation::Revert),
+        _ => None,
+    })
+}
+
+/// Where git keeps `name` of its own for the work tree of `dir`.
+fn git_path(dir: &Path, name: &str) -> Result<PathBuf, GitError> {
+    // Relative to `dir`, or absolute.
+    line(
+        dir,
+        "git rev-parse --git-path",
+        &["rev-parse", "--git-path", name],
+    )
+    .map(|path| dir.join(path))
+}
+
+/// Where `dir` is below the top of the repository, as `app/`; empty at the top.
+pub fn prefix(dir: &Path) -> Result<String, GitError> {
+    line(
+        dir,
+        "git rev-parse --show-prefix",
+        &["rev-parse", "--show-prefix"],
+    )
+}
+
+/// The abbreviated name of the commit `rev`: `git rev-parse --short`.
+pub fn short_name(dir: &Path, rev: &str) -> Result<String, GitError> {
+    line(dir, "git rev-parse --short", &["rev-parse", "--short", rev])
+}
+
+/// The one line a git command prints, without its line ending.
+fn line(dir: &Path, command: &'static str, args: &[&str]) -> Result<String, GitError> {
+    let output = run(dir, args)?;
+    if !output.status.success() {
+        return Err(failed(command, &output));
+    }
+    Ok(text(command, &output.stdout)?
+        .trim_end_matches(['\r', '\n'])
+        .to_owned())
+}
+
+/// What the commit `rev` changed against its parent: git's status letter and the path,
+/// relative to the top of the repository. A rename is a deletion and an addition.
+pub fn changes_in(dir: &Path, rev: &str) -> Result<Vec<(char, String)>, GitError> {
+    const COMMAND: &str = "git diff-tree";
+    let output = run(
+        dir,
+        &[
+            "diff-tree",
+            "-r",
+            "--root",
+            "--no-commit-id",
+            "--no-renames",
+            "--name-status",
+            "-z",
+            rev,
+        ],
+    )?;
     if !output.status.success() {
         return Err(failed(COMMAND, &output));
     }
-    Ok(!output.stdout.is_empty())
+    // `<status>\0<path>\0`, again and again.
+    let listed = String::from_utf8_lossy(&output.stdout);
+    let mut fields = listed.split('\0');
+    let mut changes = Vec::new();
+    while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+        if let Some(status) = status.chars().next() {
+            changes.push((status, path.to_owned()));
+        }
+    }
+    Ok(changes)
 }
 
 /// Commit `path` alone (relative to `dir`), with `message`: `git commit --only

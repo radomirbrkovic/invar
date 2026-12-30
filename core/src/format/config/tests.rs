@@ -73,7 +73,7 @@ fn contract_10_1_a_project() {
                 binding_limit: 8000
             },
             done: Done {
-                commit: true,
+                commit: Some(true),
                 commit_message: "chore: remove the Plan of {ticket}".to_owned(),
                 pr_body: PrBody::File,
             },
@@ -198,8 +198,8 @@ fn defaults_are_the_documented_values() {
     assert_eq!(config.git.base_branch, None);
     assert_eq!(config.context.binding_limit, 9000);
     assert_eq!(DEFAULT_BINDING_LIMIT, 9000);
-    // invar makes no commit unless asked (§3.5).
-    assert!(!config.done.commit);
+    // Absent is not `false`: `/invar:done` tells the two apart (§3.5, D-34).
+    assert_eq!(config.done.commit, None);
     assert_eq!(config.done.commit_message, "Remove plan {ticket}");
     assert_eq!(DEFAULT_DONE_COMMIT_MESSAGE, "Remove plan {ticket}");
     // No section, no acceptance tests (§3.6).
@@ -252,7 +252,9 @@ fn each_key_is_read_on_its_own() {
 #[test]
 fn done_commit_and_its_message_are_read() {
     let done = read("done:\n  commit: true\n").config.done;
-    assert!(done.commit);
+    assert_eq!(done.commit, Some(true));
+    let explicit = read("done:\n  commit: false\n").config.done;
+    assert_eq!(explicit.commit, Some(false));
     assert_eq!(done.message_for("SHOP-214"), "Remove plan SHOP-214");
 
     let done =
@@ -268,7 +270,7 @@ fn done_commit_and_its_message_are_read() {
     let done = read("done:\n  commit_message: Close the cycle\n")
         .config
         .done;
-    assert!(!done.commit);
+    assert_eq!(done.commit, None);
     assert_eq!(done.message_for("SHOP-214"), "Close the cycle");
 }
 
@@ -316,7 +318,7 @@ fn done_commit_message_is_one_non_empty_line() {
 #[test]
 fn an_unknown_key_under_done_warns() {
     let loaded = read("done:\n  comit: true\n");
-    assert!(!loaded.config.done.commit);
+    assert_eq!(loaded.config.done.commit, None);
     assert_eq!(warned_keys(&loaded), ["done.comit"]);
 }
 
@@ -691,7 +693,7 @@ fn nothing_inside_an_ignored_subtree_is_validated_or_reported() {
 fn a_block_scalar_that_looks_like_a_key_is_not_a_key() {
     // The case that rules out a hand-written flat reader (D-1).
     let loaded = read("notes: |\n  done:\n    commit: true\n");
-    assert!(!loaded.config.done.commit);
+    assert_eq!(loaded.config.done.commit, None);
     assert_eq!(warned_keys(&loaded), ["notes"]);
 }
 

@@ -823,7 +823,7 @@ fn help_under_skill_is_still_help() {
 fn other_commands_keep_their_argument_errors() {
     let project = Project::new(Some("rade"));
     for args in [
-        &["done", "--skill", "--bogus"][..],
+        &["done", "--bogus"][..],
         &["decision", "approve", "--skill", "--bogus"][..],
     ] {
         Command::cargo_bin("invar")

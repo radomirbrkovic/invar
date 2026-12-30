@@ -1,8 +1,9 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.14.0 — `done.pr_body`; see §11
+**Version:** 2.15.0 — `/invar:done` commits by default; see §11
 **Status:** stable
-**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
+**Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)), with one
+recorded exception since, for the slash command `/invar:done` only (D-34).
 **Implements:** §6 (Config file), §13c (the review's base branch), §14.3; light
 mode L-2 and L-7 (`docs/TASKS-M1.md`); A-2, A-6 and A-7 (`docs/TASKS-AT.md`); #229 (the
 `tests` section of a test repository)
@@ -57,7 +58,7 @@ later milestone is read by this one without failing and without noise.
 | `review.test_paths` | list of strings | empty: no file is picked out as a test | The test files `invar review-input` shows the reviewer on their own, with a budget of their own; see §3.10 |
 | `git.base_branch` | string | detected, see §3.3 | Base branch for the review diff |
 | `context.binding_limit` | integer | `9000` | Character ceiling for `invar context show --binding` (M1-14) |
-| `done.commit` | bool | `false` | Whether `invar done` commits the deletion of the Plan without being given `--commit`; see §3.5 |
+| `done.commit` | bool | none: `/invar:done` commits, `invar done` in a terminal or CI does not | Whether the deletion of the Plan is committed when no flag says so; see §3.5 |
 | `done.commit_message` | string | `Remove plan {ticket}` | The message of that commit; `{ticket}` is replaced by the Plan's ticket id |
 | `done.pr_body` | string: `file`, `print` or `off` | `file` | What the protocol skill does with the PR description before `invar done`, through `invar pr-body --as-configured`; see §3.12 |
 | `acceptance.required` | bool | `true` when the section is present | The default of `plan approve` for whether a ticket needs acceptance tests; see §3.6 |
@@ -158,21 +159,33 @@ default of 9,000 leaves room for the origin labels the command adds (D-5).
 
 Read by `invar done`. The Plan is deleted at the very end of a cycle, when the
 code is already committed and reviewed, so the deletion is a commit of its own
-that nobody has to think about. `done.commit: true` makes `invar done` commit
-it, alone, as `--commit <MESSAGE>` would — under `done.commit_message`, with
+that nobody has to think about. `done.commit_message` is its message, with
 `{ticket}` replaced by the Plan's ticket id (`Remove plan SHOP-214`).
 
-What the command line says wins:
+The first of these that applies decides (*since 2.15.0*):
 
-1. `--commit <MESSAGE>` commits under that message, whatever the config says;
-2. `--no-commit` only stages the deletion, whatever the config says;
-3. otherwise `done.commit` decides. Absent, it is `false`: the deletion is
-   staged and the commit is the developer's — the behavior before the key
-   existed.
+| | Given | Result |
+|---|---|---|
+| 1 | `--commit <MESSAGE>` | Commits under that message |
+| 2 | `-c` | Commits under `done.commit_message` |
+| 3 | `--no-commit` | Only stages the deletion |
+| 4 | `done.commit`, `true` or `false` | As it says, under `done.commit_message` |
+| 5 | None of these, through `/invar:done` | Commits under `done.commit_message` (D-34) |
+| 6 | None of these, `invar done` in a terminal or CI | Only stages the deletion |
 
-The commit is the same one `--commit` makes: only the Plan directory goes into
+`-c`, `--commit` and `--no-commit` exclude each other. `-c` takes no value. So an
+absent `done.commit` is not the same as `false`, and a reader has to tell the two
+apart: `false` makes `/invar:done` only stage. `/invar:done` is known by `--skill`,
+the flag its shell block passes.
+
+The commit is the same one in every row: only the Plan directory goes into
 it, anything else that is staged stays staged, the project's hooks, signing and
-identity apply and are never bypassed, and nothing is pushed.
+identity apply and are never bypassed, and nothing is pushed. A hook can add files
+to it; `invar done` then names them in a warning and leaves the commit as it is.
+
+A run that would commit is refused, with nothing deleted, during a merge, rebase,
+cherry-pick or revert. Outside a git repository, rows 1, 2 and 4 are refused too,
+and row 5 deletes the Plan and warns that nothing was committed.
 
 `done.commit_message` valid values: one line, non-empty once surrounding
 whitespace is removed (it is removed). `{ticket}` may appear any number of
@@ -263,8 +276,9 @@ note, by the rule of §3.3.1: `invar approval verify` reads the key from the bas
 never from the branch. `invar config check` reports the change as a weakening
 (§3.9).
 
-**`commit`** and **`commit_message`** work as `done.commit` and
-`done.commit_message` do (§3.5), for the approval instead of the deletion:
+**`commit`** and **`commit_message`** decide on a commit of the approval, as
+`done.commit` and `done.commit_message` do for the deletion (§3.5), but there is no
+`-c`, and an absent key is `false` for `/invar:approve` too:
 
 1. `plan approve --commit <MESSAGE>` commits under that message, whatever the
    config says;
@@ -785,7 +799,8 @@ no commit unless asked (§12 of the design document), and an absent key must
 mean the previous behavior. The message is configurable because many projects
 run a commit-message hook (Conventional Commits and the like) that would refuse
 the default; `invar done` never bypasses it, so the project chooses a message
-its own hook accepts.
+its own hook accepts. *Since 2.15.0 the default is not `false` for `/invar:done`*
+(D-34); the rest holds.
 
 **D-10 — `acceptance.required` defaults to `true` when the section is present**
 (2.2.0). A team that writes down a directory and a test command has asked for
@@ -984,6 +999,25 @@ rule](README.md#stability-from-invar-10)). So a value other than `file`, `print`
 is a warning naming it, and the key reads as `file`, its default: the description is still
 rendered, which is the safe side of D-31.
 
+**D-34 — An absent `done.commit` commits through `/invar:done`** (2.15.0). This is an
+exception to *an absent key means the previous behavior*: `/invar:done` only staged until
+2.15.0. There is no decision left in that commit. The code is committed and reviewed, the
+developer has just closed the cycle themselves, and the message is the project's; a setting
+that has to be found and written in every project left most developers to write the message
+and commit by hand (#280). D-9 kept the default `false` so that invar makes no commit
+nobody asked for; running `/invar:done` is asking to close the cycle in the pull request.
+
+The exception is limited to the slash command, which a person runs and whose output they
+read. `invar done` in a terminal, a script or CI does what it did, because a workflow that
+commits the staged deletion in its next step would fail on a commit it did not expect. No
+key, value or valid file changes, and `done.commit: false` gives the previous behavior back.
+It is not a precedent for `approval.commit`, whose default stays `false`: another absent key
+that should change its meaning needs a decision of its own.
+
+What the commit could fail on is therefore looked at before the Plan is deleted, and what
+nobody asked for does not refuse: outside a git repository row 5 warns, where `-c`,
+`--commit` and `done.commit: true` refuse.
+
 ## 9. Open questions
 
 **OQ-1 — JSON Schema.** `contracts/README.md` lists a JSON Schema for
@@ -1029,7 +1063,8 @@ tests. No warnings.
 ```
 
 Reads as: `review.offer: true` (D-8), base branch
-detected, `binding_limit: 9000`, `done.commit: false`, no `acceptance` section.
+detected, `binding_limit: 9000`, `done.commit` absent (`/invar:done` commits, `invar done`
+in a terminal or CI does not, §3.5), no `acceptance` section.
 
 ### 10.3 Valid — written for a later milestone
 
@@ -1343,6 +1378,23 @@ done:
 `file` (D-33). To turn the step off, write `off`.
 
 ## 11. Version history
+
+**2.15.0 — `/invar:done` commits by default, and `-c` (#280).**
+
+- §3, §3.5: with no flag and no `done.commit`, `/invar:done` commits the Plan's deletion
+  under `done.commit_message`; `invar done` in a terminal or CI still only stages. New flag
+  `-c` commits under that message, also with `done.commit: false`. An absent `done.commit` is
+  told apart from `false`. A run that would commit is refused during a merge, rebase,
+  cherry-pick or revert. New D-34; D-9 and example 10.2 point at it.
+
+**Why:** the deletion is a commit with no decision in it, and it was automatic only for a
+project that had found the setting (#280).
+
+**Compatibility:** **an exception to "an absent key means the previous behavior"** (D-34),
+for the slash command only. No key, value or valid file changes. A project that wants
+`/invar:done` to only stage, as before, writes `done.commit: false`. Scripts and CI that run
+`invar done` see no change, except that one that commits is refused during an unfinished
+merge, rebase, cherry-pick or revert, where git refused after the Plan was deleted.
 
 **2.14.0 — `done.pr_body` (#246).**
 
