@@ -140,7 +140,7 @@ When the pull request's review is over:
 /invar:done SHOP-214
 ```
 
-It checks the Plan once more, deletes it and stages the deletion. Commit it, so that
+It checks the Plan once more, deletes it and commits the deletion. Push, so that
 the Plan leaves in the same pull request as the code, and merge.
 
 ## Next

@@ -712,9 +712,16 @@ main session offers each step once:
    edit it, and record it with **`/invar:log-approve SHOP-214`**. The planner
    reads the log on later tickets.
 6. **`/invar:done SHOP-214`** when the PR review is over. It checks the Plan
-   and the locks once more, deletes the Plan and stages the deletion, so it
-   leaves in the same PR as the code. `--commit "<message>"` commits it as
-   well. CI can run it instead (see [`INSTALL.md`](INSTALL.md)).
+   and the locks once more, deletes the Plan and commits the deletion, as
+   `Remove plan SHOP-214`; push it, so it leaves in the same PR as the code. The
+   commit holds nothing else: what you staged stays staged. Your hooks and commit
+   signing apply, and if a hook adds files to the commit, a warning names them.
+   `--commit "<message>"` sets the message once, `done.commit_message` in
+   `invar.yaml` for every cycle. To only stage the deletion, use `--no-commit`, or
+   `done.commit: false` for every cycle. During a merge, rebase, cherry-pick or
+   revert it refuses and deletes nothing: finish that first. CI can run
+   `invar done -c` instead (see [`INSTALL.md`](INSTALL.md)); without `-c`,
+   `--commit` or `done.commit: true`, `invar done` in a terminal or CI only stages.
 
 ## Reviewing a pull request
 
