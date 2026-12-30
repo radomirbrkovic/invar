@@ -4104,3 +4104,44 @@ not have, compared by cells as D-28 compares answers (`test-plan.md` §14, D-33)
 
 **Not exercised yet on a real ticket:** whether the test-designer picks a true kind, reads
 `Acceptance:` before `locked-acceptance`, and asks instead of excluding.
+
+## 37. `/invar:done` commits by default (#280)
+
+**Why.** The deletion of the Plan is a commit with no decision in it, and it was automatic
+only for a project that had set `done.commit: true`. `--commit` needs a message, and
+`/invar:done --commit SHOP-214` took the ticket as that message.
+
+**How the command knows the slash command.** By `--skill`, which the block already passes:
+the block, `allowed-tools` and the guard are unchanged. `invar done` without it only stages,
+as before (`invar-yaml.md` §3.5, D-34).
+
+**What the developer sees.** The block shows stdout and is dropped when it exits non-zero
+(§15). So with `--skill`:
+
+- a command line clap refuses, such as `/invar:done -c --no-commit`, is printed on stdout and
+  exits 0, as `/invar:approve` already did. Before this, `done` was not on that list, and the
+  session showed a bare failure;
+- the warnings about the commit (files a hook added, no git repository) go to stdout, above
+  the `removed:` line, which stays the last one.
+
+**The skill** still only shows the output. It no longer says that nothing was deleted on
+every `error:`: when a hook refuses the commit, the Plan is gone and the deletion is staged.
+It also says never to commit, change the commit or push.
+
+#### Not exercised (needs a real Claude Code session)
+
+In a scratch project with the plugin, `invar.yaml` without a `done` section, on a branch
+`feat/SHOP-214-cancel` with an approved, committed Plan of SHOP-214:
+
+1. `echo x > other.txt && git add other.txt`, then `/invar:done`.
+   Expected: one line `removed: .invar/plans/SHOP-214-… (committed: Remove plan SHOP-214) —
+   commit <hash>, not pushed: push it with the branch`, then a one-line reminder from the
+   session, which runs nothing. `git show --name-status HEAD` lists only `D` lines under
+   `.invar/plans/SHOP-214-…/`, and `git status --short` still shows `A  other.txt`.
+2. With the Plan back (`git reset --soft HEAD~1`, then `git restore --staged --worktree
+   .invar/plans`), `/invar:done -c --no-commit`.
+   Expected: `error: the argument '-c' cannot be used with '--no-commit'` in the session, and
+   the Plan still there.
+
+- [ ] Step 1, in auto mode and outside it
+- [ ] Step 2
