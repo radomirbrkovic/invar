@@ -29,6 +29,22 @@ with `invar` 1.2.0 or later.
 
 ### Added
 
+- **`/invar:test-done` closes a ticket's test plan** (#281), the counterpart of
+  `/invar:done` in a test repository. It checks the approved test plan once more, shows
+  its table and coverage, deletes `test-plan.md`, `source.md`, `source.ref` and
+  `changes.txt` of the ticket and commits that deletion, alone, as
+  `Remove test plan <TICKET>` or your new `done.test_plan_commit_message`. The tests stay,
+  and so does any other file in the ticket's directory. It refuses a draft, a test plan
+  changed after its approval, and one the last commit does not hold as it is now
+  (`--discard-uncommitted` deletes it anyway); with `--results <REPORT>...`, also unless
+  every test case passed. `-c`, `--commit`, `--no-commit` and `done.commit` work as for
+  `/invar:done`, and `invar test-plan done` in a terminal or CI only stages. No agent can
+  run it. **Planning a closed ticket again:** `invar test-plan source` lists the tests
+  that still carry the old test case ids, and `/invar:test-plan` waits for the tester
+  before the test-designer starts; `results` and `--refresh` on a closed ticket name the
+  command that starts a new test plan. In VS Code, an approved test plan has a **Close**
+  button (`test-plan.md` 1.7.0, `invar-yaml.md` 2.16.0).
+
 - **The kind of an exclusion, and a test plan with no test case** (#268). A `-` row's
   reason starts with its kind: `locked-acceptance`, `lower-level`, `not-reachable`,
   `no-environment` or `accepted-risk`, then why, such as `lower-level: the 404 is
