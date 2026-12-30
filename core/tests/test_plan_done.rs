@@ -584,11 +584,13 @@ fn without_a_ticket_it_lists_the_tickets_that_have_a_test_plan_and_never_reads_t
     assert!(BRANCH.contains("SHOP-214"));
     project.write(".invar/tests/SHOP-300/test-plan.md", "---\n");
     project.write(".invar/tests/SHOP-301/source.md", "no test plan\n");
+    project.write(".invar/tests/SHOP-302/notes.md", "nothing of Invar's\n");
     assert_refused(
         &project,
         &[],
         &[
-            "no ticket given; the tickets that have a test plan: SHOP-214, SHOP-300. ",
+            "no ticket given; the tickets that have a test plan: SHOP-214, SHOP-300; with no test \
+             plan, only a stored Plan: SHOP-301. ",
             "/invar:test-done <TICKET>",
         ],
     );
@@ -621,19 +623,16 @@ fn a_draft_is_refused_with_the_command_that_gives_it_up() {
         &["SHOP-214"],
         &[
             "the test plan is a draft",
-            &format!("run `git rm -- {TEST_PLAN} {SOURCE} {SOURCE_REF}`"),
+            &format!("`git rm -- {TEST_PLAN} {SOURCE} {SOURCE_REF}`"),
             &format!("delete {CHANGES}, which git does not track"),
             "Nothing was deleted",
         ],
     );
-    // The command works as it is written.
-    project.git(&["rm", "-q", "--", TEST_PLAN, SOURCE, SOURCE_REF]);
-    assert_eq!(staged(&project), THREE);
 
     // A draft that is not valid either is still one to give up.
     let project = uncommitted("", &draft().replace("## Test cases", "## Cases"));
     project.commit_all("draft");
-    assert_refused(&project, &["SHOP-214"], &["run `git rm -- "]);
+    assert_refused(&project, &["SHOP-214"], &["`git rm -- "]);
 
     // Never committed: git has nothing to remove.
     let project = uncommitted("", &draft());
@@ -643,6 +642,58 @@ fn a_draft_is_refused_with_the_command_that_gives_it_up() {
         "{said}"
     );
     assert!(!said.contains("git rm"), "{said}");
+}
+
+/// Each state a draft can be in, the command of the message run as it is written.
+#[test]
+fn the_command_that_gives_a_draft_up_works_in_every_state_and_says_what_it_loses() {
+    let lost = "this deletes text that git holds no copy of";
+    let give_up = |project: &Project| {
+        let said = stderr(&done(project, &["SHOP-214"]).code(1));
+        run_said(project, &said, "from the project root, `");
+        assert!(!exists(project, DIR), "{said}");
+        said
+    };
+
+    // Committed and unchanged.
+    let project = uncommitted("", &draft());
+    project.commit_all("draft");
+    let said = give_up(&project);
+    assert_eq!(staged(&project), THREE);
+    assert!(
+        !said.contains(lost) && !said.contains("git rm -f"),
+        "{said}"
+    );
+
+    // Committed, and then edited; the edit staged or not.
+    for stage in [false, true] {
+        let project = uncommitted("", &draft());
+        project.commit_all("draft");
+        project.write(TEST_PLAN, &format!("{}- One more note.\n", draft()));
+        if stage {
+            project.git(&["add", TEST_PLAN]);
+        }
+        let said = give_up(&project);
+        assert_eq!(staged(&project), THREE);
+        assert!(
+            said.contains(&format!(
+                "{lost}: the last commit does not hold {TEST_PLAN} as it is now"
+            )),
+            "{said}"
+        );
+    }
+
+    // Staged, and in no commit.
+    let project = uncommitted("", &draft());
+    project.git(&["add", "."]);
+    let said = give_up(&project);
+    assert!(!staged(&project).contains(DIR));
+    assert!(
+        said.contains(&format!(
+            "{lost}: the last commit does not hold {TEST_PLAN}, {SOURCE}, {SOURCE_REF} as"
+        )),
+        "{said}"
+    );
 }
 
 #[test]
@@ -1020,9 +1071,8 @@ fn a_file_that_cannot_be_deleted_leaves_every_file_there() {
 
 // --- during a merge, rebase, cherry-pick or revert, and on a detached HEAD ---------------
 
-/// `README.md` changed one way here and another way on `other`; both hold the test plan.
-fn with_a_conflict() -> Project {
-    let project = closable();
+/// `README.md` of `project` changed one way here and another way on `other`.
+fn with_a_conflict(project: Project) -> Project {
     project.git(&["checkout", "-q", "-b", "other"]);
     for text in ["theirs\n", "theirs again\n"] {
         project.write("README.md", text);
@@ -1042,7 +1092,7 @@ fn a_run_that_would_commit_is_refused_during_each_git_operation() {
         ("cherry-pick", &["cherry-pick", "other"]),
         ("revert", &["revert", "--no-edit", "other~1"]),
     ] {
-        let project = with_a_conflict();
+        let project = with_a_conflict(closable());
         let stopped = std::process::Command::new("git")
             .args(args)
             .current_dir(project.root())
@@ -1133,8 +1183,8 @@ fn storing_a_plan_for_a_closed_ticket_lists_the_tests_that_already_name_it() {
 
     project.write("pr/spec.md", &source_plan());
     let listed = format!(
-        "earlier tests: 2 test titles under tests already name SHOP-214 with a test case id, from \
-         an earlier test plan. A new one starts at T1 again, so `invar test-plan results` can take \
+        "earlier tests: 2 test titles under tests, in files that name SHOP-214, already have a \
+         test case id, from an earlier test plan. A new one starts at T1 again, so `invar test-plan results` can take \
          an old test for a new test case, and the e2e-writer can overwrite it:\n  \
          {SPEC_TS}:1  SHOP-214 T1: cancels [AC1.R1, AC2.T1]\n  \
          tests/orders/history.spec.ts:3  SHOP-214 T4: shows the cancel [AC3]\n"
@@ -1160,6 +1210,44 @@ fn storing_a_plan_for_a_closed_ticket_lists_the_tests_that_already_name_it() {
             "{said}"
         );
     }
+}
+
+/// The form the e2e-writer uses in a describe block: the ticket is on another line.
+#[test]
+fn storing_a_plan_lists_titles_whose_ticket_is_on_the_describe_block() {
+    let project = Project::new(&config(""));
+    project.write(
+        "tests/orders/refuse.spec.ts",
+        "test.describe('SHOP-214', () => {\n\
+         \x20 test('T2: refuses a paid order [AC1.R2, AC2.T2]', () => {})\n\
+         \x20 test('T3: tagged [AC1.R4]', { tag: ['@ci'] }, () => {})\n\
+         \x20 test('UTF-8 names > T4: exports [AC3]', () => {})\n\
+         \x20 test('T5: as SHOP-300 T1 did [AC3]', () => {})\n\
+         \x20 test('SHOP-300 T6: another ticket [AC1]', () => {})\n\
+         \x20 test('CART-7 T7: another project [AC1]', () => {})\n\
+         \x20 test('T8: no covers', () => {})\n\
+         \x20 test('T9: not covers [slow]', () => {})\n\
+         \x20 test('no id [AC1.T3]', () => {})\n\
+         })\n",
+    );
+    project.write(
+        "tests/orders/other.spec.ts",
+        "test.describe('SHOP-2140', () => {\n  test('T2: of another ticket [AC1]')\n})\n",
+    );
+    project.write("pr/spec.md", &source_plan());
+    let said = stdout(&source(&project, false).success());
+    let file = "tests/orders/refuse.spec.ts";
+    let titles = said.split_once("earlier tests: 4 test titles").unwrap().1;
+    assert_eq!(
+        titles.split_once('\n').unwrap().1,
+        format!(
+            "  {file}:2  T2: refuses a paid order [AC1.R2, AC2.T2]\n  \
+             {file}:3  T3: tagged [AC1.R4]\n  \
+             {file}:4  T4: exports [AC3]\n  \
+             {file}:5  T5: as SHOP-300 T1 did [AC3]\n"
+        ),
+        "{said}"
+    );
 }
 
 #[test]
@@ -1191,4 +1279,160 @@ fn refresh_and_results_on_a_closed_ticket_name_the_command_that_starts_a_test_pl
         .find(|line| line.starts_with("no test plan: SHOP-214 has none"))
         .unwrap_or_else(|| panic!("{said}"));
     assert!(line.contains(start), "{line}");
+    assert!(
+        line.contains("remove the stored Plan with `/invar:test-done SHOP-214`"),
+        "{line}"
+    );
+}
+
+// --- a stored Plan with no test plan -----------------------------------------------------
+
+/// What a commit of the stored pair's deletion holds.
+const PAIR: &str = "D\t.invar/tests/SHOP-214/source.md\n\
+                    D\t.invar/tests/SHOP-214/source.ref\n";
+
+/// A ticket closed, and its Plan stored again by `source --refresh`, not committed.
+fn stored_again(extra: &str) -> Project {
+    let project = with(extra);
+    done(&project, &["--skill", "SHOP-214"]).success();
+    project.write("pr/spec.md", &source_plan());
+    source(&project, true).success();
+    fs::remove_dir_all(project.root().join("pr")).unwrap();
+    assert!(exists(&project, SOURCE) && exists(&project, SOURCE_REF));
+    project
+}
+
+fn stored_again_and_committed(extra: &str) -> Project {
+    let project = stored_again(extra);
+    project.commit_all("stored again");
+    project
+}
+
+#[test]
+fn a_stored_plan_with_no_test_plan_is_removed_and_the_output_says_so() {
+    let project = stored_again_and_committed("");
+    project.write("staged.txt", "unrelated\n");
+    project.git(&["add", "staged.txt"]);
+    let said = stdout(
+        &done(&project, &["--skill", "SHOP-214"])
+            .success()
+            .stderr(""),
+    );
+    assert!(
+        said.starts_with(&format!(
+            "removed: source.md, source.ref of {DIR}, the stored Plan only: there was no test \
+             plan (committed: {MESSAGE}) — commit "
+        )) && said.lines().count() == 1,
+        "{said}"
+    );
+    assert!(!exists(&project, DIR));
+    assert_eq!(subject(&project), MESSAGE);
+    assert_eq!(committed(&project), PAIR);
+    assert_eq!(project.git(&["status", "--short"]), "A  staged.txt\n");
+
+    // Never committed: deleted without `--discard-uncommitted`, and there is no commit.
+    let project = stored_again("");
+    let head = project.head();
+    let said = stdout(&done(&project, &["--skill", "SHOP-214"]).success());
+    assert!(said.contains("there was no test plan"), "{said}");
+    assert!(said.contains("nothing to commit"), "{said}");
+    assert!(!exists(&project, DIR));
+    assert_eq!(project.head(), head);
+    assert_eq!(project.git(&["status", "--short"]), "");
+
+    // In a terminal, only staged, as with a test plan.
+    let project = stored_again_and_committed("");
+    let head = project.head();
+    done(&project, &["SHOP-214"])
+        .success()
+        .stdout(contains("(staged; "));
+    assert_eq!(staged(&project), PAIR);
+    assert_eq!(project.head(), head);
+}
+
+#[test]
+fn any_one_of_the_stored_files_is_enough_and_other_files_are_kept() {
+    for file in [SOURCE, SOURCE_REF, CHANGES] {
+        let project = Project::new(&config(""));
+        project.write(file, "left\n");
+        project.write(NOTES, "notes\n");
+        project.commit_all("left");
+        let said = stdout(&done(&project, &["--skill", "SHOP-214"]).success());
+        assert_eq!(committed(&project), format!("D\t{file}\n"));
+        assert!(said.contains("kept: notes.md in "), "{said}");
+        assert!(exists(&project, NOTES));
+    }
+
+    // A test plan deleted by hand was not checked, so its deletion is not committed.
+    let project = closable();
+    fs::remove_file(project.root().join(TEST_PLAN)).unwrap();
+    done(&project, &["--skill", "SHOP-214"]).success();
+    assert_eq!(committed(&project), PAIR);
+    assert_eq!(
+        project.git(&["status", "--short"]),
+        format!(" D {TEST_PLAN}\n")
+    );
+}
+
+#[test]
+fn with_results_a_stored_plan_with_no_test_plan_is_refused() {
+    let project = stored_again_and_committed("");
+    project.write("junit.xml", &report(false));
+    assert_refused(
+        &project,
+        &["SHOP-214", "--results", "junit.xml"],
+        &[
+            "there is no test plan for SHOP-214, only a stored Plan",
+            "`--results` has no test case to check",
+            "Nothing was deleted",
+        ],
+    );
+}
+
+#[test]
+fn a_stored_plan_follows_the_rules_for_git_operations_and_a_detached_head() {
+    let project = with_a_conflict(stored_again_and_committed(""));
+    std::process::Command::new("git")
+        .args(["merge", "-q", "other"])
+        .current_dir(project.root())
+        .output()
+        .unwrap();
+    assert_refused(
+        &project,
+        &["SHOP-214", "-c"],
+        &[
+            "a merge is in progress",
+            "the deletion of the stored Plan",
+            "Nothing was deleted",
+        ],
+    );
+    done(&project, &["--skill", "SHOP-214", "--no-commit"]).success();
+    assert!(!exists(&project, DIR));
+
+    let project = stored_again_and_committed("");
+    project.git(&["checkout", "-q", "--detach"]);
+    let before = snapshot(&project);
+    done(&project, &["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("the commit that deletes the stored Plan"));
+    assert_eq!(snapshot(&project), before);
+    done(&project, &["--skill", "SHOP-214", "-c"])
+        .success()
+        .stdout(contains("on no branch: HEAD is detached"));
+    assert_eq!(committed(&project), PAIR);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_hook_that_refuses_the_removal_of_a_stored_plan_leaves_a_command_that_finishes_it() {
+    let project = stored_again_and_committed("");
+    pre_commit(&project, "exit 1");
+    let said = stdout(&done(&project, &["--skill", "SHOP-214"]).code(0));
+    assert!(
+        said.contains("error: the stored Plan was deleted and the deletion is staged"),
+        "{said}"
+    );
+    fs::remove_file(project.root().join(".git/hooks/pre-commit")).unwrap();
+    run_said(&project, &said, "from the project root: `");
+    assert_eq!(committed(&project), PAIR);
 }

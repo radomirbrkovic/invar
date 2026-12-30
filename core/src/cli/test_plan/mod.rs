@@ -91,7 +91,8 @@ pub enum Command {
     /// now, since git is where it stays readable; and with `--results`, every test case
     /// must have passed, by the rules of `results`. A refusal deletes nothing. Prints the
     /// table of test cases and the coverage, as `approve` does. Any other file in the
-    /// directory is kept, and named. No agent runs it.
+    /// directory is kept, and named. For a ticket with no test plan, it removes the Plan that
+    /// `source` stored, when there is one. No agent runs it.
     Done(done::Args),
 
     /// Say what changed in the Plan since the test plan was written for it: by id, the

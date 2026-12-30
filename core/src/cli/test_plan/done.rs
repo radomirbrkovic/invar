@@ -8,15 +8,17 @@ use anyhow::{Context as _, Result};
 use crate::done::commit::{self, Contents, Flags};
 use crate::fs;
 use crate::test_plan::check::Refusal;
-use crate::test_plan::done::{Closed, Committed, DoneError, Staged, joined, prepare};
-use crate::test_plan::tickets;
+use crate::test_plan::done::{
+    Checked, Closed, Committed, DoneError, Open, Staged, What, joined, prepare,
+};
 
 use super::results::reports;
 use super::{locate, print_problems, print_test_plan, target};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// The ticket whose test plan to close: `.invar/tests/<TICKET>/test-plan.md`.
+    /// The ticket whose test plan to close: `.invar/tests/<TICKET>/test-plan.md`. When it
+    /// has none, and a stored Plan was left there, that is what is removed.
     /// Required; without it, the refusal lists the tickets that have one.
     pub ticket: Option<String>,
 
@@ -73,7 +75,7 @@ pub fn run(args: Args) -> Result<()> {
 
 fn close(args: Args) -> Result<()> {
     let Some(ticket) = &args.ticket else {
-        let tickets = tickets(&fs::project_root()?);
+        let tickets = Open::of(&fs::project_root()?);
         return Err(DoneError::NoTicket { tickets }.into());
     };
     let (root, cwd, paths) = locate(ticket)?;
@@ -134,19 +136,31 @@ fn close(args: Args) -> Result<()> {
         }
     };
 
-    // Shown before anything is deleted: after a squash merge, git history may not hold
-    // the test plan, and this is what the tester copies into the pull request.
     let shown = target::shown(&paths.dir, &cwd);
+    if let Some(checked) = &pending.checked {
+        show(
+            ticket,
+            &target::shown(&paths.test_plan, &cwd),
+            checked,
+            warn,
+        );
+    }
+    report(&pending.close()?, &shown, warn);
+    Ok(())
+}
+
+/// The test plan, whether its results were checked, and the warnings.
+///
+/// Shown before anything is deleted: after a squash merge, git history may not hold the test
+/// plan, and this is what the tester copies into the pull request.
+fn show(ticket: &str, test_plan: &str, checked: &Checked, warn: impl Fn(&str)) {
     print_test_plan(
-        &format!(
-            "Test cases of {ticket} ({}):",
-            target::shown(&paths.test_plan, &cwd)
-        ),
-        pending.plan(),
-        &pending.coverage_lines(),
-        &pending.coverage_summary(),
+        &format!("Test cases of {ticket} ({test_plan}):"),
+        checked.plan(),
+        &checked.coverage_lines(),
+        &checked.coverage_summary(),
     );
-    match &pending.results {
+    match &checked.results {
         Some(report) => {
             for line in &report.lines {
                 println!("{line}");
@@ -159,16 +173,16 @@ fn close(args: Args) -> Result<()> {
     }
     println!();
 
-    if let Some(report) = &pending.results {
+    if let Some(report) = &checked.results {
         for warning in report.warnings.iter().chain(&report.notes) {
             warn(warning);
         }
-    } else if pending.has_no_test_case() {
+    } else if checked.has_no_test_case() {
         warn(&format!(
             "{ticket} has no test case: every id of the Plan is excluded"
         ));
     }
-    match &pending.uncommitted_tests {
+    match &checked.uncommitted_tests {
         Ok(files) if files.is_empty() => {}
         Ok(files) => warn(&format!(
             "uncommitted changes in tests that name {ticket}: {}. They are left as they are, and \
@@ -179,9 +193,6 @@ fn close(args: Args) -> Result<()> {
             "whether the tests of {ticket} are committed could not be read: {err}"
         )),
     }
-
-    report(&pending.close()?, &shown, warn);
-    Ok(())
 }
 
 /// The warnings about the commit and the files kept, then the `removed:` line.
@@ -192,10 +203,13 @@ fn report(closed: &Closed, shown: &str, warn: impl Fn(&str)) {
             closed.kept.join(", ")
         );
     }
-    let what = if closed.kept.is_empty() {
-        shown.to_owned()
-    } else {
-        format!("{} of {shown}", closed.removed.join(", "))
+    let what = match closed.what {
+        What::StoredPlan => format!(
+            "{} of {shown}, the stored Plan only: there was no test plan",
+            closed.removed.join(", ")
+        ),
+        What::TestPlan if closed.kept.is_empty() => shown.to_owned(),
+        What::TestPlan => format!("{} of {shown}", closed.removed.join(", ")),
     };
     let how = match (&closed.committed, &closed.staged) {
         (
@@ -211,12 +225,13 @@ fn report(closed: &Closed, shown: &str, warn: impl Fn(&str)) {
                 Ok(Contents { short, others }) => {
                     if !others.is_empty() {
                         warn(&format!(
-                            "the commit holds more than the deletion of the test plan. A git \
+                            "the commit holds more than the deletion of {}. A git \
                              hook of the project added: {}. invar does not change the commit. To \
                              take them out, before you push, from the project root: `git reset \
                              --soft HEAD~1` undoes the commit and keeps the deletion staged and \
                              your files as they are; then stop the hook from adding them, and \
                              commit again: `git commit --only -m {message:?} -- {}`",
+                            closed.what,
                             others.join(", "),
                             joined(files)
                         ));

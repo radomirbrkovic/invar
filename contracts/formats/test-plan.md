@@ -925,7 +925,17 @@ the reports often live in CI, and the tester has read them there.
 e2e-writer find a test by the ticket and the id. A test of the closed one can therefore be
 counted for a new test case, or be overwritten. Going on from the last id would need the
 closed test plan, which is gone, and a rule for tests someone retitled. Whether an old test is
-still needed is the tester's to say, so `source` lists them and refuses nothing.
+still needed is the tester's to say, so `source` lists them and refuses nothing. It lists too
+much rather than too little: a title too many costs the tester a look, and one that is missed
+is overwritten with no warning. So, unlike `results`, it also takes a line that does not name
+the ticket, in a file that does (§13.3 step 5).
+
+**D-37 — A stored Plan with no test plan is removed by the same command** (1.7.0, #281).
+`source` stores the Plan before there is a test plan, and a tester can stop there: at the
+`earlier tests:` line, or after `--refresh` on a closed ticket. Nothing else would remove the
+files. Nothing is checked, since nothing was approved, and the last commit need not hold them:
+the Plan can be fetched again. The output says there was no test plan, so that nobody takes it
+for a test plan that was closed.
 
 ## 10. Open questions
 
@@ -953,9 +963,10 @@ sets `Status: draft` again when the source Plan changed after the test plan was 
 
 - New §17: `invar test-plan done` deletes `test-plan.md`, `source.md`, `source.ref` and
   `changes.txt` of a ticket, stages the deletion, and commits it alone when a flag,
-  `done.commit` or the slash command says so. New D-35.
-- §13.3: when the ticket has no test plan, `source` lists the tests that already name it with
-  a test case id, on an `earlier tests:` line (D-36); with `--refresh` it also says that there
+  `done.commit` or the slash command says so. New D-35. For a ticket with no test plan it
+  removes the stored files that were left (§17.4, D-37).
+- §13.3: when the ticket has no test plan, `source` lists the tests that already have a test
+  case id of it, on an `earlier tests:` line (D-36); with `--refresh` it also says that there
   is `no test plan:` to refresh, and names the command that starts one.
 - §15: `results` for a ticket with no test plan names that command too.
 - §14: the guard denies an agent `invar test-plan done`.
@@ -1237,12 +1248,23 @@ reaches no network; the command checks it and stores it. In order:
 5. **The tests of an earlier test plan** (*new in 1.7.0*, D-36). When the ticket has no
    `test-plan.md`, never written or closed (§17), whatever step 4 did, the last lines are:
    - with `--refresh`, `no test plan: <TICKET> has none, …`, naming
-     `/invar:test-plan <TICKET> <PR link>`;
-   - when a file under `tests.dir` has a line that names the ticket (`test-results.md` §4.4)
-     and a test case id `T<n>` (§4.3 there), `earlier tests: …` with their number, then two
-     spaces and `<path>:<line>  <title>` for each, by file. The title is the line from the
-     ticket to its last `]`. Files are searched as `test-plan-render.md` §5.3 searches them:
-     as text, whatever the language. A line that names only `AC1.T3` names no test case.
+     `/invar:test-plan <TICKET> <PR link>`, which starts one, and `/invar:test-done <TICKET>`,
+     which removes the stored Plan (§17.4);
+   - when a file under `tests.dir` that names the ticket (`test-results.md` §4.4) has a line
+     listed below, `earlier tests: …` with their number, then two spaces and
+     `<path>:<line>  <title>` for each, by file. Files are searched as `test-plan-render.md`
+     §5.3 searches them: as text, whatever the language.
+
+   A line is listed when it has a test case id `T<n>` (`test-results.md` §4.3), and:
+   - it names the ticket. The title shown is the line from the ticket to its last `]`; or
+   - it has a bracket of valid `covers` (§6.4), and does not name another ticket instead: a
+     test in a describe block that names the ticket, `SHOP-214 › T2: …`. The title shown is
+     the line from the `T<n>` to the end of the last such bracket.
+
+   Another ticket is named instead when an id of the same project, such as `SHOP-300`, is
+   before the `T<n>`, or an id of any project is directly before it, as in `CART-7 T2: …`.
+   `UTF-8` has the form of a ticket id too, so elsewhere on the line one of another project
+   excludes nothing. A line whose only `T<n>` is that of `AC1.T3` has no test case id.
 
    They refuse nothing. Without a usable `tests` section the search is not made, and a
    warning says so.
@@ -1496,15 +1518,18 @@ invar test-plan done <TICKET> [--results <REPORT>... [--report-root <DIR>]]
 
 The tester's last step, when the tests are written, committed and reviewed. `<TICKET>` is
 required and never read from the branch; without it the command is refused and lists the
-tickets that have a test plan.
+tickets that have a test plan, and apart from them the ones with only a stored Plan (§17.4).
 
 ### 17.1 What refuses it
 
 In this order, each with nothing deleted:
 
-1. **There is no test plan** for the ticket, or **everything `check` refuses** (§5.4), in its
-   words. For a draft, the message also gives the `git rm` command that gives it up, for the
-   files git tracks, and names the ones it does not.
+1. **There is no test plan** for the ticket, nor a stored Plan (§17.4), or **everything
+   `check` refuses** (§5.4), in its words. For a draft, the message also gives the `git rm`
+   command that gives it up, for the files git tracks, and names the ones it does not. The
+   command has `-f` when git would refuse without it: a file was changed after its last
+   commit, or is staged and in no commit. The message then names the files whose text the
+   last commit does not hold, line endings aside: that text is lost.
 2. **The last commit does not hold the test plan's current text**: `test-plan.md` at `HEAD` is
    absent, or differs in more than line endings (CRLF and LF are the same here). Also with
    `--no-commit`, and outside a git repository. `--discard-uncommitted` deletes it anyway.
@@ -1544,6 +1569,18 @@ files, and when the test plan has no test case.
 With `--skill`, the flag `/invar:test-done` passes, warnings are on stdout, and every
 refusal, a command line that is not valid included, is printed there as `error: …` with exit
 code 0.
+
+### 17.4 A stored Plan with no test plan
+
+When the ticket has no `test-plan.md` and has any of `source.md`, `source.ref` and
+`changes.txt` (D-37), the command deletes those, and:
+
+- nothing is checked, and `--discard-uncommitted` is not needed: the Plan can be fetched again;
+- with `--results` it refuses: there is no test case to check;
+- §17.1 rule 4 and §17.2 hold as they are, for these three paths. A `test-plan.md` deleted by
+  hand and still in the last commit is not among them: its deletion is left uncommitted;
+- it prints no table. The `removed:` line names the files, and says that they are the stored
+  Plan only and that there was no test plan.
 
 ## 12. Examples
 

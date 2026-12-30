@@ -97,7 +97,8 @@ pub fn run(args: Args) -> Result<()> {
         if args.refresh {
             println!(
                 "no test plan: {ticket} has none, so there is nothing to refresh. It was closed \
-                 with `/invar:test-done`, or never written; start one with {}",
+                 with `/invar:test-done`, or never written; start one with {}, or, if you do \
+                 not go on, remove the stored Plan with `/invar:test-done {ticket}`",
                 how_to_start(&args.ticket),
                 ticket = args.ticket
             );
@@ -107,8 +108,8 @@ pub fn run(args: Args) -> Result<()> {
     Ok(())
 }
 
-/// Before a new test plan, the tests that already name the ticket with a test case id:
-/// a new `T1` would be taken for theirs (test-plan.md §13.3 step 5). Nothing when there
+/// Before a new test plan, the tests that already have a test case id of the ticket: a
+/// new `T1` would be taken for theirs (test-plan.md §13.3 step 5). Nothing when there
 /// is none.
 fn earlier_tests(root: &ProjectRoot, cwd: &Path, ticket: &str) {
     // The Plan is stored; what is wrong with invar.yaml is `validate`'s to refuse.
@@ -127,15 +128,15 @@ fn earlier_tests(root: &ProjectRoot, cwd: &Path, ticket: &str) {
         return;
     }
     println!(
-        "earlier tests: {} under {dir} already {} {ticket} with a test case id, from an earlier \
-         test plan. A new one starts at T1 again, so `invar test-plan results` can take an old \
-         test for a new test case, and the e2e-writer can overwrite it:",
+        "earlier tests: {} under {dir}, in files that name {ticket}, already {} a test case id, \
+         from an earlier test plan. A new one starts at T1 again, so `invar test-plan results` \
+         can take an old test for a new test case, and the e2e-writer can overwrite it:",
         if titles.len() == 1 {
             "1 test title".to_owned()
         } else {
             format!("{} test titles", titles.len())
         },
-        if titles.len() == 1 { "names" } else { "name" },
+        if titles.len() == 1 { "has" } else { "have" },
     );
     for title in titles {
         println!(

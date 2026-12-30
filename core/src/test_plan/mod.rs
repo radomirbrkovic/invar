@@ -75,6 +75,22 @@ impl Paths {
         ]
     }
 
+    /// Of [`own`](Self::own), the files that are nothing without a test plan: the stored
+    /// Plan, where it was read, and what changed in it.
+    pub fn stored(&self) -> [&Path; 3] {
+        [&self.source, &self.source_ref, &self.changes]
+    }
+
+    /// Whether there is no test plan, and a stored Plan was left: `source` stored one, and
+    /// no test plan was written from it (§17.4).
+    pub fn has_only_stored(&self) -> bool {
+        self.has_no_test_plan()
+            && self
+                .stored()
+                .iter()
+                .any(|path| path.symlink_metadata().is_ok())
+    }
+
     /// Whether there is no test plan: never written, or closed (§17).
     pub fn has_no_test_plan(&self) -> bool {
         self.test_plan
@@ -90,11 +106,20 @@ pub fn how_to_start(ticket: &str) -> String {
 
 /// The tickets that have a test plan under `.invar/tests/`, in order.
 pub fn tickets(root: &ProjectRoot) -> Vec<String> {
+    tickets_where(root, |paths| paths.test_plan.is_file())
+}
+
+/// The tickets under `.invar/tests/` with stored files and no test plan, in order.
+pub fn tickets_with_only_stored(root: &ProjectRoot) -> Vec<String> {
+    tickets_where(root, Paths::has_only_stored)
+}
+
+fn tickets_where(root: &ProjectRoot, which: impl Fn(&Paths) -> bool) -> Vec<String> {
     let mut tickets: Vec<String> = std::fs::read_dir(root.path().join(TESTS_DIR))
         .map(|entries| {
             entries
                 .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-                .filter(|name| Paths::of(root, name).is_ok_and(|paths| paths.test_plan.is_file()))
+                .filter(|name| Paths::of(root, name).is_ok_and(|paths| which(&paths)))
                 .collect()
         })
         .unwrap_or_default();

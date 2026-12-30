@@ -11,6 +11,10 @@
 //! 3. when a commit is to be made, commit them alone (`git commit --only`), by the rules
 //!    `invar done` follows ([`crate::done::commit`]), and read what the commit holds.
 //!
+//! When the ticket has no test plan and `source` stored a Plan for one, the same steps
+//! delete the three stored files alone (§17.4): there is nothing to check, and the Plan can
+//! be fetched again.
+//!
 //! No test is deleted, renamed or edited, and no test is run.
 
 use std::fmt;
@@ -27,15 +31,40 @@ use crate::git::{self, GitError, Operation, WorkTree};
 use super::check::{Passed, Refusal, check};
 use super::coverage::{self, Standing};
 use super::results::{self, Report, Reports};
-use super::{Paths, found, how_to_start, read_text, tickets};
+use super::{Paths, found, how_to_start, read_text, tickets, tickets_with_only_stored};
 
-/// A test plan that may be closed: every check passed, and nothing is changed yet.
+/// What is deleted, for the words of a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum What {
+    TestPlan,
+    /// The stored files alone, of a ticket with no test plan (§17.4).
+    StoredPlan,
+}
+
+impl fmt::Display for What {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::TestPlan => "the test plan",
+            Self::StoredPlan => "the stored Plan",
+        })
+    }
+}
+
+/// What may be closed: every check passed, and nothing is changed yet.
 #[derive(Debug)]
 pub struct Pending<'a> {
     root: &'a ProjectRoot,
     paths: &'a Paths,
-    /// Invar's files, relative to the root, whether or not they are there.
+    /// The files to delete, relative to the root, whether or not they are there.
     own: Vec<PathBuf>,
+    /// The test plan; `None` when there is none, and only the stored files go.
+    pub checked: Option<Checked>,
+    commit: Option<Prepared>,
+}
+
+/// A test plan that passed every check.
+#[derive(Debug)]
+pub struct Checked {
     passed: Passed,
     standings: Vec<(PlanRef, Standing)>,
     /// With `--results`, what they say: every test case passed.
@@ -43,7 +72,6 @@ pub struct Pending<'a> {
     /// Files under `tests.dir` that name the ticket and have uncommitted changes, or why
     /// that could not be read.
     pub uncommitted_tests: Result<Vec<String>, String>,
-    commit: Option<Prepared>,
 }
 
 /// Whether the deletion was staged.
@@ -76,6 +104,7 @@ pub enum Committed {
 /// What closing did.
 #[derive(Debug)]
 pub struct Closed {
+    pub what: What,
     /// The names of the files deleted.
     pub removed: Vec<String>,
     /// What is still in the ticket's directory, relative to it. Empty when the directory
@@ -97,17 +126,43 @@ pub fn prepare<'a>(
     request: Option<&Request>,
     reports: Option<&Reports>,
 ) -> Result<Pending<'a>, DoneError> {
+    let relative = |files: &[&Path]| -> Vec<PathBuf> {
+        files
+            .iter()
+            .map(|path| path.strip_prefix(root.path()).unwrap_or(path).to_owned())
+            .collect()
+    };
+    let prepare_commit = |what, own: &[PathBuf]| {
+        let own: Vec<&Path> = own.iter().map(PathBuf::as_path).collect();
+        request
+            .map(|request| commit::prepare(root.path(), &own, request))
+            .transpose()
+            .map_err(|obstacle| DoneError::Commit { what, obstacle })
+    };
+    if paths.has_only_stored() {
+        if reports.is_some() {
+            return Err(DoneError::NothingToCheck {
+                ticket: paths.ticket.clone(),
+            });
+        }
+        // Not `test-plan.md`: one deleted by hand and still in the last commit was never
+        // checked, and its deletion is not this command's to commit.
+        let own = relative(&paths.stored());
+        return Ok(Pending {
+            commit: prepare_commit(What::StoredPlan, &own)?,
+            root,
+            paths,
+            own,
+            checked: None,
+        });
+    }
     if paths.has_no_test_plan() {
         return Err(DoneError::NoTestPlan {
             ticket: paths.ticket.clone(),
-            others: tickets(root),
+            others: Open::of(root),
         });
     }
-    let own: Vec<PathBuf> = paths
-        .own()
-        .into_iter()
-        .map(|path| path.strip_prefix(root.path()).unwrap_or(path).to_owned())
-        .collect();
+    let own = relative(&paths.own());
 
     // 1. What `check` requires.
     let passed = check(paths).map_err(|refusal| DoneError::Check {
@@ -137,27 +192,25 @@ pub fn prepare<'a>(
     };
 
     // 4. What would stop the commit.
-    let relative: Vec<&Path> = own.iter().map(PathBuf::as_path).collect();
-    let commit = request
-        .map(|request| commit::prepare(root.path(), &relative, request))
-        .transpose()
-        .map_err(DoneError::Commit)?;
+    let commit = prepare_commit(What::TestPlan, &own)?;
 
     let standings = coverage::standings(&passed.plan, &passed.source_plan.criteria());
     Ok(Pending {
-        uncommitted_tests: uncommitted_tests(root, config, &paths.ticket)
-            .map_err(|err| err.to_string()),
         root,
         paths,
         own,
-        passed,
-        standings,
-        results,
+        checked: Some(Checked {
+            uncommitted_tests: uncommitted_tests(root, config, &paths.ticket)
+                .map_err(|err| err.to_string()),
+            passed,
+            standings,
+            results,
+        }),
         commit,
     })
 }
 
-impl Pending<'_> {
+impl Checked {
     pub fn plan(&self) -> &TestPlan {
         &self.passed.plan
     }
@@ -173,13 +226,20 @@ impl Pending<'_> {
     pub fn has_no_test_case(&self) -> bool {
         coverage::has_no_test_case(&self.passed.plan)
     }
+}
 
+impl Pending<'_> {
     /// Delete, stage, and commit when that was asked.
     pub fn close(self) -> Result<Closed, DoneError> {
+        let what = match self.checked {
+            Some(_) => What::TestPlan,
+            None => What::StoredPlan,
+        };
         let removed = remove(self.root.path(), &self.own)?;
         let kept = remove_directory(&self.paths.dir);
 
         let failed = |source| DoneError::Stage {
+            what,
             files: self.own.clone(),
             source,
         };
@@ -198,10 +258,11 @@ impl Pending<'_> {
             Some(Prepared::NoRepository) => Committed::NoRepository,
             Some(Prepared::NothingToCommit) => Committed::NothingToCommit,
             Some(Prepared::Under { message, detached }) => {
-                commit_deletion(self.root, &self.own, message, detached)?
+                commit_deletion(self.root, what, &self.own, message, detached)?
             }
         };
         Ok(Closed {
+            what,
             removed,
             kept,
             staged,
@@ -214,12 +275,14 @@ impl Pending<'_> {
 /// path it does not know, and a file never committed has nothing to delete there.
 fn commit_deletion(
     root: &ProjectRoot,
+    what: What,
     own: &[PathBuf],
     message: String,
     detached: bool,
 ) -> Result<Committed, DoneError> {
     let refused = |files: Vec<PathBuf>, message: String| {
         move |source| DoneError::CommitRefused {
+            what,
             files,
             message,
             source,
@@ -305,7 +368,10 @@ fn list(dir: &Path, prefix: &str, kept: &mut Vec<String>) {
 /// Refuse unless the last commit holds the test plan with the text it has now. A line
 /// ending git changed on the way in or out is no difference.
 fn committed_as_it_is(root: &ProjectRoot, paths: &Paths, relative: &Path) -> Result<(), DoneError> {
-    let git = |source| DoneError::Commit(Obstacle::Git(source));
+    let git = |source| DoneError::Commit {
+        what: What::TestPlan,
+        obstacle: Obstacle::Git(source),
+    };
     let refused = |why| {
         Err(DoneError::NotCommitted {
             path: relative.to_owned(),
@@ -316,19 +382,26 @@ fn committed_as_it_is(root: &ProjectRoot, paths: &Paths, relative: &Path) -> Res
     if let WorkTree::Outside(_) = git::work_tree(root.path()).map_err(git)? {
         return refused(NotCommitted::NoRepository);
     }
-    if !git::head_holds(root.path(), relative).map_err(git)? {
+    let Some(held) = at_head(root, relative).map_err(git)? else {
         return refused(NotCommitted::Never);
-    }
-    let held = git::file_at(root.path(), "HEAD", &relative.to_string_lossy()).map_err(git)?;
+    };
     let now = fs::read(&paths.test_plan).map_err(|source| DoneError::Remove {
         path: relative.to_owned(),
         source,
     })?;
-    if held.is_some_and(|held| unix_lines(&held) == unix_lines(&now)) {
+    if unix_lines(&held) == unix_lines(&now) {
         Ok(())
     } else {
         refused(NotCommitted::Changed)
     }
+}
+
+/// The bytes of `relative` in the last commit, when there is one and it holds the file.
+fn at_head(root: &ProjectRoot, relative: &Path) -> Result<Option<Vec<u8>>, GitError> {
+    if !git::head_holds(root.path(), relative)? {
+        return Ok(None);
+    }
+    git::file_at(root.path(), "HEAD", &relative.to_string_lossy())
 }
 
 fn unix_lines(bytes: &[u8]) -> Vec<u8> {
@@ -373,9 +446,14 @@ fn is_draft(paths: &Paths) -> bool {
 }
 
 /// How a draft nobody will finish is deleted: the files git tracks, and the others.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Draft {
     pub tracked: Vec<PathBuf>,
+    /// Of `tracked`, the ones whose text now, or as staged, the last commit does not hold.
+    pub lost: Vec<PathBuf>,
+    /// `git rm` refuses without `-f`: a file is not, byte for byte, both what is staged and
+    /// what the last commit holds.
+    pub force: bool,
     pub untracked: Vec<PathBuf>,
 }
 
@@ -383,16 +461,32 @@ impl Draft {
     fn of(root: &ProjectRoot, own: &[PathBuf]) -> Self {
         let in_git =
             git::work_tree(root.path()).is_ok_and(|tree| !matches!(tree, WorkTree::Outside(_)));
-        let (tracked, untracked) = own
-            .iter()
-            .filter(|path| root.path().join(path).is_file())
-            .cloned()
-            .partition(|path| {
-                in_git
-                    && git::file_in_index(root.path(), &path.to_string_lossy())
-                        .is_ok_and(|held| held.is_some())
-            });
-        Self { tracked, untracked }
+        let mut draft = Self::default();
+        for path in own {
+            let Ok(now) = fs::read(root.path().join(path)) else {
+                continue;
+            };
+            let staged = if in_git {
+                git::file_in_index(root.path(), &path.to_string_lossy()).unwrap_or_default()
+            } else {
+                None
+            };
+            let Some(staged) = staged else {
+                draft.untracked.push(path.clone());
+                continue;
+            };
+            // What cannot be read from git is taken as not held.
+            let held = at_head(root, path).unwrap_or_default();
+            draft.force |= held.as_ref() != Some(&now) || held.as_ref() != Some(&staged);
+            let held = held.map(|held| unix_lines(&held));
+            if held.as_ref() != Some(&unix_lines(&now))
+                || held.as_ref() != Some(&unix_lines(&staged))
+            {
+                draft.lost.push(path.clone());
+            }
+            draft.tracked.push(path.clone());
+        }
+        draft
     }
 }
 
@@ -400,7 +494,20 @@ impl fmt::Display for Draft {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "To give the draft up instead, ")?;
         if !self.tracked.is_empty() {
-            write!(f, "run `git rm -- {}`", joined(&self.tracked))?;
+            write!(
+                f,
+                "run, from the project root, `git rm {}-- {}`",
+                if self.force { "-f " } else { "" },
+                joined(&self.tracked)
+            )?;
+            if !self.lost.is_empty() {
+                write!(
+                    f,
+                    " (this deletes text that git holds no copy of: the last commit does not \
+                     hold {} as it is now)",
+                    listed(&self.lost)
+                )?;
+            }
         }
         if !self.untracked.is_empty() {
             if !self.tracked.is_empty() {
@@ -409,15 +516,20 @@ impl fmt::Display for Draft {
             write!(
                 f,
                 "delete {}, which git does not track, so no copy is left",
-                self.untracked
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                listed(&self.untracked)
             )?;
         }
         Ok(())
     }
+}
+
+/// Paths in a sentence.
+fn listed(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Paths as arguments of a command, relative to the project root.
@@ -442,11 +554,15 @@ pub enum NotCommitted {
 pub enum DoneError {
     /// No ticket was given.
     NoTicket {
-        tickets: Vec<String>,
+        tickets: Open,
     },
     NoTestPlan {
         ticket: String,
-        others: Vec<String>,
+        others: Open,
+    },
+    /// `--results`, for a ticket with stored files and no test plan.
+    NothingToCheck {
+        ticket: String,
     },
     /// What `check` refuses.
     Check {
@@ -468,7 +584,10 @@ pub enum DoneError {
         report: Report,
     },
     /// What stops the commit.
-    Commit(Obstacle),
+    Commit {
+        what: What,
+        obstacle: Obstacle,
+    },
     /// A file could not be read or deleted; the ones deleted before it were put back.
     Remove {
         path: PathBuf,
@@ -476,22 +595,54 @@ pub enum DoneError {
     },
     /// The files are deleted, and the deletion could not be staged.
     Stage {
+        what: What,
         files: Vec<PathBuf>,
         source: GitError,
     },
     /// The deletion is staged, and git refused the commit.
     CommitRefused {
+        what: What,
         files: Vec<PathBuf>,
         message: String,
         source: GitError,
     },
 }
 
-fn have_one(tickets: &[String]) -> String {
-    if tickets.is_empty() {
-        "no ticket has a test plan in .invar/tests/".to_owned()
-    } else {
-        format!("the tickets that have a test plan: {}", tickets.join(", "))
+/// The tickets this command can be run on.
+#[derive(Debug)]
+pub struct Open {
+    with_test_plan: Vec<String>,
+    only_stored: Vec<String>,
+}
+
+impl Open {
+    pub fn of(root: &ProjectRoot) -> Self {
+        Self {
+            with_test_plan: tickets(root),
+            only_stored: tickets_with_only_stored(root),
+        }
+    }
+}
+
+impl fmt::Display for Open {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.with_test_plan.is_empty() {
+            write!(f, "no ticket has a test plan in .invar/tests/")?;
+        } else {
+            write!(
+                f,
+                "the tickets that have a test plan: {}",
+                self.with_test_plan.join(", ")
+            )?;
+        }
+        if !self.only_stored.is_empty() {
+            write!(
+                f,
+                "; with no test plan, only a stored Plan: {}",
+                self.only_stored.join(", ")
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -500,16 +651,20 @@ impl fmt::Display for DoneError {
         match self {
             Self::NoTicket { tickets } => write!(
                 f,
-                "no ticket given; {}. Name the one to close: `/invar:test-done <TICKET>`. It \
-                 is never taken from the branch name. Nothing was deleted",
-                have_one(tickets)
+                "no ticket given; {tickets}. Name the one to close: `/invar:test-done <TICKET>`. \
+                 It is never taken from the branch name. Nothing was deleted"
             ),
             Self::NoTestPlan { ticket, others } => write!(
                 f,
-                "there is no test plan for {ticket}, so there is nothing to close; {}. A new \
-                 one is started with {}",
-                have_one(others),
+                "there is no test plan for {ticket}, so there is nothing to close; {others}. A \
+                 new one is started with {}",
                 how_to_start(ticket)
+            ),
+            Self::NothingToCheck { ticket } => write!(
+                f,
+                "there is no test plan for {ticket}, only a stored Plan, so `--results` has no \
+                 test case to check. Without it, `/invar:test-done {ticket}` removes the stored \
+                 Plan. Nothing was deleted"
             ),
             Self::Check { refusal, draft } => {
                 write!(f, "{refusal}.")?;
@@ -557,7 +712,7 @@ impl fmt::Display for DoneError {
                 "not every test case of {ticket} passed in the reports, as the lines above say. \
                  Run the tests again, or close without `--results`. Nothing was deleted"
             ),
-            Self::Commit(obstacle) => match obstacle {
+            Self::Commit { what, obstacle } => match obstacle {
                 Obstacle::EmptyMessage => write!(
                     f,
                     "`--commit` needs the commit message, such as `--commit \"chore: remove the \
@@ -573,11 +728,11 @@ impl fmt::Display for DoneError {
                         AskedBy::Message | AskedBy::SlashCommand => "`--commit` needs",
                     }
                 ),
-                Obstacle::InProgress(operation) => in_progress(f, *operation),
+                Obstacle::InProgress(operation) => in_progress(f, *what, *operation),
                 Obstacle::OnNoBranch => write!(
                     f,
-                    "HEAD is not on a branch (detached), so the commit that deletes the test \
-                     plan would be on no branch. Check out the branch first, then close it; or \
+                    "HEAD is not on a branch (detached), so the commit that deletes {what} \
+                     would be on no branch. Check out the branch first, then close it; or \
                      use `-c` to commit here all the same, or `--no-commit` to only stage the \
                      deletion. Nothing was deleted"
                 ),
@@ -588,20 +743,25 @@ impl fmt::Display for DoneError {
                 "cannot delete {}: {source}. Nothing was deleted",
                 path.display()
             ),
-            Self::Stage { files, source } => write!(
+            Self::Stage {
+                what,
+                files,
+                source,
+            } => write!(
                 f,
-                "the test plan was deleted, but the deletion could not be staged: {source}. \
+                "{what} was deleted, but the deletion could not be staged: {source}. \
                  Stage it yourself, from the project root: `git rm --cached --ignore-unmatch -- \
                  {}`",
                 joined(files)
             ),
             Self::CommitRefused {
+                what,
                 files,
                 message,
                 source,
             } => write!(
                 f,
-                "the test plan was deleted and the deletion is staged, but the commit was \
+                "{what} was deleted and the deletion is staged, but the commit was \
                  refused: {source}. Fix what git says, then commit it yourself, from the project \
                  root: `git commit --only -m {message:?} -- {}`",
                 joined(files)
@@ -610,11 +770,11 @@ impl fmt::Display for DoneError {
     }
 }
 
-fn in_progress(f: &mut fmt::Formatter<'_>, operation: Operation) -> fmt::Result {
+fn in_progress(f: &mut fmt::Formatter<'_>, what: What, operation: Operation) -> fmt::Result {
     write!(
         f,
-        "a {operation} is in progress, and the deletion of the test plan cannot be committed \
-         alone during it. Finish it first (`git status` says how), then close the test plan; or \
+        "a {operation} is in progress, and the deletion of {what} cannot be committed \
+         alone during it. Finish it first (`git status` says how), then run this again; or \
          use `--no-commit`, which only stages the deletion. Nothing was deleted"
     )
 }
