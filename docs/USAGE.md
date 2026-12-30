@@ -1117,7 +1117,8 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
    approval, and when the last commit does not hold it as it is now, because git is where it
    can still be read; `--discard-uncommitted` deletes it anyway. With
    `--results results/junit.xml` it also refuses unless every test case passed. A draft you
-   give up on is deleted with `git rm`; the refusal gives the command.
+   give up on is deleted with `git rm`; the refusal gives the command, and says when it
+   deletes text that git holds no copy of.
 
    `--commit "<message>"`, `-c`, `--no-commit` and `done.commit` work as for `/invar:done`,
    and `done.test_plan_commit_message` in `invar.yaml` sets the message for every ticket.
@@ -1126,7 +1127,8 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
    starts a new test plan, with `/invar:test-plan SHOP-214 <PR link>`. Its test cases start
    at `T1` again, while the old tests are still titled `SHOP-214 T1: …`, so the command lists
    them and waits: retitle or remove the ones that would be taken for new test cases, then
-   say to go on.
+   say to go on. If you do not go on, `/invar:test-done SHOP-214` removes the Plan it stored,
+   and says that there was no test plan. The same holds after `--refresh` on a closed ticket.
 
 **How a test is titled.** Every test is titled with the ticket, its test case id, what it
 shows, and exactly the row's `covers`, in the same order, in the last bracket of the title:

@@ -254,13 +254,15 @@ each test case and how to run them in each `run` place, and it names
 In a test repository, close a ticket's test plan: the last step. Runs
 `invar test-plan done`, which checks the approved test plan once more, shows its table and
 coverage, deletes Invar's files of the ticket and commits the deletion, alone. The tests
-stay. Push the commit with the branch.
+stay. Push the commit with the branch. For a ticket with no test plan, it removes the Plan
+that `/invar:test-plan` stored, when one was left.
 
 - **Usage**: `/invar:test-done <ticket> [--results <report>...] [--discard-uncommitted] [-c | --commit <message> | --no-commit]`
 - **Who runs it**: you, the tester; developer-only.
 - **When**: the tests are written, committed and reviewed, and you have read the last
   results: [`invar test-plan results`](#invar-test-plan-results) needs the test plan, and so
-  does `/invar:test-plan --refresh`.
+  does `/invar:test-plan --refresh`. Also when you stop `/invar:test-plan` before a test plan
+  is written, at `earlier tests:` or `no test plan:`.
 - **Flags**: those of [`invar test-plan done`](#invar-test-plan-done), passed through. With
   no commit flag it commits, unless `invar.yaml` sets `done.commit: false`.
 - **Reads** and **Writes**: as [`invar test-plan done`](#invar-test-plan-done).
@@ -687,10 +689,11 @@ is given. Prints `stored`, `unchanged`, `restored`, or `refreshed` or `replaced`
 earlier checksum and the new one; then `previous: <repository>#<pr> at <commit>
 (<checksum>)` when the test plan was written for another Plan than the stored one.
 
-For a ticket with no test plan, it also lists the tests under `tests.dir` that already name
-the ticket with a test case id, by file, line and title, after `earlier tests:`: a new test
-plan starts at `T1` again, so an old test can be taken for a new test case. With
-`--refresh`, a `no test plan:` line names the command that starts one.
+For a ticket with no test plan, it also lists the tests under `tests.dir` that already have
+a test case id of the ticket, by file, line and title, after `earlier tests:`: a new test
+plan starts at `T1` again, so an old test can be taken for a new test case. A title in a
+describe block that names the ticket is listed too. With `--refresh`, a `no test plan:` line
+names the command that starts one, and `/invar:test-done`, which removes the stored Plan.
 
 - **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA> [--refresh]`
 - **Who runs it**: `/invar:test-plan`, which fetches the Plan from the application's
@@ -847,6 +850,10 @@ covers each id of the Plan, then delete `test-plan.md`, `source.md`, `source.ref
 `changes.txt` and stage the deletion, or commit it. The counterpart of
 [`invar done`](#invar-done) in a test repository. No test is changed.
 
+For a ticket with no test plan, it deletes `source.md`, `source.ref` and `changes.txt` when
+any was left, by the same rules for the commit. It checks nothing, needs no
+`--discard-uncommitted`, and says that there was no test plan.
+
 - **Usage**: `invar test-plan done <TICKET> [--results <REPORT>... [--report-root <DIR>]] [--discard-uncommitted] [-c | --commit <MESSAGE> | --no-commit]`
 - **Who runs it**: you, the tester, through `/invar:test-done`, a terminal, or a CI
   workflow; developer-only.
@@ -873,9 +880,10 @@ covers each id of the Plan, then delete `test-plan.md`, `source.md`, `source.ref
   a file of yours in it is kept and named. Stages the deletion; the commit, when one is
   made. Your hooks and signing apply; nothing is pushed
   ([`test-plan.md`](../contracts/formats/test-plan.md) §17).
-- **Refuses**, deleting nothing: without a ticket, listing the ones that have a test plan;
+- **Refuses**, deleting nothing: without a ticket, listing the ones that have a test plan and
+  the ones with only a stored Plan; `--results` for a ticket with no test plan;
   what [`invar test-plan check`](#invar-test-plan-check) refuses, and for a draft it gives
-  the `git rm` command; a test plan the last commit does not hold as it is now; and to commit
+  the `git rm` command, and says when that loses text git holds no copy of; a test plan the last commit does not hold as it is now; and to commit
   where [`invar done`](#invar-done) refuses to: during a merge, rebase, cherry-pick or
   revert, and, for `/invar:test-done` with no flag and no `done.commit`, on a detached
   `HEAD`.

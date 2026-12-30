@@ -40,9 +40,10 @@ with `invar` 1.2.0 or later.
   every test case passed. `-c`, `--commit`, `--no-commit` and `done.commit` work as for
   `/invar:done`, and `invar test-plan done` in a terminal or CI only stages. No agent can
   run it. **Planning a closed ticket again:** `invar test-plan source` lists the tests
-  that still carry the old test case ids, and `/invar:test-plan` waits for the tester
-  before the test-designer starts; `results` and `--refresh` on a closed ticket name the
-  command that starts a new test plan. In VS Code, an approved test plan has a **Close**
+  that still carry the old test case ids, those in a describe block of the ticket included,
+  and `/invar:test-plan` waits for the tester before the test-designer starts; `results` and
+  `--refresh` on a closed ticket name the command that starts a new test plan. If you do not
+  go on, `/invar:test-done` removes the stored Plan of a ticket with no test plan. In VS Code, an approved test plan has a **Close**
   button (`test-plan.md` 1.7.0, `invar-yaml.md` 2.16.0).
 
 - **The kind of an exclusion, and a test plan with no test case** (#268). A `-` row's
