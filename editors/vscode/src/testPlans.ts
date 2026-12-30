@@ -58,7 +58,7 @@ function stateIcon(state: string): string {
 }
 
 /** `accept` is the preview's alone: approving with the open questions that have no answer. */
-export type Action = "approve" | "reapprove" | "accept" | "write" | "refresh";
+export type Action = "approve" | "reapprove" | "accept" | "write" | "close" | "refresh";
 
 /**
  * The buttons a test plan shows, by its state and its number of problems.
@@ -69,7 +69,7 @@ export function actions(state: string, problemCount: number): Action[] {
   const shown: Action[] = [];
   if (state === "draft" && problemCount === 0) shown.push("approve");
   if (state === "changed after approval" || state === "approved without its values") shown.push("reapprove");
-  if (state === "approved") shown.push("write");
+  if (state === "approved") shown.push("write", "close");
   shown.push("refresh");
   return shown;
 }
@@ -114,6 +114,11 @@ export function previewActions(render: TestPlanRender): Action[] {
 
 export function testWriteCommand(ticket: string): string {
   return ["/invar:test-write", shellQuote(ticket)].join(" ");
+}
+
+/** Closes the test plan: the tests stay, and Invar's files of the ticket go. */
+export function testDoneCommand(ticket: string): string {
+  return ["/invar:test-done", shellQuote(ticket)].join(" ");
 }
 
 /** `/invar:test-plan <TICKET> <link> [--refresh]`. */
@@ -176,6 +181,8 @@ export function commandFor(render: TestPlanRender, action: Action): string | und
       return testApproveCommand(render.ticket, true);
     case "write":
       return testWriteCommand(render.ticket);
+    case "close":
+      return testDoneCommand(render.ticket);
     case "refresh": {
       const link = refreshLink(render);
       return link === undefined ? undefined : testPlanCommand(render.ticket, link, true);
@@ -189,5 +196,6 @@ export const BUTTON: Record<Action, string> = {
   reapprove: "Approve again",
   accept: "Approve, accepting open questions",
   write: "Write tests",
+  close: "Close",
   refresh: "Refresh from PR",
 };

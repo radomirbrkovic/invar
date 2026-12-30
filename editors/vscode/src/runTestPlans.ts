@@ -75,6 +75,24 @@ export function runTestPlanRender(
   return run(binary, cwd, testPlanRenderArgs(ticket, results), readTestPlanRender);
 }
 
+/** What invar says of a ticket whose test plan is not there (test-plan-render.md §2). */
+export function hasNoTestPlan(outcome: TestPlanOutcome<unknown>): boolean {
+  return outcome.kind === "refused" && /^error: there is no test plan for /m.test(outcome.message);
+}
+
+/**
+ * What an open preview says once its test plan is gone. A preview is opened on a test
+ * plan that is there, so it was closed, or its file deleted: not an error either way.
+ */
+export function closed(ticket: string): { title: string; detail: string } {
+  return {
+    title: `The test plan of ${ticket} was closed`,
+    detail:
+      `.invar/tests/${ticket}/test-plan.md is no longer there. The tests stay as they are. ` +
+      "To plan tests for this ticket again, use Plan Tests for a PR….",
+  };
+}
+
 /** What the Test plans group or a preview says when there is no document to show. */
 export function notShown(
   outcome: Exclude<TestPlanOutcome<unknown>, { kind: "read" }>,

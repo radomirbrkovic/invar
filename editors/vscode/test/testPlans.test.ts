@@ -13,6 +13,7 @@ import {
   testApproveCli,
   testPlanCommand,
   testPlanLabel,
+  testDoneCommand,
   testWriteCommand,
 } from "../src/testPlans";
 import { listSnapshot, testPlanSnapshot } from "./testPlanSnapshots";
@@ -21,7 +22,7 @@ test("the buttons each state shows", () => {
   const table: [string, number, string[]][] = [
     ["draft", 0, ["approve", "refresh"]],
     ["draft", 2, ["refresh"]],
-    ["approved", 0, ["write", "refresh"]],
+    ["approved", 0, ["write", "close", "refresh"]],
     ["changed after approval", 0, ["reapprove", "refresh"]],
     ["approved without its values", 0, ["reapprove", "refresh"]],
     ["stale source", 0, ["refresh"]],
@@ -44,6 +45,7 @@ test("the menus' patterns tell approve from reapprove", () => {
 
 test("each button types its skill, the ticket quoted for a shell", () => {
   assert.equal(testWriteCommand("SHOP-214"), "/invar:test-write SHOP-214");
+  assert.equal(testDoneCommand("SHOP-214"), "/invar:test-done SHOP-214");
   assert.equal(
     testPlanCommand("SHOP-214", "https://github.com/example/shop/pull/88", true),
     "/invar:test-plan SHOP-214 https://github.com/example/shop/pull/88 --refresh",
@@ -58,6 +60,7 @@ test("each button types its skill, the ticket quoted for a shell", () => {
 test("a command is built from the render, for an action its state shows, and none otherwise", () => {
   const approved = testPlanSnapshot();
   assert.equal(commandFor(approved, "write"), "/invar:test-write SHOP-214");
+  assert.equal(commandFor(approved, "close"), "/invar:test-done SHOP-214");
   assert.equal(commandFor(approved, "approve"), undefined);
   assert.equal(commandFor(approved, "reapprove"), undefined);
   assert.equal(
@@ -68,6 +71,7 @@ test("a command is built from the render, for an action its state shows, and non
   const draft = { ...testPlanSnapshot(), state: "draft" };
   assert.equal(commandFor(draft, "approve"), "/invar:test-approve SHOP-214");
   assert.equal(commandFor(draft, "write"), undefined);
+  assert.equal(commandFor(draft, "close"), undefined);
   assert.equal(commandFor({ ...draft, problems: [{ path: "x", line: 1, message: "m" }] }, "approve"), undefined);
 
   const changed = { ...testPlanSnapshot(), state: "changed after approval" };

@@ -1,5 +1,5 @@
 // The Test plans buttons: Plan tests for a PR…, and on a test plan Approve, Write
-// tests and Refresh from PR. Each types its command into Claude Code and sends
+// tests, Close and Refresh from PR. Each types its command into Claude Code and sends
 // nothing, as the Plan buttons do. The command is built from the CLI's render, for
 // an action its state shows; nothing is taken from the page or the folder's name.
 
