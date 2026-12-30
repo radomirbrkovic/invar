@@ -8,6 +8,11 @@ followed Invar's too. Invar's own changes are in its [CHANGELOG](https://github.
 
 ### Added
 
+- **Close a test plan** (#281). An approved test plan has a **Close** button, in the
+  tree and in its preview, that types `/invar:test-done <TICKET>` into Claude Code,
+  **not sent**. After closing, the ticket leaves **Test plans**, and an open preview
+  says the test plan was closed instead of showing invar's refusal.
+
 - **A test plan with no test case is not shown as passed** (#268). With an `invar`
   that writes render 1.3.0, the preview shows `results`' own summary,
   `no test case to check: every id of the Plan is excluded`, and its warning, under the

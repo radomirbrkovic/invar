@@ -604,7 +604,7 @@ What you install is a Claude Code plugin. It carries:
 | Hooks | Each one a single CLI call (table below) |
 | Agents | planner, plan-auditor, test-writer, coder, reviewer |
 | Protocol skill | The cycle as the main session runs it: when to use or skip it, dispatching, the gate, closing |
-| Developer skills | `/invar:plan-audit`, `/invar:approve`, `/invar:relock`, `/invar:review`, `/invar:comments`, `/invar:log`, `/invar:log-approve`, `/invar:done`; for the optional CI checks, `/invar:skip` and `/invar:config-accept` |
+| Developer skills | `/invar:plan-audit`, `/invar:approve`, `/invar:relock`, `/invar:review`, `/invar:comments`, `/invar:log`, `/invar:log-approve`, `/invar:done`; in a test repository, the tester's `/invar:test-approve` and `/invar:test-done`; for the optional CI checks, `/invar:skip` and `/invar:config-accept` |
 
 | Event | CLI call | Purpose |
 |---|---|---|

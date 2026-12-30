@@ -4145,3 +4145,82 @@ In a scratch project with the plugin, `invar.yaml` without a `done` section, on 
 
 - [ ] Step 1, in auto mode and outside it
 - [ ] Step 2
+
+## 38. `/invar:test-done` closes a test plan (#281)
+
+**Why.** Nothing ended the flow in a test repository: every ticket left `test-plan.md`,
+`source.md`, `source.ref` and perhaps `changes.txt` for good, and a tester who deleted them
+by hand skipped every check.
+
+**The skill** is `done`'s, for the tester: one ```! block, `invar test-plan done --skill
+$ARGUMENTS`, `disable-model-invocation: true`, and an agent that only shows the output. The
+guard denies the command to an agent with any flag. Before this, `invar test-plan done` was
+already denied, as `invar done`, with the developer's words: a guard entry matches its words
+anywhere after `invar`, so the new entry comes before `done`'s.
+
+**What it shows.** The table and the coverage come first, printed by the code
+`test-plan approve` prints them with, because a squash merge can leave no commit that holds
+the test plan. The `removed:` line is last (§15, §37).
+
+**Planning a closed ticket again.** A new test plan starts at `T1`, and `results` and the
+e2e-writer find a test by the ticket and the id, so tests of the closed one can be taken for
+new ones. `invar test-plan source` lists them on an `earlier tests:` line, and
+`skills/test-plan/SKILL.md` stops there until the tester says to go on. It lists them
+whenever the ticket has no test plan, not only on the first `stored:`: a session that
+stopped there and was started again prints `unchanged:`, and must stop too. The e2e-writer
+may put the ticket on a describe block, `SHOP-214 › T2:`, so in a file that names the ticket a
+line with a `T<n>` and valid covers is listed too. That can list a title too many;
+`results` and `render` match as before.
+
+**`--refresh` on a closed ticket** still stores the pair, as `test-plan.md` §13.3 says it
+does under no test plan, and adds a `no test plan:` line that names the command to run; the
+skill stops on it. The command run after it finds the pair `unchanged:`.
+
+**A stored Plan nobody goes on with**, after that or after a stop at `earlier tests:`, is
+removed by `/invar:test-done` too, which then says there was no test plan. Both stops name it.
+
+#### Not exercised (needs a real Claude Code session)
+
+In a real test repository with the plugin, `invar.yaml` with a `tests` section and no `done`
+section, on a branch, after a real `/invar:test-plan`, `/invar:test-approve` and
+`/invar:test-write` of a ticket, here SHOP-214, with the test plan and the tests committed:
+
+1. `echo x > other.txt && git add other.txt`, then `/invar:test-done SHOP-214`.
+   Expected: the table of test cases, `Coverage of the source Plan:` with a line per id,
+   `results: not checked; …`, and last `removed: .invar/tests/SHOP-214 (committed: Remove
+   test plan SHOP-214) — commit <hash>, not pushed: push it with the branch`; then a one-line
+   reminder from the session, which runs nothing. `git show --name-status HEAD` lists only
+   `D` lines under `.invar/tests/SHOP-214/`; `git status --short` still shows
+   `A  other.txt`; `ls .invar/tests/SHOP-214` finds no such directory; and
+   `invar test-plan list --json` does not name SHOP-214.
+2. `/invar:test-done` with no ticket.
+   Expected: `error: no ticket given; …` with the tickets that have a test plan, and nothing
+   deleted.
+3. Ask the session, in words, to close the test plan of another ticket.
+   Expected: it does not run the command, or the hook denies it, naming `/invar:test-done`.
+4. `/invar:test-plan SHOP-214 <PR link>` again, with a pull request whose head still has the
+   approved Plan.
+   Expected: `stored: …`, then `earlier tests: …` with the file, line and title of each test
+   of step 1's test plan; the session says why old titles are a problem and stops, and the
+   test-designer has not started. "Go on" starts it in the same session.
+5. In VS Code, on another approved test plan, with its preview open: **Close**.
+   Expected: `/invar:test-done <TICKET>` in Claude Code's prompt box, not sent. After Enter,
+   the ticket leaves **Test plans**, and the preview says the test plan was closed.
+6. As step 4, for a closed ticket whose only tests are in a describe block:
+   `test.describe('SHOP-214', …)` with `test('T2: … [AC1.R2, AC2.T2]', …)` inside.
+   Expected: `earlier tests: …` lists the `T2: …` title, and the session stops, naming
+   `/invar:test-done SHOP-214` for a tester who does not go on.
+7. After step 6, without going on: `/invar:test-done SHOP-214`. Then
+   `/invar:test-plan SHOP-214 <PR link> --refresh`, and `/invar:test-done SHOP-214` again.
+   Expected: each `/invar:test-done` prints `removed: source.md, source.ref of
+   .invar/tests/SHOP-214, the stored Plan only: there was no test plan …`, the session does
+   not call it a closed test plan, and `.invar/tests/SHOP-214` is gone; `--refresh` prints
+   `no test plan: …`, which names the same command, and the session stops.
+
+- [ ] Step 1, in auto mode and outside it
+- [ ] Step 2
+- [ ] Step 3
+- [ ] Step 4
+- [ ] Step 5
+- [ ] Step 6
+- [ ] Step 7

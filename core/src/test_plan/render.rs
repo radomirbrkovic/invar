@@ -10,7 +10,6 @@
 //! printer, one newline. No map, no time, no absolute path. An absent value is `null`.
 
 use std::fmt;
-use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
@@ -20,7 +19,6 @@ use crate::format::test_plan::{
     ACCEPTED_OPEN_QUESTIONS, APPROVED_AT, APPROVED_BY, APPROVED_CHECKSUM, APPROVED_TIME, FILE, Row,
     RowId, Source, Status, TESTS_DIR, TestPlan,
 };
-use crate::format::values::is_ticket;
 use crate::fs::ProjectRoot;
 
 use super::check::{State, check};
@@ -432,22 +430,10 @@ pub fn list(root: &ProjectRoot, config: &Config) -> List {
             problems: Vec::new(),
         },
     };
-    let mut tickets: Vec<String> = fs::read_dir(root.path().join(TESTS_DIR))
-        .map(|entries| {
-            entries
-                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-                .filter(|name| is_ticket(name))
-                .collect()
-        })
-        .unwrap_or_default();
-    tickets.sort();
-    let test_plans = tickets
+    let test_plans = super::tickets(root)
         .into_iter()
         .filter_map(|ticket| {
             let paths = Paths::of(root, &ticket).ok()?;
-            if !paths.test_plan.is_file() {
-                return None;
-            }
             let validation = validate(root, config, &paths);
             Some(Listed {
                 path: relative(root, &paths.test_plan),

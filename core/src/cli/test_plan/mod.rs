@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use anyhow::{Context as _, Result};
 use clap::Subcommand;
 
+use crate::format::test_plan::TestPlan;
 use crate::fs::{self, ProjectRoot};
 use crate::test_plan::{Paths, Problems};
 
@@ -15,6 +16,7 @@ use super::plan::target;
 mod approve;
 mod check;
 mod diff;
+mod done;
 mod list;
 mod render;
 mod results;
@@ -80,6 +82,19 @@ pub enum Command {
     /// when every test case passed, 1 otherwise; a refusal is an `error:` on stderr.
     Results(results::Args),
 
+    /// Close a ticket's test plan: delete `test-plan.md`, `source.md`, `source.ref` and
+    /// `changes.txt` of `.invar/tests/<TICKET>/`, stage the deletion, and commit it when a
+    /// flag or `done.commit` says so (test-plan.md §17). The tests stay.
+    ///
+    /// The tester's command, when the tests are written, committed and reviewed. First
+    /// everything `check` requires; then the last commit must hold the test plan as it is
+    /// now, since git is where it stays readable; and with `--results`, every test case
+    /// must have passed, by the rules of `results`. A refusal deletes nothing. Prints the
+    /// table of test cases and the coverage, as `approve` does. Any other file in the
+    /// directory is kept, and named. For a ticket with no test plan, it removes the Plan that
+    /// `source` stored, when there is one. No agent runs it.
+    Done(done::Args),
+
     /// Say what changed in the Plan since the test plan was written for it: by id, the
     /// criteria, case rows and transitions added, removed or changed, each with the test
     /// cases that cover it or the `-` row that excludes it (test-plan.md §16).
@@ -114,6 +129,7 @@ pub fn run(command: Command) -> Result<ExitCode> {
         Command::Approve(args) => approve::run(args).map(|()| ExitCode::SUCCESS),
         Command::Check(args) => check::run(args).map(|()| ExitCode::SUCCESS),
         Command::Results(args) => results::run(args),
+        Command::Done(args) => done::run(args).map(|()| ExitCode::SUCCESS),
         Command::Diff(args) => diff::run(args).map(|()| ExitCode::SUCCESS),
         Command::List(args) => list::run(args).map(|()| ExitCode::SUCCESS),
         Command::Render(args) => render::run(args).map(|()| ExitCode::SUCCESS),
@@ -131,4 +147,20 @@ fn locate(ticket: &str) -> Result<(ProjectRoot, PathBuf, Paths)> {
 /// One `<path>:<line>: …` line per problem, each path as the developer would type it.
 fn print_problems(problems: &Problems, cwd: &Path) {
     print!("{}", problems.render(|path| target::shown(path, cwd)));
+}
+
+/// `heading`, the table of test cases, then what covers each id of the source Plan: what
+/// `approve` and `done` show the tester (test-plan.md §5.3 step 4, §17).
+fn print_test_plan(heading: &str, plan: &TestPlan, coverage: &[String], summary: &str) {
+    println!("{heading}\n");
+    for line in plan.table().lines() {
+        println!("  {line}");
+    }
+    println!();
+    println!("Coverage of the source Plan:\n");
+    for line in coverage {
+        println!("  {line}");
+    }
+    println!();
+    println!("{summary}\n");
 }

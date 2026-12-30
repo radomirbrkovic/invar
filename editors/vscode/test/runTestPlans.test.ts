@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
 import {
+  closed,
+  hasNoTestPlan,
   lacksTestPlans,
   listArgs,
   MINIMUM_TEST_PLANS,
@@ -82,4 +84,20 @@ test("what is said instead names the minimum invar, and that Plans still work", 
   assert.match(said.detail, /Plans work as before/);
   assert.equal(MINIMUM_TEST_PLANS, "1.2.0");
   assert.equal(notShown({ kind: "refused", message: "no" }).detail, "no");
+});
+
+test("a test plan that is gone was closed, and is no error; any other refusal is one", async () => {
+  // The words of `invar test-plan render` for a missing test plan (core/src/test_plan/render.rs).
+  const { binary } = fakeInvar(
+    `echo "error: there is no test plan for SHOP-214: it is written at .invar/tests/SHOP-214/test-plan.md" >&2; exit 1`,
+  );
+  assert.ok(hasNoTestPlan(await runTestPlanRender(binary, tmpdir(), "SHOP-214", [])));
+  const other = fakeInvar(`echo "error: cannot read results/junit.xml" >&2; exit 1`);
+  assert.ok(!hasNoTestPlan(await runTestPlanRender(other.binary, tmpdir(), "SHOP-214", [])));
+  assert.ok(!hasNoTestPlan({ kind: "failed", message: "error: there is no test plan for SHOP-214" }));
+
+  const said = closed("SHOP-214");
+  assert.equal(said.title, "The test plan of SHOP-214 was closed");
+  assert.match(said.detail, /The tests stay/);
+  assert.doesNotMatch(said.title + said.detail, /error|refused/i);
 });

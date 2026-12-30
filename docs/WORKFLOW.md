@@ -8,8 +8,9 @@ roles; Invar keeps them apart all the same. A decision is made by a person: the 
 commands that [`COMMANDS.md`](COMMANDS.md) marks **developer-only**, such as
 [`/invar:approve`](COMMANDS.md#invarapprove),
 [`/invar:log-approve`](COMMANDS.md#invarlog-approve),
-[`/invar:done`](COMMANDS.md#invardone) and
-[`/invar:test-approve`](COMMANDS.md#invartest-approve), cannot be run by an agent.
+[`/invar:done`](COMMANDS.md#invardone),
+[`/invar:test-approve`](COMMANDS.md#invartest-approve) and
+[`/invar:test-done`](COMMANDS.md#invartest-done), cannot be run by an agent.
 
 **Development and end-to-end tests are independent.** Nothing in the application's
 cycle waits for the tester: no step there reads the test plan, the end-to-end tests or
@@ -66,6 +67,7 @@ flowchart TB
     B14 --> B15["15 · /invar:test-write<br/>e2e-writer agent"]
     B15 --> B16{{"16 · tester or CI<br/>runs the tests"}}
     B16 --> B17["17 · invar test-plan results"]
+    B17 -- "tests reviewed" --> B19{{"19 · tester<br/>/invar:test-done"}}
     IN2(["from example/shop:<br/>Plan approved again<br/>(read before /invar:done)"]) ==> B18["18 · /invar:test-plan … --refresh<br/>invar test-plan diff<br/>test-designer agent"]
     B18 --> B13
 
@@ -73,7 +75,7 @@ flowchart TB
     classDef agent fill:#cfe3ff,stroke:#2f6db5,color:#1a1a1a
     classDef cli fill:#d8f0d2,stroke:#3d8a2f,color:#1a1a1a
     classDef handoff fill:#ffffff,stroke:#555555,stroke-dasharray:4 3,color:#1a1a1a
-    class B13,B14,B16 tester
+    class B13,B14,B16,B19 tester
     class B12,B15,B18 agent
     class B17 cli
     class IN1,IN2 handoff
@@ -107,9 +109,11 @@ outline, a hand-off between the repositories.
 | 16 | tester or CI | the project's own test command | a JUnit report |
 | 17 | tester | [`invar test-plan results`](COMMANDS.md#invar-test-plan-results) | a line per test case: passed, failed, not run; a report from before the approval is stale, and not counted |
 | 18 | tester, then the test-designer agent | [`/invar:test-plan`](COMMANDS.md#invartest-plan) with `--refresh`, [`invar test-plan diff`](COMMANDS.md#invar-test-plan-diff) | the test plan back in draft, with what changed, for step 13 again ([USAGE](USAGE.md#the-flow)) |
+| 19 | tester | [`/invar:test-done`](COMMANDS.md#invartest-done) | the test plan and the stored Plan deleted, in a commit of its own that you push with the tests; the tests stay ([USAGE](USAGE.md#the-flow)) |
 
-Steps 12 to 18 start any time after step 6, and the application's cycle goes on
-without them. A local [`/invar:review`](COMMANDS.md#invarreview) before the push, and a
+Steps 12 to 19 start any time after step 6, and the application's cycle goes on
+without them. Step 18 is only for a Plan that changed, and comes before step 19: a closed
+test plan cannot be refreshed. A local [`/invar:review`](COMMANDS.md#invarreview) before the push, and a
 decision entry with [`/invar:log`](COMMANDS.md#invarlog) before closing, are optional as
 always ([USAGE](USAGE.md#5-review-pr-decision-entry-close)).
 
@@ -262,7 +266,7 @@ run the tests again. After `/invar:done` the Plan can no longer be fetched from 
 
 ## When there are no end-to-end tests
 
-Then steps 12 to 18 do not happen, and nothing else changes: the application's cycle
+Then steps 12 to 19 do not happen, and nothing else changes: the application's cycle
 is the same with or without a test repository, and its `invar.yaml` needs no `tests`
 section. A team can add the test repository later, for the next ticket whose pull
 request is still open.
@@ -274,17 +278,17 @@ of each repository's window. In the application, each Plan with its state
 ([USAGE](USAGE.md#viewing-a-plan)). In the test repository, a **Test plans** group: each
 ticket's test plan with its state, its table, the file and line of each test case's
 test, and, with `invar.testResults` set to your JUnit reports, whether each test case
-passed. Its buttons, **Plan Tests for a PR…**, **Approve**, **Write tests** and
-**Refresh from PR**, type steps 12, 14, 15 and 18 into Claude Code, and you press Enter
+passed. Its buttons, **Plan Tests for a PR…**, **Approve**, **Write tests**,
+**Refresh from PR** and **Close**, type steps 12, 14, 15, 18 and 19 into Claude Code, and you press Enter
 ([USAGE](USAGE.md#in-vs-code)). The extension decides nothing, and needs `invar` 1.2.0
 or later for test plans.
 
 ## What is not exercised yet
 
-The end-to-end flow (steps 12 to 18) and the review of a pull request (step 7) are
+The end-to-end flow (steps 12 to 19) and the review of a pull request (step 7) are
 built and tested, but neither has been run on a real ticket yet. The walkthroughs that
 will do it, step by step with what each should show, are in
-[`plugin/NOTES.md`](../plugin/NOTES.md) §31 and §32, with every result still "not
+[`plugin/NOTES.md`](../plugin/NOTES.md) §31, §32 and §38, with every result still "not
 exercised". Not yet seen in a real run: whether the test-designer picks the main
 behavior and not every edge case, whether the e2e-writer follows `AI_CONTEXT.md` to the
 letter, how `gh api` behaves on a private repository and on a fork, and posting a review

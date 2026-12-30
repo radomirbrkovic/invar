@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use crate::diagnostics::Diagnostics;
+use crate::format::plan::Plan;
 use crate::format::test_plan::{Source, Status, TestPlan};
 
 use super::validate::{against_source, read_plan};
@@ -16,7 +17,10 @@ pub struct Passed {
     pub by: String,
     pub at: String,
     pub checksum: String,
+    /// `source.ref`.
     pub source: Source,
+    /// `source.md`.
+    pub source_plan: Plan,
 }
 
 #[derive(Debug)]
@@ -119,6 +123,7 @@ pub fn check(paths: &Paths) -> Result<Passed, Refusal> {
             by,
             at,
             source: stored.source,
+            source_plan: stored.plan,
         }),
         Prior::Draft => Err(Refusal::Draft {
             path: paths.test_plan.clone(),

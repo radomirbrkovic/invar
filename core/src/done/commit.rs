@@ -1,12 +1,14 @@
 //! The commit a closing command makes of what it deleted: whether to make one, under
-//! which message, and what the commit made turned out to hold.
+//! which message, what stands in its way, and what the commit made turned out to hold.
+//! Shared by the two commands that close something: `invar done` and `invar test-plan
+//! done`. Each says a refusal in its own words.
 //!
-//! Nothing here deletes or commits. [`resolve`] is the order of `invar-yaml.md` §3.5,
-//! and [`inspect`] only reads.
+//! Nothing here deletes or commits. [`resolve`] is the order of `invar-yaml.md` §3.5;
+//! [`prepare`] and [`inspect`] only read.
 
 use std::path::Path;
 
-use crate::git::{self, GitError};
+use crate::git::{self, GitError, Operation, WorkTree};
 
 /// What the command line says about the commit. The three exclude each other, which
 /// clap checks.
@@ -71,23 +73,113 @@ pub fn resolve(
     })
 }
 
+/// What will be committed, known before anything is deleted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Prepared {
+    /// The slash command's default, outside a git repository: nobody asked for the
+    /// commit, so its absence is a warning.
+    NoRepository,
+    /// The last commit holds none of the paths.
+    NothingToCommit,
+    /// A commit, under this message; `detached` when `HEAD` is on no branch.
+    Under { message: String, detached: bool },
+}
+
+/// Why the commit cannot be made. Nothing was changed.
+#[derive(Debug)]
+pub enum Obstacle {
+    EmptyMessage,
+    /// A commit was asked for, outside a git work tree; what git said.
+    OutsideRepository {
+        by: AskedBy,
+        said: String,
+    },
+    InProgress(Operation),
+    /// The slash command's default, on a detached `HEAD`.
+    OnNoBranch,
+    /// git could not be asked.
+    Git(GitError),
+}
+
+impl From<GitError> for Obstacle {
+    fn from(source: GitError) -> Self {
+        Self::Git(source)
+    }
+}
+
+/// Whether `request` can be carried out for the deletion of `paths` (relative to
+/// `dir`), with nothing changed yet.
+pub fn prepare(dir: &Path, paths: &[&Path], request: &Request) -> Result<Prepared, Obstacle> {
+    let message = request.message.trim();
+    if message.is_empty() {
+        return Err(Obstacle::EmptyMessage);
+    }
+    if let WorkTree::Outside(said) = git::work_tree(dir)? {
+        if request.by == AskedBy::SlashCommand {
+            return Ok(Prepared::NoRepository);
+        }
+        return Err(Obstacle::OutsideRepository {
+            by: request.by,
+            said,
+        });
+    }
+    if let Some(operation) = git::operation_in_progress(dir)? {
+        return Err(Obstacle::InProgress(operation));
+    }
+    let mut held = false;
+    for path in paths {
+        held = held || git::head_holds(dir, path)?;
+    }
+    if !held {
+        return Ok(Prepared::NothingToCommit);
+    }
+    // CI checkouts are detached, so a commit someone asked for is made there.
+    let detached = git::current_branch(dir)?.is_none();
+    if detached && request.by == AskedBy::SlashCommand {
+        return Err(Obstacle::OnNoBranch);
+    }
+    Ok(Prepared::Under {
+        message: message.to_owned(),
+        detached,
+    })
+}
+
+/// What a commit was made to delete, relative to the directory git is run in.
+#[derive(Debug, Clone, Copy)]
+pub enum Own<'a> {
+    /// A directory, with everything in it.
+    Directory(&'a Path),
+    /// These files, and nothing beside them.
+    Files(&'a [&'a Path]),
+}
+
 /// What the commit just made holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contents {
     /// Its abbreviated name.
     pub short: String,
-    /// What it holds besides deletions under the directory it was made for, relative
-    /// to the top of the repository. A hook put them there.
+    /// What it holds besides the deletions it was made for, relative to the top of the
+    /// repository. A hook put them there.
     pub others: Vec<String>,
 }
 
-/// Read the commit at `HEAD`, made to delete `path` (relative to `dir`).
-pub fn inspect(dir: &Path, path: &Path) -> Result<Contents, GitError> {
-    let own = git::prefix(dir)? + &slashed(path);
-    let under = format!("{own}/");
+/// Read the commit at `HEAD`, made to delete `own`.
+pub fn inspect(dir: &Path, own: Own<'_>) -> Result<Contents, GitError> {
+    let prefix = git::prefix(dir)?;
+    let from_top = |path: &Path| format!("{prefix}{}", slashed(path));
+    let (files, under) = match own {
+        Own::Directory(path) => (vec![from_top(path)], Some(from_top(path) + "/")),
+        Own::Files(paths) => (paths.iter().map(|path| from_top(path)).collect(), None),
+    };
+    let is_own = |file: &String| {
+        files.contains(file)
+            || under
+                .as_ref()
+                .is_some_and(|under| file.starts_with(under.as_str()))
+    };
     let others = git::changes_in(dir, "HEAD")?
         .into_iter()
-        .filter(|(status, file)| *status != 'D' || !(file.starts_with(&under) || *file == own))
+        .filter(|(status, file)| *status != 'D' || !is_own(file))
         .map(|(_, file)| file)
         .collect();
     Ok(Contents {

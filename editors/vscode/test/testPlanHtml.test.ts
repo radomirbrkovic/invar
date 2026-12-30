@@ -191,6 +191,8 @@ test("the buttons are those of the state, each with the command it types", () =>
   assert.match(html, /<pre>\/invar:test-plan SHOP-214 https:\/\/github\.com\/example\/shop\/pull\/88 --refresh<\/pre>/);
   assert.doesNotMatch(html, /data-action="write"/);
   assert.match(testPlanBody(testPlanSnapshot()), /data-action="write">Write tests…/);
+  assert.doesNotMatch(html, /data-action="close"/);
+  assert.match(testPlanBody(testPlanSnapshot()), /data-action="close">Close…<\/button><pre>\/invar:test-done SHOP-214</);
   assert.match(
     testPlanBody({ ...testPlanSnapshot(), state: "changed after approval" }),
     /<pre>\/invar:test-approve SHOP-214 --reapprove<\/pre>/,

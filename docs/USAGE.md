@@ -1106,6 +1106,29 @@ shown by the path Playwright writes relative to its `testDir`, and the results a
    a test plan approved before Invar recorded the time, give a `warning:` that the age
    cannot be checked, and count as before; `/invar:test-approve SHOP-214 --reapprove`
    records the time.
+7. **`/invar:test-done SHOP-214`** when the tests are written, committed and reviewed, and
+   you have read the last results. It checks the test plan once more, shows the table and
+   the coverage, so that you can copy them into the pull request, deletes `test-plan.md`,
+   `source.md`, `source.ref` and `changes.txt`, and commits the deletion, alone, as
+   `Remove test plan SHOP-214`; push it with the branch. The tests stay, and so does any
+   file of your own in `.invar/tests/SHOP-214/`, which the output names.
+
+   It refuses, and deletes nothing, when the test plan is a draft or changed after its
+   approval, and when the last commit does not hold it as it is now, because git is where it
+   can still be read; `--discard-uncommitted` deletes it anyway. With
+   `--results results/junit.xml` it also refuses unless every test case passed. A draft you
+   give up on is deleted with `git rm`; the refusal gives the command, and says when it
+   deletes text that git holds no copy of.
+
+   `--commit "<message>"`, `-c`, `--no-commit` and `done.commit` work as for `/invar:done`,
+   and `done.test_plan_commit_message` in `invar.yaml` sets the message for every ticket.
+
+   **After it**, `results` and `--refresh` have nothing to read. A later change of the Plan
+   starts a new test plan, with `/invar:test-plan SHOP-214 <PR link>`. Its test cases start
+   at `T1` again, while the old tests are still titled `SHOP-214 T1: …`, so the command lists
+   them and waits: retitle or remove the ones that would be taken for new test cases, then
+   say to go on. If you do not go on, `/invar:test-done SHOP-214` removes the Plan it stored,
+   and says that there was no test plan. The same holds after `--refresh` on a closed ticket.
 
 **How a test is titled.** Every test is titled with the ticket, its test case id, what it
 shows, and exactly the row's `covers`, in the same order, in the last bracket of the title:
@@ -1216,7 +1239,8 @@ it needs `invar` 1.2.0 or later.
   `--reapprove` when the approval no longer holds; in the preview, while an open
   question has no answer, **Approve, accepting N unanswered questions…** adds
   `--accept-open-questions` instead), **Write tests**
-  (`/invar:test-write SHOP-214`, once approved) and **Refresh from PR**
+  (`/invar:test-write SHOP-214`, once approved), **Close** (`/invar:test-done SHOP-214`,
+  once approved: the ticket then leaves the group) and **Refresh from PR**
   (`/invar:test-plan SHOP-214 <link> --refresh`, the link built from the test plan's
   `Source-repository` and `Source-pr`).
 - Click a test plan for its preview: the state (for a stale source, both checksums and
@@ -1230,7 +1254,7 @@ it needs `invar` 1.2.0 or later.
   report from before the approval is marked stale and not counted.
 
 Without Claude Code, the same steps are `invar test-plan source`, `validate`, `approve`,
-`check`, `results` and `diff` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
+`check`, `results`, `diff` and `done` in a terminal ([command reference](COMMANDS.md#commands-for-a-test-repository)).
 The format is [`contracts/formats/test-plan.md`](../contracts/formats/test-plan.md).
 
 ## Commands you may run in a terminal

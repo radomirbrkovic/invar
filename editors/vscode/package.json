@@ -113,6 +113,12 @@
         "icon": "$(edit)"
       },
       {
+        "command": "invar.testDone",
+        "title": "Close Test Plan…",
+        "category": "Invar",
+        "icon": "$(archive)"
+      },
+      {
         "command": "invar.testRefresh",
         "title": "Refresh Test Plan from PR…",
         "category": "Invar",
@@ -255,6 +261,10 @@
           "when": "false"
         },
         {
+          "command": "invar.testDone",
+          "when": "false"
+        },
+        {
           "command": "invar.testRefresh",
           "when": "false"
         },
@@ -306,6 +316,11 @@
           "command": "invar.testWrite",
           "when": "view == invar.plans && viewItem =~ /^testPlan( |$).*\\bwrite\\b/",
           "group": "inline@2"
+        },
+        {
+          "command": "invar.testDone",
+          "when": "view == invar.plans && viewItem =~ /^testPlan( |$).*\\bclose\\b/",
+          "group": "inline@4"
         },
         {
           "command": "invar.testRefresh",

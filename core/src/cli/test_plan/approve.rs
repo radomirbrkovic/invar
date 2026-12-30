@@ -7,7 +7,7 @@ use crate::git;
 use crate::test_plan::Prior;
 use crate::test_plan::approve::{ApproveError, Decision, prepare};
 
-use super::{locate, print_problems, target};
+use super::{locate, print_problems, print_test_plan, target};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -101,20 +101,15 @@ fn approve(args: Args) -> Result<()> {
         ),
         Some(Prior::Draft) | None => {}
     }
-    println!(
-        "Test cases of {} ({shown}) — the tests will be written from these:\n",
-        paths.ticket
+    print_test_plan(
+        &format!(
+            "Test cases of {} ({shown}) — the tests will be written from these:",
+            paths.ticket
+        ),
+        pending.plan(),
+        &pending.coverage_lines(),
+        &pending.coverage_summary(),
     );
-    for line in pending.plan().table().lines() {
-        println!("  {line}");
-    }
-    println!();
-    println!("Coverage of the source Plan:\n");
-    for line in pending.coverage_lines() {
-        println!("  {line}");
-    }
-    println!();
-    println!("{}\n", pending.coverage_summary());
 
     print_questions(&paths.ticket, &shown, pending.questions());
     if pending.nothing_to_accept() {

@@ -70,6 +70,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ["invar.testApprove", "approve"],
         ["invar.testReapprove", "reapprove"],
         ["invar.testWrite", "write"],
+        ["invar.testDone", "close"],
         ["invar.testRefresh", "refresh"],
       ] as const
     ).map(([command, action]: readonly [string, Action]) =>

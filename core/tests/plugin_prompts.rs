@@ -1854,9 +1854,10 @@ fn approve_cannot_be_invoked_by_the_model() {
 /// The skills whose command records the developer's decision, and the command:
 /// the model cannot run any of them (`plan guard` denies it), so each runs
 /// before the model sees the skill, in its ```! block.
-const DEVELOPER_SKILLS: [(&str, &str); 6] = [
+const DEVELOPER_SKILLS: [(&str, &str); 7] = [
     ("skills/approve/SKILL.md", "invar plan approve"),
     ("skills/test-approve/SKILL.md", "invar test-plan approve"),
+    ("skills/test-done/SKILL.md", "invar test-plan done"),
     ("skills/log-approve/SKILL.md", "invar decision approve"),
     ("skills/done/SKILL.md", "invar done"),
     ("skills/relock/SKILL.md", "invar acceptance unlock"),
@@ -4094,6 +4095,60 @@ fn test_approve_is_the_testers_and_starts_nothing() {
             .iter()
             .any(|(file, _)| *file == "skills/test-approve/SKILL.md")
     );
+}
+
+#[test]
+fn test_done_only_shows_the_output_and_leaves_every_step_after_it_to_the_tester() {
+    // each_developer_skill_* hold its block and `disable-model-invocation`.
+    let (_, body) = frontmatter("skills/test-done/SKILL.md");
+    let flat = one_line(&body);
+    for said in [
+        "Show the output above to the tester **as it is**",
+        "Then stop.",
+        "A line starting `removed:`",
+        "A line starting `kept:`",
+        "is the tester's to choose and to run",
+        "never commit the deletion, change the commit or push it",
+        "never delete, rename or edit a test",
+    ] {
+        assert!(flat.contains(said), "no {said:?}");
+    }
+    assert!(!flat.contains("Delegate to"));
+}
+
+#[test]
+fn test_write_names_test_done_after_the_results_and_does_not_start_it() {
+    let (_, body) = frontmatter("skills/test-write/SKILL.md");
+    let flat = one_line(&body);
+    let results = flat.find("`invar test-plan results <TICKET>").unwrap();
+    let close = flat.find("`/invar:test-done <TICKET>` closes").unwrap();
+    assert!(results < close);
+    assert!(flat[close..].contains("Do not start it"));
+}
+
+#[test]
+fn test_plan_stops_for_the_tester_at_earlier_tests_and_at_no_test_plan() {
+    let (_, body) = frontmatter("skills/test-plan/SKILL.md");
+    let flat = one_line(&body);
+    let earlier = flat
+        .find("**If a line starts with `earlier tests:`**, stop for the tester here")
+        .unwrap();
+    assert!(earlier < flat.find("## 4. The draft test plan").unwrap());
+    assert!(flat[earlier..].contains("**only when the tester says so**"));
+    assert!(flat[earlier..].contains("Never retitle, edit or delete a test yourself."));
+    // Both stops name what removes the stored Plan.
+    assert!(
+        flat[earlier..]
+            .contains("If you do not go on, `/invar:test-done <TICKET>` removes the stored Plan.")
+    );
+    // Before the lines that would go on: a refresh of a closed ticket prints `stored:` too.
+    let none = flat.find("**A line starts with `no test plan:`**").unwrap();
+    let previous = flat.find("**A line starts with `previous:`**").unwrap();
+    assert!(none < previous);
+    assert!(flat[none..previous].contains("`/invar:test-done <TICKET>`, which removes"));
+    // The words the command prints.
+    let source = include_str!("../src/cli/test_plan/source.rs");
+    assert!(source.contains("\"earlier tests: ") && source.contains("\"no test plan: "));
 }
 
 #[test]

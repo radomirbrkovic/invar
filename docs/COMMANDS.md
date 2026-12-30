@@ -200,7 +200,9 @@ which writes the draft test plan and runs
 - **Who runs it**: you, the tester.
 - **When**: once the Plan is approved in the application's pull request, and before
   `/invar:done` removes it there. Again with the same link to restore the stored Plan.
-  With `--refresh`, after the Plan was revised and approved again.
+  With `--refresh`, after the Plan was revised and approved again. For a ticket whose test
+  plan was closed, it lists the tests that still carry the old ids and waits for you before
+  the test-designer starts.
 - **Flags**:
   - `--refresh`: fetch the Plan again from the pull request's current head. If it
     changed, [`invar test-plan source --refresh`](#invar-test-plan-source) stores it and
@@ -246,6 +248,24 @@ each test case and how to run them in each `run` place, and it names
   tests.
 - **Writes**: the tests, under `tests.dir`, and the existing test files the test plan
   names. Never the test plan or the stored Plan.
+
+### `/invar:test-done`
+
+In a test repository, close a ticket's test plan: the last step. Runs
+`invar test-plan done`, which checks the approved test plan once more, shows its table and
+coverage, deletes Invar's files of the ticket and commits the deletion, alone. The tests
+stay. Push the commit with the branch. For a ticket with no test plan, it removes the Plan
+that `/invar:test-plan` stored, when one was left.
+
+- **Usage**: `/invar:test-done <ticket> [--results <report>...] [--discard-uncommitted] [-c | --commit <message> | --no-commit]`
+- **Who runs it**: you, the tester; developer-only.
+- **When**: the tests are written, committed and reviewed, and you have read the last
+  results: [`invar test-plan results`](#invar-test-plan-results) needs the test plan, and so
+  does `/invar:test-plan --refresh`. Also when you stop `/invar:test-plan` before a test plan
+  is written, at `earlier tests:` or `no test plan:`.
+- **Flags**: those of [`invar test-plan done`](#invar-test-plan-done), passed through. With
+  no commit flag it commits, unless `invar.yaml` sets `done.commit: false`.
+- **Reads** and **Writes**: as [`invar test-plan done`](#invar-test-plan-done).
 
 ### `/invar:invar`
 
@@ -669,6 +689,12 @@ is given. Prints `stored`, `unchanged`, `restored`, or `refreshed` or `replaced`
 earlier checksum and the new one; then `previous: <repository>#<pr> at <commit>
 (<checksum>)` when the test plan was written for another Plan than the stored one.
 
+For a ticket with no test plan, it also lists the tests under `tests.dir` that already have
+a test case id of the ticket, by file, line and title, after `earlier tests:`: a new test
+plan starts at `T1` again, so an old test can be taken for a new test case. A title in a
+describe block that names the ticket is listed too. With `--refresh`, a `no test plan:` line
+names the command that starts one, and `/invar:test-done`, which removes the stored Plan.
+
 - **Usage**: `invar test-plan source <TICKET> --plan <PATH> --repository <OWNER/REPO> --pr <N> --commit <SHA> [--refresh]`
 - **Who runs it**: `/invar:test-plan`, which fetches the Plan from the application's
   pull request; you.
@@ -684,7 +710,8 @@ earlier checksum and the new one; then `previous: <repository>#<pr> at <commit>
     to draft: `Status: draft` and the approval values emptied, the `Source-` lines and the
     body kept. With the Plan the test plan already names, it prints `unchanged` and writes
     nothing. Under a draft or no test plan it changes nothing.
-- **Reads**: the Plan at `--plan`, and `test-plan.md` for its `Status`.
+- **Reads**: the Plan at `--plan`, and `test-plan.md` for its `Status`; when there is none,
+  `invar.yaml` and the files under `tests.dir`.
 - **Writes**: `.invar/tests/<TICKET>/source.md` and `source.ref`, as a pair; with
   `--refresh`, first the header of `test-plan.md`
   ([`test-plan.md`](../contracts/formats/test-plan.md) §13).
@@ -815,6 +842,53 @@ cannot be checked, and are read as before.
   age that cannot be checked is a `warning:` line; neither changes the exit code.
 - **Reads**: `test-plan.md`, `source.md`, `source.ref`, and the reports.
 - **Writes**: nothing ([`test-plan.md`](../contracts/formats/test-plan.md) §15).
+
+### `invar test-plan done`
+
+Close a ticket's test plan: check it once more, print its table of test cases and what
+covers each id of the Plan, then delete `test-plan.md`, `source.md`, `source.ref` and
+`changes.txt` and stage the deletion, or commit it. The counterpart of
+[`invar done`](#invar-done) in a test repository. No test is changed.
+
+For a ticket with no test plan, it deletes `source.md`, `source.ref` and `changes.txt` when
+any was left, by the same rules for the commit. It checks nothing, needs no
+`--discard-uncommitted`, and says that there was no test plan.
+
+- **Usage**: `invar test-plan done <TICKET> [--results <REPORT>... [--report-root <DIR>]] [--discard-uncommitted] [-c | --commit <MESSAGE> | --no-commit]`
+- **Who runs it**: you, the tester, through `/invar:test-done`, a terminal, or a CI
+  workflow; developer-only.
+- **When**: the tests are written, committed and reviewed, and the results are read.
+- **Flags**:
+  - `--results <REPORT>...`: close only when every test case passed in these JUnit reports,
+    as [`invar test-plan results`](#invar-test-plan-results) reads them; a stale report
+    refuses. Without it, the output says that results were not checked.
+  - `--report-root <DIR>`: the absolute path at which the tests saw this repository.
+  - `--discard-uncommitted`: delete the test plan though the last commit does not hold it as
+    it is now. That text is then lost.
+  - `-c`: commit the deletion, alone, under `done.test_plan_commit_message` (`Remove test
+    plan <TICKET>` by default), even with `done.commit: false`. It takes no value.
+  - `--commit <MESSAGE>`: commit it, alone, under a message of your own.
+  - `--no-commit`: only stage it, even with `done.commit: true`.
+  - None of the three, which exclude each other: `done.commit` in `invar.yaml` decides;
+    without it, `/invar:test-done` commits, and `invar test-plan done` in a terminal or CI
+    only stages.
+  - `--skill`: for the slash command: a refusal is printed on stdout and exits 0, and
+    committing is the default.
+- **Reads**: the ticket's test plan and source files, `invar.yaml` (`done`, `tests`), the
+  files under `tests.dir`, git, and the reports given.
+- **Writes**: deletes those four files, and `.invar/tests/<TICKET>/` when it is then empty;
+  a file of yours in it is kept and named. Stages the deletion; the commit, when one is
+  made. Your hooks and signing apply; nothing is pushed
+  ([`test-plan.md`](../contracts/formats/test-plan.md) §17).
+- **Refuses**, deleting nothing: without a ticket, listing the ones that have a test plan and
+  the ones with only a stored Plan; `--results` for a ticket with no test plan;
+  what [`invar test-plan check`](#invar-test-plan-check) refuses, and for a draft it gives
+  the `git rm` command, and says when that loses text git holds no copy of; a test plan the last commit does not hold as it is now; and to commit
+  where [`invar done`](#invar-done) refuses to: during a merge, rebase, cherry-pick or
+  revert, and, for `/invar:test-done` with no flag and no `done.commit`, on a detached
+  `HEAD`.
+- **Warns** when a test that names the ticket has uncommitted changes, and when a git hook
+  added other files to the commit.
 
 ### `invar test-plan list`
 

@@ -1,10 +1,14 @@
 //! `invar test-plan source <TICKET> --plan <PATH> --repository <owner/repo> --pr <N>
 //! --commit <SHA>` (test-plan.md §13.3).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use crate::format::config;
+use crate::fs::ProjectRoot;
+use crate::test_plan::found::naming_a_test_case;
+use crate::test_plan::how_to_start;
 use crate::test_plan::source::{Origin, Outcome, SourceError, store};
 
 use super::{locate, target};
@@ -38,7 +42,7 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Result<()> {
-    let (_, cwd, paths) = locate(&args.ticket)?;
+    let (root, cwd, paths) = locate(&args.ticket)?;
     let origin = Origin {
         repository: args.repository,
         pr: args.pr,
@@ -89,5 +93,57 @@ pub fn run(args: Args) -> Result<()> {
             previous.repository, previous.pr, previous.commit, previous.checksum
         );
     }
+    if paths.has_no_test_plan() {
+        if args.refresh {
+            println!(
+                "no test plan: {ticket} has none, so there is nothing to refresh. It was closed \
+                 with `/invar:test-done`, or never written; start one with {}, or, if you do \
+                 not go on, remove the stored Plan with `/invar:test-done {ticket}`",
+                how_to_start(&args.ticket),
+                ticket = args.ticket
+            );
+        }
+        earlier_tests(&root, &cwd, &args.ticket);
+    }
     Ok(())
+}
+
+/// Before a new test plan, the tests that already have a test case id of the ticket: a
+/// new `T1` would be taken for theirs (test-plan.md §13.3 step 5). Nothing when there
+/// is none.
+fn earlier_tests(root: &ProjectRoot, cwd: &Path, ticket: &str) {
+    // The Plan is stored; what is wrong with invar.yaml is `validate`'s to refuse.
+    let dir = match config::load(root).map(|loaded| loaded.config.tests) {
+        Ok(Some(Ok(tests))) => tests.dir,
+        _ => {
+            eprintln!(
+                "warning: the tests that already name {ticket} were not looked for: invar.yaml \
+                 has no usable `tests` section"
+            );
+            return;
+        }
+    };
+    let titles = naming_a_test_case(root.path(), &dir, ticket);
+    if titles.is_empty() {
+        return;
+    }
+    println!(
+        "earlier tests: {} under {dir}, in files that name {ticket}, already {} a test case id, \
+         from an earlier test plan. A new one starts at T1 again, so `invar test-plan results` \
+         can take an old test for a new test case, and the e2e-writer can overwrite it:",
+        if titles.len() == 1 {
+            "1 test title".to_owned()
+        } else {
+            format!("{} test titles", titles.len())
+        },
+        if titles.len() == 1 { "has" } else { "have" },
+    );
+    for title in titles {
+        println!(
+            "  {}:{}  {}",
+            target::shown(&root.path().join(&title.place.path), cwd),
+            title.place.line,
+            title.text
+        );
+    }
 }

@@ -8,7 +8,7 @@ import { readFlags } from "./approve";
 import { isHttps, messageBody, page, renderBody } from "./html";
 import { opens } from "./render";
 import { MINIMUM_INVAR, runRender, type Outcome } from "./run";
-import { notShown, runTestPlanRender, type TestPlanOutcome } from "./runTestPlans";
+import { closed, hasNoTestPlan, notShown, runTestPlanRender, type TestPlanOutcome } from "./runTestPlans";
 import { typeTestPlanAction } from "./testPlanCommands";
 import { testPlanBody } from "./testPlanHtml";
 import { opensFile, type TestPlanRender } from "./testPlanRender";
@@ -28,7 +28,7 @@ export interface Preview {
   testPlan: TestPlanOutcome<TestPlanRender> | undefined;
 }
 
-const ACTIONS: readonly Action[] = ["approve", "reapprove", "accept", "write", "refresh"];
+const ACTIONS: readonly Action[] = ["approve", "reapprove", "accept", "write", "close", "refresh"];
 
 export class Previews implements vscode.Disposable {
   private readonly previews = new Map<string, Preview>();
@@ -119,7 +119,9 @@ export class Previews implements vscode.Disposable {
       body =
         outcome.kind === "read"
           ? testPlanBody(outcome.value)
-          : (({ title, detail }) => messageBody(title, detail))(notShown(outcome, whoFound(found)));
+          : (({ title, detail }) => messageBody(title, detail))(
+              hasNoTestPlan(outcome) ? closed(preview.target.ticket) : notShown(outcome, whoFound(found)),
+            );
     } else {
       const outcome = await runRender(found.binary, preview.folder.uri.fsPath, preview.target.spec, results(preview.folder));
       preview.outcome = outcome;

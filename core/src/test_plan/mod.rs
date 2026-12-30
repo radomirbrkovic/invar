@@ -8,8 +8,9 @@
 
 pub mod approve;
 pub mod check;
-mod coverage;
+pub mod coverage;
 pub mod diff;
+pub mod done;
 pub mod found;
 pub mod render;
 pub mod results;
@@ -60,6 +61,70 @@ impl Paths {
             dir,
         })
     }
+}
+
+impl Paths {
+    /// The files Invar writes in the ticket's directory, and the only ones `done`
+    /// deletes (§17): the test plan first.
+    pub fn own(&self) -> [&Path; 4] {
+        [
+            &self.test_plan,
+            &self.source,
+            &self.source_ref,
+            &self.changes,
+        ]
+    }
+
+    /// Of [`own`](Self::own), the files that are nothing without a test plan: the stored
+    /// Plan, where it was read, and what changed in it.
+    pub fn stored(&self) -> [&Path; 3] {
+        [&self.source, &self.source_ref, &self.changes]
+    }
+
+    /// Whether there is no test plan, and a stored Plan was left: `source` stored one, and
+    /// no test plan was written from it (§17.4).
+    pub fn has_only_stored(&self) -> bool {
+        self.has_no_test_plan()
+            && self
+                .stored()
+                .iter()
+                .any(|path| path.symlink_metadata().is_ok())
+    }
+
+    /// Whether there is no test plan: never written, or closed (§17).
+    pub fn has_no_test_plan(&self) -> bool {
+        self.test_plan
+            .symlink_metadata()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+    }
+}
+
+/// The command that starts a test plan for `ticket`.
+pub fn how_to_start(ticket: &str) -> String {
+    format!("`/invar:test-plan {ticket} <PR link>`")
+}
+
+/// The tickets that have a test plan under `.invar/tests/`, in order.
+pub fn tickets(root: &ProjectRoot) -> Vec<String> {
+    tickets_where(root, |paths| paths.test_plan.is_file())
+}
+
+/// The tickets under `.invar/tests/` with stored files and no test plan, in order.
+pub fn tickets_with_only_stored(root: &ProjectRoot) -> Vec<String> {
+    tickets_where(root, Paths::has_only_stored)
+}
+
+fn tickets_where(root: &ProjectRoot, which: impl Fn(&Paths) -> bool) -> Vec<String> {
+    let mut tickets: Vec<String> = std::fs::read_dir(root.path().join(TESTS_DIR))
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .filter(|name| Paths::of(root, name).is_ok_and(|paths| which(&paths)))
+                .collect()
+        })
+        .unwrap_or_default();
+    tickets.sort();
+    tickets
 }
 
 /// A ticket argument that is not a ticket id.

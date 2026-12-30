@@ -122,7 +122,7 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
     |---|---|
     | `draft`, no problem | **Approve**: `/invar:test-approve <TICKET>`; in the preview, while an open question has no answer, **Approve, accepting N unanswered questions**: `/invar:test-approve <TICKET> --accept-open-questions` |
     | `changed after approval`, `approved without its values` | **Approve again**: `/invar:test-approve <TICKET> --reapprove`, with `--accept-open-questions` in the preview as above |
-    | `approved` | **Write tests**: `/invar:test-write <TICKET>` |
+    | `approved` | **Write tests**: `/invar:test-write <TICKET>`; **Close**, once the tests are committed and reviewed: `/invar:test-done <TICKET>` |
     | every state | **Refresh from PR**: `/invar:test-plan <TICKET> <link> --refresh` |
 
     The link is built from the test plan's own `Source-repository` and
@@ -138,7 +138,8 @@ Works in VS Code, Cursor and other VS Code forks (from Open VSX).
     written. A title is found by a text search under `tests.dir` and in the
     file a row extends, by the rule `invar test-plan results` matches a test
     with: the ticket, one test case id, and the row's covers in the last
-    bracket, on one line. Files over 1 MiB are not searched.
+    bracket, on one line. Files over 1 MiB are not searched. Once the test plan
+    is closed, the ticket leaves the group, and an open preview says it was closed.
   - **Results**: with `invar.testResults` set, each test case of an approved
     test plan shows `passed`, `failed`, `not run (skipped)`,
     `not run (no test)` or `several`, as `invar test-plan results` reads the

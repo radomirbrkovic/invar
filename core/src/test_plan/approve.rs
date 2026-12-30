@@ -5,11 +5,10 @@ use std::path::PathBuf;
 
 use crate::diagnostics::Diagnostics;
 use crate::format::config::Config;
-use crate::format::test_plan::exclusion::{KINDS, kind_of};
-use crate::format::test_plan::{PlanRef, Question, RowId, TestPlan};
+use crate::format::test_plan::{PlanRef, Question, TestPlan};
 use crate::fs::ProjectRoot;
 
-use super::coverage::{Standing, standings};
+use super::coverage::{self, Standing, standings};
 use super::validate::{Report, exclusions, validate};
 use super::{Paths, Prior, Problems, classify, read_text};
 
@@ -149,75 +148,19 @@ impl Pending {
         self.replaces.as_ref()
     }
 
-    /// One line per criterion, case and transition of the source Plan, in Plan order,
-    /// with what covers it or the reason it is excluded (§5.3 step 4).
+    /// [`coverage::lines`] of this test plan (§5.3 step 4).
     pub fn coverage_lines(&self) -> Vec<String> {
-        let width = self
-            .standings
-            .iter()
-            .map(|(id, _)| id.to_string().len())
-            .max()
-            .unwrap_or(0);
-        self.standings
-            .iter()
-            .map(|(id, standing)| {
-                let id = format!("{:width$}", id.to_string());
-                match standing {
-                    Standing::Covered(by) => format!("{id}  {}", by.join(", ")),
-                    Standing::Excluded(reason) => format!("{id}  excluded: {reason}"),
-                    // `prepare` refuses a test plan that leaves an id neither.
-                    Standing::Neither => format!("{id}  NOT COVERED"),
-                }
-            })
-            .collect()
+        coverage::lines(&self.standings)
     }
 
-    /// `Coverage: <n> ids covered, <m> excluded (<k> <kind>, …)`: the ids of the source Plan
-    /// by how they stand, the excluded ones by the kind of their reason, in the order of
-    /// the list (§5.3 step 4, *from 1.6.0*).
+    /// [`coverage::summary_line`] of this test plan (§5.3 step 4, *from 1.6.0*).
     pub fn coverage_summary(&self) -> String {
-        let covered = self
-            .standings
-            .iter()
-            .filter(|(_, standing)| matches!(standing, Standing::Covered(_)))
-            .count();
-        let reasons: Vec<&str> = self
-            .standings
-            .iter()
-            .filter_map(|(_, standing)| match standing {
-                Standing::Excluded(reason) => Some(reason.as_str()),
-                _ => None,
-            })
-            .collect();
-        let ids = if covered == 1 { "id" } else { "ids" };
-        let mut line = format!(
-            "Coverage: {covered} {ids} covered, {} excluded",
-            reasons.len()
-        );
-        let by_kind: Vec<String> = KINDS
-            .iter()
-            .filter_map(|kind| {
-                let count = reasons
-                    .iter()
-                    .filter(|reason| kind_of(reason).ok() == Some(*kind))
-                    .count();
-                (count > 0).then(|| format!("{count} {kind}"))
-            })
-            .collect();
-        if !by_kind.is_empty() {
-            line.push_str(&format!(" ({})", by_kind.join(", ")));
-        }
-        line
+        coverage::summary_line(&self.standings)
     }
 
-    /// Whether the table has no test case: only rows with id `-` and retired rows (§5.3,
-    /// *from 1.6.0*).
+    /// Whether the table has no test case (§5.3, *from 1.6.0*).
     pub fn has_no_test_case(&self) -> bool {
-        !self
-            .plan
-            .rows()
-            .iter()
-            .any(|row| matches!(row.id, RowId::Test(_)))
+        coverage::has_no_test_case(&self.plan)
     }
 
     /// Check the approver, the date and the time before anything is shown.
