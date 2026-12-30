@@ -72,6 +72,11 @@ No hook approves a Plan, records a decision, unlocks a test or closes a cycle.
   snippet that finds the ticket's Plan under `.invar/plans/`; it only reads and
   prints. `/invar:comments` reads the pull request with `gh api`, and posts a reply
   only after you approve its exact text.
+- **Slash commands for a tester**, in a test repository: `/invar:test-approve` and
+  `/invar:test-done` record a person's decision, approving a test plan and closing it.
+  Only you can run them, and the hook denies the model the commands behind them.
+  `/invar:test-plan` and `/invar:test-write` each start one agent, which writes the draft
+  test plan or the tests.
 
 ### Files it writes or changes in your project
 
@@ -112,16 +117,27 @@ During a cycle:
   that file; with neither it only prints;
 - `/invar:done` deletes the Plan directory and commits that deletion.
 
+In a test repository, where a tester plans a ticket's end-to-end tests:
+
+- `/invar:test-plan` stores the application's approved Plan as `source.md` and
+  `source.ref` in `.invar/tests/<TICKET>/`, with `--refresh` also `changes.txt`,
+  and the test-designer writes the draft `test-plan.md` beside them;
+- `/invar:test-approve` writes the approval into the header of `test-plan.md`;
+- `/invar:test-write` has the e2e-writer write the tests under `tests.dir`;
+- `/invar:test-done` deletes those four files, and the ticket's directory when
+  nothing else is in it, and commits that deletion. It never touches a test.
+
 ### Git commands
 
 Invar runs `git` as an external program. To read: `rev-parse`, `config
 user.name`, `var GIT_COMMITTER_IDENT`, `status`, `symbolic-ref`, `ls-files`,
 `ls-tree`, `cat-file`, `diff`, `diff-tree` and `merge-base`. It changes the repository only
-in `invar done` (`/invar:done`): it stages the deletion of the Plan directory
-with `git rm -r --cached`, and commits that deletion alone, with
-`git commit --only`. `/invar:done` commits unless you pass `--no-commit` or
-`invar.yaml` sets `done.commit: false`; `invar done` in a terminal or CI commits
-only with `-c`, `--commit <message>` or `done.commit: true`. It never pushes, fetches or rewrites history, and never
+in `invar done` (`/invar:done`) and, in a test repository, `invar test-plan done`
+(`/invar:test-done`): it stages the deletion of the Plan directory, or of the
+ticket's test plan files, with `git rm -r --cached`, and commits that deletion
+alone, with `git commit --only`. The two slash commands commit unless you pass
+`--no-commit` or `invar.yaml` sets `done.commit: false`; the same commands in a
+terminal or CI commit only with `-c`, `--commit <message>` or `done.commit: true`. It never pushes, fetches or rewrites history, and never
 bypasses your git hooks or signing.
 
 ### Your test command

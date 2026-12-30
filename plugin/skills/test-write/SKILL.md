@@ -30,7 +30,9 @@ When it answers:
   - If its first line starts with `ok:`, show the e2e-writer's answer as it is: the file
     of each test case, and under `Run:` how to run them in each place. Then say: *"Once
     they have run, `invar test-plan results <TICKET> --results <the JUnit report of the
-    run>` says which test cases passed."*
+    run>` says which test cases passed."* Then name the last step: *"When the tests are
+    committed and reviewed, and you have read the results, `/invar:test-done <TICKET>`
+    closes the test plan."* Do not start it: closing is the tester's.
   - Otherwise, show the check's output and say the test plan changed while the tests were
     written: the tests may not be the approved ones.
 

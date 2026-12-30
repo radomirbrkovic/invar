@@ -29,6 +29,10 @@ plugin/
 ├── skills/log/SKILL.md          /invar:log — drafts the decision entry
 ├── skills/log-approve/SKILL.md  /invar:log-approve — the developer records it
 ├── skills/done/SKILL.md         /invar:done — the developer closes the cycle
+├── skills/test-plan/SKILL.md    /invar:test-plan — in a test repository, the draft test plan
+├── skills/test-approve/SKILL.md /invar:test-approve — the tester's gate
+├── skills/test-write/SKILL.md   /invar:test-write — the tests, from the approved test plan
+├── skills/test-done/SKILL.md    /invar:test-done — the tester closes the test plan
 ├── skills/skip/SKILL.md         /invar:skip — the developer signs a skip of the cycle
 ├── skills/config-accept/SKILL.md /invar:config-accept — the developer signs a weakened check
 ├── bin/invar                    the launcher: picks invar-<os>-<arch> and runs it
