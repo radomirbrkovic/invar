@@ -75,6 +75,7 @@ fn contract_10_1_a_project() {
             done: Done {
                 commit: Some(true),
                 commit_message: "chore: remove the Plan of {ticket}".to_owned(),
+                test_plan_commit_message: "Remove test plan {ticket}".to_owned(),
                 pr_body: PrBody::File,
             },
             acceptance: None,
@@ -272,6 +273,33 @@ fn done_commit_and_its_message_are_read() {
         .done;
     assert_eq!(done.commit, None);
     assert_eq!(done.message_for("SHOP-214"), "Close the cycle");
+}
+
+#[test]
+fn the_test_plans_commit_message_follows_the_rules_of_the_plans() {
+    let absent = read("done:\n  commit_message: Close the cycle\n")
+        .config
+        .done;
+    assert_eq!(
+        absent.test_plan_message_for("SHOP-214"),
+        "Remove test plan SHOP-214"
+    );
+    let done = read("done:\n  test_plan_commit_message: \"  chore({ticket}): close  \"\n")
+        .config
+        .done;
+    assert_eq!(
+        done.test_plan_message_for("SHOP-214"),
+        "chore(SHOP-214): close"
+    );
+    assert_eq!(done.message_for("SHOP-214"), "Remove plan SHOP-214");
+    for value in ["\"\"", "\"   \"", "\"first\\nsecond\""] {
+        let message = reject(&format!("done:\n  test_plan_commit_message: {value}\n"));
+        assert!(
+            message.contains("`done.test_plan_commit_message`")
+                && message.contains("one non-empty line"),
+            "{value}: {message}"
+        );
+    }
 }
 
 #[test]

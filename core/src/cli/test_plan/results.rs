@@ -1,16 +1,17 @@
 //! `invar test-plan results <TICKET> --results <REPORT>...`: each test case of an approved
 //! test plan, passed or not, in the team's own JUnit reports (test-plan.md §15).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Result, bail};
 
 use crate::acceptance::results::resolve;
 use crate::test_plan::check::{Refusal, check};
-use crate::test_plan::results::{self, Approval, Reports};
+use crate::test_plan::how_to_start;
+use crate::test_plan::results::{self, Reports};
 
-use super::{locate, print_problems};
+use super::{locate, print_problems, target};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -31,13 +32,15 @@ pub struct Args {
 
 pub fn run(args: Args) -> Result<ExitCode> {
     let (root, cwd, paths) = locate(&args.ticket)?;
-    if let Some(dir) = &args.report_root
-        && !dir.is_absolute()
-    {
+    let reports = reports(&cwd, &args.results, args.report_root)?;
+    if paths.has_no_test_plan() {
         bail!(
-            "`--report-root {}` is not an absolute path; give the repository root as the \
-             tests saw it, such as `/project`",
-            dir.display()
+            "there is no test plan for {}: `{}` does not exist. It was closed with \
+             `/invar:test-done`, or never written, and results are read against its test \
+             cases. Start one with {}",
+            paths.ticket,
+            target::shown(&paths.test_plan, &cwd),
+            how_to_start(&paths.ticket)
         );
     }
     let passed = match check(&paths) {
@@ -48,21 +51,7 @@ pub fn run(args: Args) -> Result<ExitCode> {
         }
         Err(refusal) => return Err(refusal.into()),
     };
-    let reports = Reports {
-        paths: args
-            .results
-            .iter()
-            .map(|path| resolve(&cwd, path))
-            .collect(),
-        report_root: args.report_root,
-    };
-    let read = results::read(root.path(), &reports)?;
-    let approval = Approval {
-        at: &passed.at,
-        time: passed.plan.header().approved_time.as_deref(),
-        source: &passed.source,
-    };
-    let report = results::report(&paths.ticket, passed.plan.rows(), &read, approval);
+    let report = results::of(root.path(), &paths.ticket, &passed, &reports)?;
     for line in &report.lines {
         println!("{line}");
     }
@@ -76,5 +65,26 @@ pub fn run(args: Args) -> Result<ExitCode> {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    })
+}
+
+/// The reports `--results` and `--report-root` name, relative to `cwd`.
+pub(super) fn reports(
+    cwd: &Path,
+    paths: &[PathBuf],
+    report_root: Option<PathBuf>,
+) -> Result<Reports> {
+    if let Some(dir) = &report_root
+        && !dir.is_absolute()
+    {
+        bail!(
+            "`--report-root {}` is not an absolute path; give the repository root as the \
+             tests saw it, such as `/project`",
+            dir.display()
+        );
+    }
+    Ok(Reports {
+        paths: paths.iter().map(|path| resolve(cwd, path)).collect(),
+        report_root,
     })
 }

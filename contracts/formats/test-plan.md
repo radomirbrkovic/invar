@@ -1,6 +1,6 @@
 # Contract: the test plan
 
-**Version:** 1.6.0 — the kind of an exclusion, and a test plan with no test case; see §11
+**Version:** 1.7.0 — closing a test plan with `invar test-plan done`; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)).
 **Implements:** #229 (the format of a test plan, and the `tests` section of
@@ -10,7 +10,7 @@ criteria, cases and transitions, what counts as content, the placeholders) and
 **Read by:** the core (`invar test-plan source`, `validate`, `approve` and `check`, and
 `invar plan guard`, #230; `invar test-plan results`, §15, #232; `invar test-plan source
 --refresh` and `invar test-plan diff`, §13.3 and §16, #233; `invar test-plan render` and
-`list`, `test-plan-render.md`, #235), the agents that write a test plan and its tests (as prose, #231), any later
+`list`, `test-plan-render.md`, #235; `invar test-plan done`, §17, #281), the agents that write a test plan and its tests (as prose, #231), any later
 reimplementation
 
 > Changing this file is a **public-contract change** (§14.3). It is made deliberately, in
@@ -903,6 +903,30 @@ now says `no test case to check` in its summary line and in a warning, and never
 Its exit code stays 0, as §15 says: nothing failed, and the warning and the summary carry
 the fact. A script that must fail on it reads the summary.
 
+**D-35 — A test plan is closed by deleting it, and only what git still holds is deleted**
+(1.7.0, #281). The test plan and the copy of the Plan are working files, as the Plan is in the
+application: kept after the ticket is finished, the copy reads as current and nobody keeps it
+so. What stays is the tests. So `done` deletes, and does not archive or mark. git's history
+is where a closed test plan is read again, and this is why the last commit must hold the text
+that is deleted, whatever is done with the deletion: `--no-commit` and a project outside git
+lose it just the same. `--discard-uncommitted` says so in its name. The table and the
+coverage are printed for the case git does not cover: after a squash merge, no commit of the
+main branch may hold the test plan.
+
+It deletes four files by their exact paths, and commits those paths. `invar done` commits a
+whole Plan directory, which holds only Invar's files; a tester may keep notes beside a test
+plan, and a commit of the directory would take in their uncommitted edits. The ticket is
+always given: a test repository's branch often serves several tickets, and a wrong guess
+deletes. Without `--results` it closes all the same and says that no results were checked:
+the reports often live in CI, and the tester has read them there.
+
+**D-36 — Tests of an earlier test plan are listed before a new one is written** (1.7.0,
+#281). The ids of a new test plan start at `T1` (§6.4), and `results` (§15) and the
+e2e-writer find a test by the ticket and the id. A test of the closed one can therefore be
+counted for a new test case, or be overwritten. Going on from the last id would need the
+closed test plan, which is gone, and a rule for tests someone retitled. Whether an old test is
+still needed is the tester's to say, so `source` lists them and refuses nothing.
+
 ## 10. Open questions
 
 **OQ-1 — Signed test plan approvals.** A test plan approval writes no `Approval-id` and no
@@ -924,6 +948,24 @@ sets `Status: draft` again when the source Plan changed after the test plan was 
 (§13.3, D-18), and `invar test-plan diff` says what changed (§16).
 
 ## 11. Version history
+
+**1.7.0 — closing a test plan (#281).**
+
+- New §17: `invar test-plan done` deletes `test-plan.md`, `source.md`, `source.ref` and
+  `changes.txt` of a ticket, stages the deletion, and commits it alone when a flag,
+  `done.commit` or the slash command says so. New D-35.
+- §13.3: when the ticket has no test plan, `source` lists the tests that already name it with
+  a test case id, on an `earlier tests:` line (D-36); with `--refresh` it also says that there
+  is `no test plan:` to refresh, and names the command that starts one.
+- §15: `results` for a ticket with no test plan names that command too.
+- §14: the guard denies an agent `invar test-plan done`.
+
+**Why:** the flow in a test repository had no end: every finished ticket left its test plan
+and a copy of a Plan the application had already deleted (#281).
+
+**Compatibility:** no key, value or valid file changes. `source` prints more lines after the
+ones it had, only for a ticket with no test plan; `results` for such a ticket still exits 1,
+with one `error:` on stderr instead of the list of problems on stdout.
 
 **1.6.0 — the kind of an exclusion, and a test plan with no test case (#268).**
 
@@ -1186,11 +1228,24 @@ reaches no network; the command checks it and stores it. In order:
    draft byte for byte, and `--refresh` refuses it too.
 
    Under a draft test plan, or none, `--refresh` changes nothing: the pair is stored or
-   replaced as without it.
+   replaced as without it. Under none, the output says so (step 5).
 4. **Write** `source.md` and `source.ref` as a pair: both are written to temporary files
    first, then put in place, `source.md` first; if the second cannot be, the first is put
    back as it was. Whatever is left, a pair that disagrees is refused by its readers
    (§13.2 rule 4).
+
+5. **The tests of an earlier test plan** (*new in 1.7.0*, D-36). When the ticket has no
+   `test-plan.md`, never written or closed (§17), whatever step 4 did, the last lines are:
+   - with `--refresh`, `no test plan: <TICKET> has none, …`, naming
+     `/invar:test-plan <TICKET> <PR link>`;
+   - when a file under `tests.dir` has a line that names the ticket (`test-results.md` §4.4)
+     and a test case id `T<n>` (§4.3 there), `earlier tests: …` with their number, then two
+     spaces and `<path>:<line>  <title>` for each, by file. The title is the line from the
+     ticket to its last `]`. Files are searched as `test-plan-render.md` §5.3 searches them:
+     as text, whatever the language. A line that names only `AC1.T3` names no test case.
+
+   They refuse nothing. Without a usable `tests` section the search is not made, and a
+   warning says so.
 
 If the test plan cannot be returned to draft, nothing is written. If the pair cannot be
 written after it was, the draft stays, with the pair it was approved for: consistent, since
@@ -1243,6 +1298,8 @@ boundary: a `Write` or `Edit` hook never sees a file changed through the shell, 
 - **A shell command that runs `invar test-plan approve`**: approving a test plan is the
   tester's decision, made from their own terminal. The command is developer-only, as
   `invar plan approve` is.
+- **A shell command that runs `invar test-plan done`**, with any flag (*new in 1.7.0*):
+  closing a test plan is the tester's decision too, as `invar done` is the developer's (§17).
 
 ## 15. What `invar test-plan results` reports
 
@@ -1252,7 +1309,8 @@ JUnit reports. It is the tester's report: nothing in the application repository 
 waits for it.
 
 **1. The test plan.** Everything `check` passes (§5.4), or it refuses as `check` does, and
-reads no report.
+reads no report. When there is no test plan, the refusal names `/invar:test-plan <TICKET>
+<PR link>`, which starts one (*from 1.7.0*).
 
 **2. The reports.** Every report is read by `test-results.md` §2.4, without `file` required,
 with `--report-root` as §3.1 says, and its time by its §2.5. A report that cannot be read is
@@ -1426,6 +1484,66 @@ it, the removed ids included: `covered by T1, T2`, ``excluded by a `-` row: <rea
 
 0 whenever it printed what changed, `changes.txt`, nothing to compare, or not available:
 differences are what a refresh is for. A refusal is an `error: …` on stderr, and exits 1.
+
+## 17. What `invar test-plan done` deletes
+
+*New in 1.7.0* (#281, D-35).
+
+```
+invar test-plan done <TICKET> [--results <REPORT>... [--report-root <DIR>]]
+                     [--discard-uncommitted] [-c | --commit <MESSAGE> | --no-commit]
+```
+
+The tester's last step, when the tests are written, committed and reviewed. `<TICKET>` is
+required and never read from the branch; without it the command is refused and lists the
+tickets that have a test plan.
+
+### 17.1 What refuses it
+
+In this order, each with nothing deleted:
+
+1. **There is no test plan** for the ticket, or **everything `check` refuses** (§5.4), in its
+   words. For a draft, the message also gives the `git rm` command that gives it up, for the
+   files git tracks, and names the ones it does not.
+2. **The last commit does not hold the test plan's current text**: `test-plan.md` at `HEAD` is
+   absent, or differs in more than line endings (CRLF and LF are the same here). Also with
+   `--no-commit`, and outside a git repository. `--discard-uncommitted` deletes it anyway.
+3. **With `--results`**, a report cannot be read, or not every test case is `passed`, by the
+   rules of §15: a stale report refuses too. A test plan with no test case is a warning, as
+   there.
+4. **What stops the commit**, when one is to be made: the rules of `invar-yaml.md` §3.5, for
+   an empty message, a merge, rebase, cherry-pick or revert in progress, no git repository,
+   and a detached `HEAD`.
+
+### 17.2 What it does
+
+1. Deletes `test-plan.md`, `source.md`, `source.ref` and `changes.txt`, those that are there.
+   If one cannot be deleted, the others are put back.
+2. Removes `.invar/tests/<TICKET>/` when it is then empty. Anything else in it is kept, and
+   named on a `kept:` line.
+3. Stages the deletion of those four paths.
+4. Commits it when `invar-yaml.md` §3.5 says so, under `done.test_plan_commit_message`: only
+   the deletion of those of the four the last commit held. Anything else, a tracked and
+   modified file in the same directory included, stays as it was. Hooks, signing and identity
+   apply, and nothing is pushed. When git refuses the commit, the deletion stays staged and
+   the message gives the command that finishes it.
+
+No test is deleted, renamed or edited.
+
+### 17.3 What it prints
+
+In this order: the table of test cases and what covers each id, as `approve` prints them
+(§5.3 step 4); the lines of `results`, or that results were not checked; the warnings; a
+`kept:` line when there is one; and last a line that starts with `removed:` and says what
+happened to the deletion, with the commit's abbreviated name and message.
+
+It warns, and refuses nothing, when a file under `tests.dir` that names the ticket has
+uncommitted changes, when a hook added anything to the commit but the deletion of those
+files, and when the test plan has no test case.
+
+With `--skill`, the flag `/invar:test-done` passes, warnings are on stdout, and every
+refusal, a command line that is not valid included, is printed there as `error: …` with exit
+code 0.
 
 ## 12. Examples
 

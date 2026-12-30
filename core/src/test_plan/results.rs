@@ -21,6 +21,8 @@ use crate::format::junit::{
 };
 use crate::format::test_plan::{PlanRef, Row, RowId, Source, parse_covers};
 
+use super::check::Passed;
+
 /// Under this gap between a stale report and the approval, the `stale report:` line
 /// suggests the clocks (D-26): a CI clock a few minutes behind the tester's dates a run
 /// made just after the approval before it.
@@ -250,6 +252,23 @@ pub struct Rows {
     pub reports: Vec<Dated>,
     /// Every test case passed, and no report is stale.
     pub all_passed: bool,
+}
+
+/// The report of a test plan that passed `check`, read from `reports`: what `results`
+/// prints, and what `done` asks with `--results`.
+pub fn of(
+    root: &Path,
+    ticket: &str,
+    passed: &Passed,
+    reports: &Reports,
+) -> Result<Report, ReportError> {
+    let read = read(root, reports)?;
+    let approval = Approval {
+        at: &passed.at,
+        time: passed.plan.header().approved_time.as_deref(),
+        source: &passed.source,
+    };
+    Ok(report(ticket, passed.plan.rows(), &read, approval))
 }
 
 /// The report of `ticket`'s test case rows against `reports`.

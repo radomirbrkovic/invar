@@ -1,6 +1,6 @@
 # Contract: `invar.yaml`
 
-**Version:** 2.15.0 — `/invar:done` commits by default; see §11
+**Version:** 2.16.0 — `done.test_plan_commit_message`; see §11
 **Status:** stable
 **Stability:** frozen for Invar 1.0: a change only adds, under "an absent key means the previous behavior" ([the rule](README.md#stability-from-invar-10)), with one
 recorded exception since, for the slash command `/invar:done` only (D-34).
@@ -60,6 +60,7 @@ later milestone is read by this one without failing and without noise.
 | `context.binding_limit` | integer | `9000` | Character ceiling for `invar context show --binding` (M1-14) |
 | `done.commit` | bool | none: `/invar:done` commits, `invar done` in a terminal or CI does not | Whether the deletion of the Plan is committed when no flag says so; see §3.5 |
 | `done.commit_message` | string | `Remove plan {ticket}` | The message of that commit; `{ticket}` is replaced by the Plan's ticket id |
+| `done.test_plan_commit_message` | string | `Remove test plan {ticket}` | The message of the commit `invar test-plan done` makes; see §3.5 |
 | `done.pr_body` | string: `file`, `print` or `off` | `file` | What the protocol skill does with the PR description before `invar done`, through `invar pr-body --as-configured`; see §3.12 |
 | `acceptance.required` | bool | `true` when the section is present | The default of `plan approve` for whether a ticket needs acceptance tests; see §3.6 |
 | `acceptance.style` | string | `integration` | The kind of acceptance tests; `integration` is the only value |
@@ -195,6 +196,14 @@ whitespace is removed (it is removed). `{ticket}` may appear any number of
 times, or not at all. A message that starts with a YAML indicator or contains
 `: ` must be quoted: `commit_message: "chore: remove the Plan of {ticket}"`.
 The key applies only when a commit is made; set alone, it changes nothing.
+
+**`invar test-plan done`** (*since 2.16.0*, `test-plan.md` §17), which closes a ticket's test
+plan in a test repository, follows the same table, `done.commit` included, with
+`/invar:test-done` for `/invar:done`. Its message is `done.test_plan_commit_message`,
+`Remove test plan {ticket}` by default, by the rules of `done.commit_message`; it never uses
+`done.commit_message`, nor `invar done` this key. What refuses the commit is the same. Only
+the deletion of the test plan's files goes into it. Outside a git repository and on a file no
+commit holds, the command itself refuses first (`test-plan.md` §17.1).
 
 ### 3.6 The `acceptance` section
 
@@ -1383,6 +1392,20 @@ done:
 `file` (D-33). To turn the step off, write `off`.
 
 ## 11. Version history
+
+**2.16.0 — `done.test_plan_commit_message` (#281).**
+
+- §3, §3.5: a new key, the message of the commit `invar test-plan done` makes,
+  `Remove test plan {ticket}` by default. `done.commit` decides for that command as it does
+  for `invar done`.
+
+**Why:** a test repository closes a test plan as an application closes a cycle, and a commit
+hook of the project may refuse the default message (#281). It is a key of its own because the
+two messages name different things, and one repository can hold both.
+
+**Compatibility:** absent means the default message, for a command that did not exist before.
+A value that is not one non-empty line is an error, as for `done.commit_message`; until 2.16.0
+the key was unknown, and gave a warning whatever it held.
 
 **2.15.0 — `/invar:done` commits by default, and `-c` (#280).**
 

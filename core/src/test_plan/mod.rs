@@ -8,8 +8,9 @@
 
 pub mod approve;
 pub mod check;
-mod coverage;
+pub mod coverage;
 pub mod diff;
+pub mod done;
 pub mod found;
 pub mod render;
 pub mod results;
@@ -60,6 +61,45 @@ impl Paths {
             dir,
         })
     }
+}
+
+impl Paths {
+    /// The files Invar writes in the ticket's directory, and the only ones `done`
+    /// deletes (§17): the test plan first.
+    pub fn own(&self) -> [&Path; 4] {
+        [
+            &self.test_plan,
+            &self.source,
+            &self.source_ref,
+            &self.changes,
+        ]
+    }
+
+    /// Whether there is no test plan: never written, or closed (§17).
+    pub fn has_no_test_plan(&self) -> bool {
+        self.test_plan
+            .symlink_metadata()
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+    }
+}
+
+/// The command that starts a test plan for `ticket`.
+pub fn how_to_start(ticket: &str) -> String {
+    format!("`/invar:test-plan {ticket} <PR link>`")
+}
+
+/// The tickets that have a test plan under `.invar/tests/`, in order.
+pub fn tickets(root: &ProjectRoot) -> Vec<String> {
+    let mut tickets: Vec<String> = std::fs::read_dir(root.path().join(TESTS_DIR))
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .filter(|name| Paths::of(root, name).is_ok_and(|paths| paths.test_plan.is_file()))
+                .collect()
+        })
+        .unwrap_or_default();
+    tickets.sort();
+    tickets
 }
 
 /// A ticket argument that is not a ticket id.

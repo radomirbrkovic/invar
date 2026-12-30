@@ -4,7 +4,7 @@
 //! authority; section numbers below (`§3.4`, `D-2`) point into it.
 //!
 //! The core reads `review.offer`, `review.test_paths`, `git.base_branch`,
-//! `context.binding_limit`, `done.commit`, `done.commit_message`, `done.pr_body`, the `approval`
+//! `context.binding_limit`, `done.commit`, `done.commit_message`, `done.test_plan_commit_message`, `done.pr_body`, the `approval`
 //! section, the `acceptance` section, `cycle.required_paths` and the `tests` section. Everything else in a config
 //! is either a key of a later milestone or a retired one, ignored silently (contract §5),
 //! or an unknown key, which produces a [`Warning`] and never a failure (§6) — a
@@ -49,11 +49,14 @@ pub const MAX_BINDING_LIMIT: usize = 10_000;
 /// Plan's ticket id.
 pub const DEFAULT_DONE_COMMIT_MESSAGE: &str = "Remove plan {ticket}";
 
+/// Default for `done.test_plan_commit_message` (§3.5).
+pub const DEFAULT_TEST_PLAN_COMMIT_MESSAGE: &str = "Remove test plan {ticket}";
+
 /// Default for `approval.commit_message` (§3.7).
 pub const DEFAULT_APPROVAL_COMMIT_MESSAGE: &str = "Approve plan {ticket}";
 
-/// The placeholder `done.commit_message` and `approval.commit_message` may
-/// contain (§3.5, §3.7).
+/// The placeholder `done.commit_message`, `done.test_plan_commit_message` and
+/// `approval.commit_message` may contain (§3.5, §3.7).
 pub const TICKET_PLACEHOLDER: &str = "{ticket}";
 
 /// The placeholder in `acceptance.run` for the report's path (§3.6).
@@ -188,6 +191,9 @@ pub struct Done {
     /// `done.commit_message` — the message of that commit, with `{ticket}`
     /// replaced by the Plan's ticket id. One non-empty line.
     pub commit_message: String,
+    /// `done.test_plan_commit_message` — the message of the commit `invar test-plan
+    /// done` makes, by the same rules.
+    pub test_plan_commit_message: String,
     /// `done.pr_body` — what `invar pr-body --as-configured` does (§3.12).
     pub pr_body: PrBody,
 }
@@ -229,6 +235,12 @@ impl Done {
     pub fn message_for(&self, ticket: &str) -> String {
         self.commit_message.replace(TICKET_PLACEHOLDER, ticket)
     }
+
+    /// The commit message for the test plan of `ticket`.
+    pub fn test_plan_message_for(&self, ticket: &str) -> String {
+        self.test_plan_commit_message
+            .replace(TICKET_PLACEHOLDER, ticket)
+    }
 }
 
 impl Default for Done {
@@ -236,6 +248,7 @@ impl Default for Done {
         Self {
             commit: None,
             commit_message: DEFAULT_DONE_COMMIT_MESSAGE.to_owned(),
+            test_plan_commit_message: DEFAULT_TEST_PLAN_COMMIT_MESSAGE.to_owned(),
             pr_body: PrBody::File,
         }
     }
@@ -514,6 +527,12 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
         DEFAULT_DONE_COMMIT_MESSAGE,
         &mut problems,
     );
+    let test_plan_commit_message = one_line_message(
+        "done.test_plan_commit_message",
+        done.test_plan_commit_message,
+        DEFAULT_TEST_PLAN_COMMIT_MESSAGE,
+        &mut problems,
+    );
     // A value it does not know is a warning, and reads as the default (D-33): until
     // 2.14.0 the key was unknown, and a valid file may not become invalid.
     let pr_body = match &done.pr_body {
@@ -603,6 +622,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
             done: Done {
                 commit: done.commit,
                 commit_message,
+                test_plan_commit_message,
                 pr_body,
             },
             acceptance,
@@ -1022,6 +1042,7 @@ impl RawAcceptance {
 struct RawDone {
     commit: Option<bool>,
     commit_message: Option<String>,
+    test_plan_commit_message: Option<String>,
     pr_body: Option<RawScalar>,
     #[serde(flatten)]
     other: BTreeMap<String, IgnoredAny>,

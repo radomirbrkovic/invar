@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::diagnostics::Diagnostics;
 use crate::format::config::TestsConfig;
 use crate::format::plan::Criterion;
+use crate::format::test_plan::exclusion::{KINDS, kind_of};
 use crate::format::test_plan::{Part, PlanRef, RowId, TestPlan, list_of};
 use crate::fs::ProjectRoot;
 
@@ -53,6 +54,72 @@ pub fn standings(plan: &TestPlan, criteria: &[Criterion]) -> Vec<(PlanRef, Stand
         .into_iter()
         .map(|id| (id, standing_of(plan, &id)))
         .collect()
+}
+
+/// One line per id of `standings`, with what covers it or the reason it is excluded: what
+/// `approve` and `done` show (§5.3 step 4, §17).
+pub fn lines(standings: &[(PlanRef, Standing)]) -> Vec<String> {
+    let width = standings
+        .iter()
+        .map(|(id, _)| id.to_string().len())
+        .max()
+        .unwrap_or(0);
+    standings
+        .iter()
+        .map(|(id, standing)| {
+            let id = format!("{:width$}", id.to_string());
+            match standing {
+                Standing::Covered(by) => format!("{id}  {}", by.join(", ")),
+                Standing::Excluded(reason) => format!("{id}  excluded: {reason}"),
+                // `approve` refuses a test plan that leaves an id neither.
+                Standing::Neither => format!("{id}  NOT COVERED"),
+            }
+        })
+        .collect()
+}
+
+/// `Coverage: <n> ids covered, <m> excluded (<k> <kind>, …)`: the ids of the source Plan
+/// by how they stand, the excluded ones by the kind of their reason, in the order of the
+/// list (§5.3 step 4, *from 1.6.0*).
+pub fn summary_line(standings: &[(PlanRef, Standing)]) -> String {
+    let covered = standings
+        .iter()
+        .filter(|(_, standing)| matches!(standing, Standing::Covered(_)))
+        .count();
+    let reasons: Vec<&str> = standings
+        .iter()
+        .filter_map(|(_, standing)| match standing {
+            Standing::Excluded(reason) => Some(reason.as_str()),
+            _ => None,
+        })
+        .collect();
+    let ids = if covered == 1 { "id" } else { "ids" };
+    let mut line = format!(
+        "Coverage: {covered} {ids} covered, {} excluded",
+        reasons.len()
+    );
+    let by_kind: Vec<String> = KINDS
+        .iter()
+        .filter_map(|kind| {
+            let count = reasons
+                .iter()
+                .filter(|reason| kind_of(reason).ok() == Some(*kind))
+                .count();
+            (count > 0).then(|| format!("{count} {kind}"))
+        })
+        .collect();
+    if !by_kind.is_empty() {
+        line.push_str(&format!(" ({})", by_kind.join(", ")));
+    }
+    line
+}
+
+/// Whether the table has no test case: only rows with id `-` and retired rows.
+pub fn has_no_test_case(plan: &TestPlan) -> bool {
+    !plan
+        .rows()
+        .iter()
+        .any(|row| matches!(row.id, RowId::Test(_)))
 }
 
 /// How `id` stands in the test plan, whether or not the source Plan has it (§8, D-7).

@@ -922,6 +922,11 @@ const HUMAN_ONLY: &[HumanOnly] = &[
         words: &["decision", "record"],
         reason: decision_record_reason,
     },
+    // Before `done`, which its last word would match too.
+    HumanOnly {
+        words: &["test-plan", "done"],
+        reason: test_plan_done_reason,
+    },
     HumanOnly {
         words: &["done"],
         reason: done_reason,
@@ -956,6 +961,17 @@ fn test_plan_approve_reason(target: &str) -> String {
          Say the test plan is ready and wait: the tester approves it themselves, with \
          `/invar:test-approve {target}` (test-plan.md §14). {}",
         mention("test-plan approve")
+    )
+}
+
+fn test_plan_done_reason(target: &str) -> String {
+    format!(
+        "`invar test-plan done` is the tester's decision, not yours: it deletes the ticket's \
+         test plan and the Plan stored beside it, and says the tests are written and reviewed. \
+         Do not run it, and do not delete those files another way. Say the tests are ready and \
+         wait: the tester closes the test plan themselves, with `/invar:test-done {target}` \
+         (test-plan.md §14, §17). {}",
+        mention("test-plan done")
     )
 }
 

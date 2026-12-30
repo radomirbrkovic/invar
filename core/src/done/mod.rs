@@ -60,7 +60,7 @@ pub mod commit;
 #[cfg(test)]
 mod tests;
 
-use commit::{AskedBy, Contents, Request};
+use commit::{AskedBy, Contents, Obstacle, Own, Prepared, Request};
 
 /// What closing the cycle did.
 #[derive(Debug)]
@@ -166,8 +166,8 @@ pub fn close(
     // The commit is checked before anything is deleted, so what would stop it
     // refuses with the Plan still in place.
     let planned = match commit {
-        None => Planned::Not(Committed::NotAsked),
-        Some(request) => plan_commit(root, &relative, request)?,
+        None => None,
+        Some(request) => Some(plan_commit(root, &relative, request)?),
     };
 
     // 4. Delete. `remove_dir_all` does not follow a symlinked directory: it
@@ -185,8 +185,10 @@ pub fn close(
 
     // 6. Commit it, alone; 7. and read what the commit holds.
     let committed = match planned {
-        Planned::Not(why) => why,
-        Planned::Under { message, detached } => {
+        None => Committed::NotAsked,
+        Some(Prepared::NoRepository) => Committed::NoRepository,
+        Some(Prepared::NothingToCommit) => Committed::NothingToCommit,
+        Some(Prepared::Under { message, detached }) => {
             git::commit_only(root.path(), &relative, &message).map_err(|source| {
                 DoneError::Commit {
                     relative: relative.clone(),
@@ -196,7 +198,8 @@ pub fn close(
             })?;
             // The commit is made and the cycle closed: not being able to read it
             // is no reason to report a failure.
-            let contents = commit::inspect(root.path(), &relative).map_err(|err| err.to_string());
+            let contents = commit::inspect(root.path(), Own::Directory(&relative))
+                .map_err(|err| err.to_string());
             Committed::Yes {
                 message,
                 detached,
@@ -216,49 +219,18 @@ pub fn close(
     })
 }
 
-/// What step 6 will do, known before step 4.
-enum Planned {
-    /// No commit, and why.
-    Not(Committed),
-    /// A commit, under this message; `detached` when `HEAD` is on no branch.
-    Under { message: String, detached: bool },
-}
-
 /// Whether `request` can be carried out, with nothing changed yet.
 fn plan_commit(
     root: &ProjectRoot,
     relative: &Path,
     request: &Request,
-) -> Result<Planned, DoneError> {
-    let message = request.message.trim();
-    if message.is_empty() {
-        return Err(DoneError::EmptyCommitMessage);
-    }
-    let git = |source| DoneError::Git { source };
-    if let WorkTree::Outside(said) = git::work_tree(root.path()).map_err(git)? {
-        // Nobody asked for this commit, so its absence is a warning.
-        if request.by == AskedBy::SlashCommand {
-            return Ok(Planned::Not(Committed::NoRepository));
-        }
-        return Err(DoneError::CommitOutsideRepository {
-            by: request.by,
-            said,
-        });
-    }
-    if let Some(operation) = git::operation_in_progress(root.path()).map_err(git)? {
-        return Err(DoneError::InProgress { operation });
-    }
-    if !git::head_holds(root.path(), relative).map_err(git)? {
-        return Ok(Planned::Not(Committed::NothingToCommit));
-    }
-    // CI checkouts are detached, so a commit someone asked for is made there.
-    let detached = git::current_branch(root.path()).map_err(git)?.is_none();
-    if detached && request.by == AskedBy::SlashCommand {
-        return Err(DoneError::CommitOnNoBranch);
-    }
-    Ok(Planned::Under {
-        message: message.to_owned(),
-        detached,
+) -> Result<Prepared, DoneError> {
+    commit::prepare(root.path(), &[relative], request).map_err(|obstacle| match obstacle {
+        Obstacle::EmptyMessage => DoneError::EmptyCommitMessage,
+        Obstacle::OutsideRepository { by, said } => DoneError::CommitOutsideRepository { by, said },
+        Obstacle::InProgress(operation) => DoneError::InProgress { operation },
+        Obstacle::OnNoBranch => DoneError::CommitOnNoBranch,
+        Obstacle::Git(source) => DoneError::Git { source },
     })
 }
 

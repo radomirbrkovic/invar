@@ -115,6 +115,73 @@ pub fn search(root: &Path, dir: Option<&str>, ticket: &str, rows: &[Row]) -> Fou
     found
 }
 
+/// The longest title [`naming_a_test_case`] gives, in characters: a line of a generated
+/// file can be a whole file.
+const SHOWN: usize = 200;
+
+/// A line that names a ticket and a test case id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Title {
+    pub place: Place,
+    /// The line from the ticket to the end of its last bracket, when that comes after it.
+    pub text: String,
+}
+
+/// Every line of the files under `dir` that names `ticket` with a `T<n>`, whatever test
+/// plan it was written for (`test-plan.md` §13.3 step 5).
+pub fn naming_a_test_case(root: &Path, dir: &str, ticket: &str) -> Vec<Title> {
+    let mut titles = Vec::new();
+    for (path, text) in naming(root, dir, ticket) {
+        for (index, line) in text.lines().enumerate() {
+            if !names_ticket(line, ticket) || test_case_ids(line, ticket).is_empty() {
+                continue;
+            }
+            titles.push(Title {
+                place: Place {
+                    path: path.clone(),
+                    line: index + 1,
+                },
+                text: title_in(line, ticket),
+            });
+        }
+    }
+    titles
+}
+
+/// The files under `dir`, relative to `root`, that name `ticket`.
+pub fn files_naming(root: &Path, dir: &str, ticket: &str) -> Vec<String> {
+    naming(root, dir, ticket).map(|(path, _)| path).collect()
+}
+
+fn naming<'a>(
+    root: &'a Path,
+    dir: &str,
+    ticket: &'a str,
+) -> impl Iterator<Item = (String, String)> + 'a {
+    let mut files = Vec::new();
+    walk(root, &root.join(dir), &mut files);
+    files.into_iter().filter_map(move |path| {
+        let text = read(&root.join(&path))?;
+        names_ticket(&text, ticket).then_some((path, text))
+    })
+}
+
+fn title_in(line: &str, ticket: &str) -> String {
+    let start = line
+        .match_indices(ticket)
+        .map(|(at, _)| at)
+        .find(|at| names_ticket(&line[*at..], ticket))
+        .unwrap_or(0);
+    let from = &line[start..];
+    let end = from.rfind(']').map_or(from.len(), |at| at + 1);
+    let title = from[..end].trim();
+    if title.chars().count() > SHOWN {
+        title.chars().take(SHOWN).chain(['…']).collect()
+    } else {
+        title.to_owned()
+    }
+}
+
 /// Every plain file under `dir`, relative to `root`, with `/`. Symbolic links are not
 /// followed, and names starting with `.` are skipped.
 fn walk(root: &Path, dir: &Path, files: &mut Vec<String>) {

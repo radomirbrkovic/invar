@@ -990,6 +990,33 @@ fn closing_a_cycle_is_denied_with_any_flag() {
     }
 }
 
+#[test]
+fn closing_a_test_plan_is_denied_with_any_flag() {
+    let project = Project::new(APPROVED);
+    for flags in [
+        "",
+        " SHOP-214",
+        " SHOP-214 -c",
+        " --skill SHOP-214",
+        " SHOP-214 --no-commit",
+        " SHOP-214 --commit x",
+        " SHOP-214 --discard-uncommitted",
+        " SHOP-214 --results junit.xml",
+    ] {
+        guard(bash(
+            &project.root(),
+            &format!("invar test-plan done{flags}"),
+        ))
+        .code(2)
+        .stderr(contains(
+            "`invar test-plan done` is the tester's decision, not yours",
+        ));
+    }
+    guard(bash(&project.root(), "invar test-plan done SHOP-214"))
+        .code(2)
+        .stderr(contains("/invar:test-done SHOP-214"));
+}
+
 // --- allow ----------------------------------------------------------------------
 
 #[test]
