@@ -567,7 +567,10 @@ directory and stage the deletion, or commit it. The only command that deletes a 
   entry.
 - **Refuses**, deleting nothing: to commit during a merge, rebase, cherry-pick or revert;
   and to commit outside a git repository, where `/invar:done` with no flag and no
-  `done.commit` deletes the Plan and warns instead.
+  `done.commit` deletes the Plan and warns instead. On a detached `HEAD`, `/invar:done`
+  with no flag and no `done.commit` is refused: check out the branch first. `-c`,
+  `--commit` and `done.commit: true` commit there, and the output says that the commit is
+  on no branch.
 - **Warns** when a git hook added other files to the commit: it names them and says how to
   take them out.
 

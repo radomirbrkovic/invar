@@ -121,7 +121,14 @@ fn close(args: Args) -> Result<()> {
     };
     let shown = target::shown(&closed.plan_dir, &cwd);
     match (&closed.staged, &closed.committed) {
-        (_, Committed::Yes { message, contents }) => {
+        (
+            _,
+            Committed::Yes {
+                message,
+                detached,
+                contents,
+            },
+        ) => {
             let commit = match contents {
                 Ok(Contents { short, others }) => {
                     if !others.is_empty() {
@@ -137,10 +144,12 @@ fn close(args: Args) -> Result<()> {
                     String::new()
                 }
             };
-            println!(
-                "removed: {shown} (committed: {message}) — {commit}not pushed: push it with the \
-                 branch"
-            );
+            let next = if *detached {
+                "not pushed, and on no branch: HEAD is detached"
+            } else {
+                "not pushed: push it with the branch"
+            };
+            println!("removed: {shown} (committed: {message}) — {commit}{next}");
         }
         (_, Committed::NothingToCommit) => {
             println!(

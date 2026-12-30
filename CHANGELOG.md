@@ -242,7 +242,10 @@ with `invar` 1.2.0 or later.
   `-c` commits under the configured message and takes no value, so
   `-c SHOP-214` names the ticket; `--commit <MESSAGE>` works as before. A run
   that would commit is now refused, before anything is deleted, during a merge,
-  rebase, cherry-pick or revert. When a git hook adds other files to the commit,
+  rebase, cherry-pick or revert. On a detached `HEAD`, `/invar:done` with no flag
+  and no `done.commit` is refused too, because the commit would be on no branch;
+  `-c`, `--commit` and `done.commit: true` still commit there, as CI needs, and
+  the output says so. When a git hook adds other files to the commit,
   a warning names them and says how to take them out. A mistyped flag of
   `/invar:done` is now shown in the session. Contract `invar-yaml.md` 2.15.0,
   with the exception to "an absent key means the previous behavior" in D-34.

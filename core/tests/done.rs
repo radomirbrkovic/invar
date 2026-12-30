@@ -1101,3 +1101,72 @@ fn a_cherry_pick_is_seen_in_a_repository_with_reftable_refs() {
     assert!(!project.exists(".git/CHERRY_PICK_HEAD"));
     project.assert_refused_during("cherry-pick");
 }
+
+// --- on a detached HEAD ------------------------------------------------------------------
+
+#[test]
+fn on_a_detached_head_the_slash_commands_default_is_refused() {
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.git(&["checkout", "-q", "--detach"]);
+    let before = project.head();
+
+    project
+        .done(&["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("error: HEAD is not on a branch"))
+        .stdout(contains("Check out the branch first"))
+        .stdout(contains("`-c`"))
+        .stdout(contains("`--no-commit`"))
+        .stdout(contains("removed:").not());
+    assert!(project.exists(SPEC));
+    assert_eq!(project.head(), before);
+    assert_eq!(project.staged(), "");
+
+    // The two ways the message offers: only staging, and the branch.
+    project
+        .done(&["--skill", "SHOP-214", "--no-commit"])
+        .success();
+    project.assert_only_staged(&before);
+    project.git(&["reset", "-q", "--hard"]);
+    project.git(&["checkout", "-q", BRANCH]);
+    project.done(&["--skill", "SHOP-214"]).success();
+    project.assert_committed_alone("Remove plan SHOP-214");
+}
+
+#[test]
+fn on_a_detached_head_a_commit_asked_for_is_made_and_said_to_be_on_no_branch() {
+    let setting = "done:\n  commit: true\n";
+    let message = "Remove plan SHOP-214";
+    let cases: [(&str, &[&str]); 5] = [
+        ("", &["SHOP-214", "-c"]),
+        ("", &["--skill", "SHOP-214", "-c"]),
+        ("", &["SHOP-214", "--commit", message]),
+        (setting, &["SHOP-214"]),
+        (setting, &["--skill", "SHOP-214"]),
+    ];
+    for (config, args) in cases {
+        let project = Project::in_git_with_config(&approved_plan(), BRANCH, config);
+        project.git(&["checkout", "-q", "--detach"]);
+        project
+            .done(args)
+            .success()
+            .stdout(contains("not pushed, and on no branch: HEAD is detached"))
+            .stdout(contains("push it with the branch").not())
+            .stderr("");
+        project.assert_committed_alone(message);
+    }
+}
+
+#[test]
+fn on_a_detached_head_a_plan_no_commit_holds_is_deleted() {
+    // No commit would be made, so there is none to lose.
+    let project = Project::in_git(&approved_plan(), BRANCH);
+    project.git(&["rm", "-r", "-q", "--cached", PLAN_DIR]);
+    project.git(&["commit", "-q", "-m", "untrack"]);
+    project.git(&["checkout", "-q", "--detach"]);
+    project
+        .done(&["--skill", "SHOP-214"])
+        .success()
+        .stdout(contains("nothing to commit"));
+    assert!(!project.exists(PLAN_DIR));
+}

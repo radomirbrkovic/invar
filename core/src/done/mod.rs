@@ -23,7 +23,8 @@
 //!
 //! What would stop the commit is looked for before step 4, so that a cycle does
 //! not close halfway: no repository, or a merge, rebase, cherry-pick or revert
-//! in progress.
+//! in progress. So is a detached `HEAD`, where a commit nobody asked for would be
+//! on no branch.
 //!
 //! **No decision entry is read or written** (decision-entry.md 1.3.0, D-12).
 //! Entries are the developer's, approved from drafts with
@@ -86,6 +87,8 @@ pub enum Committed {
     /// Committed.
     Yes {
         message: String,
+        /// `HEAD` is detached, so the commit is on no branch.
+        detached: bool,
         /// What the commit holds, or why it could not be read.
         contents: Result<Contents, String>,
     },
@@ -183,7 +186,7 @@ pub fn close(
     // 6. Commit it, alone; 7. and read what the commit holds.
     let committed = match planned {
         Planned::Not(why) => why,
-        Planned::Under(message) => {
+        Planned::Under { message, detached } => {
             git::commit_only(root.path(), &relative, &message).map_err(|source| {
                 DoneError::Commit {
                     relative: relative.clone(),
@@ -194,7 +197,11 @@ pub fn close(
             // The commit is made and the cycle closed: not being able to read it
             // is no reason to report a failure.
             let contents = commit::inspect(root.path(), &relative).map_err(|err| err.to_string());
-            Committed::Yes { message, contents }
+            Committed::Yes {
+                message,
+                detached,
+                contents,
+            }
         }
     };
 
@@ -213,8 +220,8 @@ pub fn close(
 enum Planned {
     /// No commit, and why.
     Not(Committed),
-    /// A commit, under this message.
-    Under(String),
+    /// A commit, under this message; `detached` when `HEAD` is on no branch.
+    Under { message: String, detached: bool },
 }
 
 /// Whether `request` can be carried out, with nothing changed yet.
@@ -241,10 +248,17 @@ fn plan_commit(
     if let Some(operation) = git::operation_in_progress(root.path()).map_err(git)? {
         return Err(DoneError::InProgress { operation });
     }
-    Ok(if git::head_holds(root.path(), relative).map_err(git)? {
-        Planned::Under(message.to_owned())
-    } else {
-        Planned::Not(Committed::NothingToCommit)
+    if !git::head_holds(root.path(), relative).map_err(git)? {
+        return Ok(Planned::Not(Committed::NothingToCommit));
+    }
+    // CI checkouts are detached, so a commit someone asked for is made there.
+    let detached = git::current_branch(root.path()).map_err(git)?.is_none();
+    if detached && request.by == AskedBy::SlashCommand {
+        return Err(DoneError::CommitOnNoBranch);
+    }
+    Ok(Planned::Under {
+        message: message.to_owned(),
+        detached,
     })
 }
 
@@ -316,6 +330,9 @@ pub enum DoneError {
     /// A commit was to be made during a merge, rebase, cherry-pick or revert.
     /// Nothing was changed.
     InProgress { operation: Operation },
+    /// The slash command's default would commit on a detached `HEAD`. Nothing was
+    /// changed.
+    CommitOnNoBranch,
     /// git could not be asked what the commit needs. Nothing was changed.
     Git { source: GitError },
     /// The deletion is staged, but the commit was refused (a hook, signing,
@@ -384,6 +401,13 @@ impl fmt::Display for DoneError {
                  committed alone during it. Finish it first (`git status` says how), then \
                  close the cycle; or use `--no-commit`, which only stages the deletion. \
                  Nothing was changed"
+            ),
+            Self::CommitOnNoBranch => write!(
+                f,
+                "HEAD is not on a branch (detached), so the commit that deletes the Plan \
+                 would be on no branch. Check out the branch first, then close the cycle; \
+                 or use `-c` to commit here all the same, or `--no-commit` to only stage \
+                 the deletion. Nothing was changed"
             ),
             Self::CommitOutsideRepository { said, .. } => write!(
                 f,

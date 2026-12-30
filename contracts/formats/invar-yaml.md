@@ -185,7 +185,10 @@ to it; `invar done` then names them in a warning and leaves the commit as it is.
 
 A run that would commit is refused, with nothing deleted, during a merge, rebase,
 cherry-pick or revert. Outside a git repository, rows 1, 2 and 4 are refused too,
-and row 5 deletes the Plan and warns that nothing was committed.
+and row 5 deletes the Plan and warns that nothing was committed. On a detached `HEAD`,
+row 5 is refused, with nothing deleted, because the commit would be on no branch; rows
+1, 2 and 4 commit there, as a CI checkout needs, and the output says that the commit is
+on no branch.
 
 `done.commit_message` valid values: one line, non-empty once surrounding
 whitespace is removed (it is removed). `{ticket}` may appear any number of
@@ -1016,7 +1019,9 @@ that should change its meaning needs a decision of its own.
 
 What the commit could fail on is therefore looked at before the Plan is deleted, and what
 nobody asked for does not refuse: outside a git repository row 5 warns, where `-c`,
-`--commit` and `done.commit: true` refuse.
+`--commit` and `done.commit: true` refuse. A detached `HEAD` is the other way round: a
+commit someone asked for is made, and row 5 refuses, because a commit on no branch is
+easily lost and is not what closing the cycle in the pull request means.
 
 ## 9. Open questions
 
@@ -1385,7 +1390,7 @@ done:
   under `done.commit_message`; `invar done` in a terminal or CI still only stages. New flag
   `-c` commits under that message, also with `done.commit: false`. An absent `done.commit` is
   told apart from `false`. A run that would commit is refused during a merge, rebase,
-  cherry-pick or revert. New D-34; D-9 and example 10.2 point at it.
+  cherry-pick or revert, and the slash command's default on a detached `HEAD`. New D-34; D-9 and example 10.2 point at it.
 
 **Why:** the deletion is a commit with no decision in it, and it was automatic only for a
 project that had found the setting (#280).

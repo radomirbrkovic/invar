@@ -20,7 +20,8 @@ Show the output above to the developer exactly as it is, and stop.
   deleted, and the command committed the deletion, alone — or only staged it, with
   `--no-commit` or when the project's `invar.yaml` sets `done.commit: false`; the
   line says which. Remind the developer, in one line, to push it, or to commit it
-  when it is only staged: it belongs in the same PR as the code.
+  when it is only staged: it belongs in the same PR as the code. When the line says
+  the commit is on no branch, say that instead of the reminder to push.
 - A line starting `warning:` is the developer's to act on. When it names files a
   git hook added to the commit, do not take them out yourself.
 - A line starting `error:` is a refusal, and it says why, and whether the Plan is
