@@ -1084,24 +1084,32 @@ fn with_a_conflict(project: Project) -> Project {
     project
 }
 
+/// Each git operation, and the command that stops at the conflict of `with_a_conflict`.
+const OPERATIONS: [(&str, &[&str]); 4] = [
+    ("merge", &["merge", "other"]),
+    ("rebase", &["rebase", "other"]),
+    ("cherry-pick", &["cherry-pick", "other"]),
+    ("revert", &["revert", "--no-edit", "other~1"]),
+];
+
+/// Run one of `OPERATIONS`, with the identity of the test repository, until it stops.
+fn stop_at_the_conflict(project: &Project, operation: &str, args: &[&str]) {
+    let stopped = std::process::Command::new("git")
+        .args(args)
+        .current_dir(project.root())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", project.dir.path().join("gitconfig"))
+        .env("GIT_EDITOR", "true")
+        .output()
+        .unwrap();
+    assert!(!stopped.status.success(), "{operation} did not stop");
+}
+
 #[test]
 fn a_run_that_would_commit_is_refused_during_each_git_operation() {
-    for (operation, args) in [
-        ("merge", &["merge", "other"][..]),
-        ("rebase", &["rebase", "other"]),
-        ("cherry-pick", &["cherry-pick", "other"]),
-        ("revert", &["revert", "--no-edit", "other~1"]),
-    ] {
+    for (operation, args) in OPERATIONS {
         let project = with_a_conflict(closable());
-        let stopped = std::process::Command::new("git")
-            .args(args)
-            .current_dir(project.root())
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", project.dir.path().join("gitconfig"))
-            .env("GIT_EDITOR", "true")
-            .output()
-            .unwrap();
-        assert!(!stopped.status.success(), "{operation} did not stop");
+        stop_at_the_conflict(&project, operation, args);
 
         for flags in [&["SHOP-214", "-c"][..], &["SHOP-214", "--commit", "x"]] {
             assert_refused(
@@ -1391,23 +1399,21 @@ fn with_results_a_stored_plan_with_no_test_plan_is_refused() {
 
 #[test]
 fn a_stored_plan_follows_the_rules_for_git_operations_and_a_detached_head() {
-    let project = with_a_conflict(stored_again_and_committed(""));
-    std::process::Command::new("git")
-        .args(["merge", "-q", "other"])
-        .current_dir(project.root())
-        .output()
-        .unwrap();
-    assert_refused(
-        &project,
-        &["SHOP-214", "-c"],
-        &[
-            "a merge is in progress",
-            "the deletion of the stored Plan",
-            "Nothing was deleted",
-        ],
-    );
-    done(&project, &["--skill", "SHOP-214", "--no-commit"]).success();
-    assert!(!exists(&project, DIR));
+    for (operation, args) in OPERATIONS {
+        let project = with_a_conflict(stored_again_and_committed(""));
+        stop_at_the_conflict(&project, operation, args);
+        assert_refused(
+            &project,
+            &["SHOP-214", "-c"],
+            &[
+                &format!("a {operation} is in progress"),
+                "the deletion of the stored Plan",
+                "Nothing was deleted",
+            ],
+        );
+        done(&project, &["--skill", "SHOP-214", "--no-commit"]).success();
+        assert!(!exists(&project, DIR));
+    }
 
     let project = stored_again_and_committed("");
     project.git(&["checkout", "-q", "--detach"]);
