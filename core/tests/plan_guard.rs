@@ -973,6 +973,23 @@ fn running_the_locked_tests_passes_silently() {
         .stderr("");
 }
 
+#[test]
+fn closing_a_cycle_is_denied_with_any_flag() {
+    let project = Project::new(APPROVED);
+    for flags in [
+        "",
+        " -c",
+        " SHOP-214 -c",
+        " --skill",
+        " --no-commit",
+        " --commit x",
+    ] {
+        guard(bash(&project.root(), &format!("invar done{flags}")))
+            .code(2)
+            .stderr(contains("the developer's decision, not yours"));
+    }
+}
+
 // --- allow ----------------------------------------------------------------------
 
 #[test]

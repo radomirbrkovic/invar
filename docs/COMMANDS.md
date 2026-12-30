@@ -153,13 +153,15 @@ Record the draft entry as it is now, with your edits, and remove the draft. Runs
 
 ### `/invar:done`
 
-Close the cycle: check the Plan and the locks once more, delete the Plan and stage the
-deletion, so that it leaves in the same PR as the code. Runs `invar done`.
+Close the cycle: check the Plan and the locks once more, delete the Plan and commit the
+deletion, alone, so that it leaves in the same PR as the code. Push it with the branch.
+Runs `invar done`.
 
-- **Usage**: `/invar:done [ticket] [--commit <message> | --no-commit]`
+- **Usage**: `/invar:done [ticket] [-c | --commit <message> | --no-commit]`
 - **Who runs it**: you; developer-only.
 - **When**: the PR review is over.
-- **Flags**: `--commit` and `--no-commit`, as for [`invar done`](#invar-done).
+- **Flags**: `-c`, `--commit` and `--no-commit`, as for [`invar done`](#invar-done). With
+  none of them it commits, unless `invar.yaml` sets `done.commit: false`.
 - **Reads** and **Writes**: as [`invar done`](#invar-done).
 
 ### `/invar:skip`
@@ -537,25 +539,40 @@ names that Plan's ticket.
 ### `invar done`
 
 Close a cycle: check the Plan, the locks and the draft entry, then delete the Plan
-directory and stage the deletion. The only command that deletes a Plan.
+directory and stage the deletion, or commit it. The only command that deletes a Plan.
 
-- **Usage**: `invar done [<TICKET>] [--commit <MESSAGE> | --no-commit] [--results <REPORT>... [--report-root <DIR>]]`
+- **Usage**: `invar done [<TICKET>] [-c | --commit <MESSAGE> | --no-commit] [--results <REPORT>... [--report-root <DIR>]]`
 - **Who runs it**: you, through `/invar:done`, a terminal, or a CI workflow;
   developer-only.
 - **When**: the PR review is over. Without a ticket, the Plan whose ticket the branch's
   name contains.
 - **Flags**:
-  - `--commit <MESSAGE>`: commit the deletion, alone.
+  - `-c`: commit the deletion, alone, under `done.commit_message` (`Remove plan
+    <TICKET>` by default), even with `done.commit: false`. It takes no value.
+  - `--commit <MESSAGE>`: commit it, alone, under a message of your own.
   - `--no-commit`: only stage it, even with `done.commit: true`.
+  - None of the three, which exclude each other: `done.commit` in `invar.yaml`
+    decides; without it, `/invar:done` commits, and `invar done` in a terminal or CI
+    only stages.
   - `--results <REPORT>...`: also refuse unless every locked test of the ticket passed
     in these JUnit reports.
   - `--report-root <DIR>`: where the tests saw the project root.
-  - `--skill`: for the slash command: a refusal is printed on stdout and exits 0.
+  - `--skill`: for the slash command: a refusal is printed on stdout and exits 0, and
+    committing is the default.
 - **Reads**: the Plan, its directory (a `decision.md` left there refuses), the locked
   tests, `invar.yaml` (`done`, `acceptance`), git, and the reports given
   ([`test-results.md`](../contracts/formats/test-results.md)).
-- **Writes**: deletes `.invar/plans/<TICKET>-<slug>/` and stages the deletion; a
-  commit with `--commit` or `done.commit: true`. No decision entry.
+- **Writes**: deletes `.invar/plans/<TICKET>-<slug>/` and stages the deletion; the
+  commit, when one is made. Your hooks and signing apply; nothing is pushed. No decision
+  entry.
+- **Refuses**, deleting nothing: to commit during a merge, rebase, cherry-pick or revert;
+  and to commit outside a git repository, where `/invar:done` with no flag and no
+  `done.commit` deletes the Plan and warns instead. On a detached `HEAD`, `/invar:done`
+  with no flag and no `done.commit` is refused: check out the branch first. `-c`,
+  `--commit` and `done.commit: true` commit there, and the output says that the commit is
+  on no branch.
+- **Warns** when a git hook added other files to the commit: it names them and says how to
+  take them out.
 
 ### `invar cycle skip`
 

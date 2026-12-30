@@ -110,17 +110,18 @@ During a cycle:
   description to `.invar/out/<TICKET>-pr.md`, prints it, or renders none, as
   `done.pr_body` in `invar.yaml` says; `invar pr-body --out <path>` writes it to
   that file; with neither it only prints;
-- `/invar:done` deletes the Plan directory.
+- `/invar:done` deletes the Plan directory and commits that deletion.
 
 ### Git commands
 
 Invar runs `git` as an external program. To read: `rev-parse`, `config
 user.name`, `var GIT_COMMITTER_IDENT`, `status`, `symbolic-ref`, `ls-files`,
-`ls-tree`, `cat-file`, `diff` and `merge-base`. It changes the repository only
+`ls-tree`, `cat-file`, `diff`, `diff-tree` and `merge-base`. It changes the repository only
 in `invar done` (`/invar:done`): it stages the deletion of the Plan directory
 with `git rm -r --cached`, and commits that deletion alone, with
-`git commit --only`, only when you pass `--commit <message>` or `invar.yaml` sets
-`done.commit: true`. It never pushes, fetches or rewrites history, and never
+`git commit --only`. `/invar:done` commits unless you pass `--no-commit` or
+`invar.yaml` sets `done.commit: false`; `invar done` in a terminal or CI commits
+only with `-c`, `--commit <message>` or `done.commit: true`. It never pushes, fetches or rewrites history, and never
 bypasses your git hooks or signing.
 
 ### Your test command

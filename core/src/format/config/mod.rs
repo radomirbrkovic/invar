@@ -1,6 +1,6 @@
 //! `invar.yaml` — the project config (§6).
 //!
-//! Implements `contracts/formats/invar-yaml.md` v2.14.0. The contract is the
+//! Implements `contracts/formats/invar-yaml.md` v2.15.0. The contract is the
 //! authority; section numbers below (`§3.4`, `D-2`) point into it.
 //!
 //! The core reads `review.offer`, `review.test_paths`, `git.base_branch`,
@@ -181,10 +181,10 @@ impl Default for Context {
 /// the command line does not say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Done {
-    /// `done.commit` — commit the deletion, alone, as `--commit` would.
-    /// `false` unless the project says otherwise: invar makes no commit unless
-    /// asked, and this key is how a project asks once for every cycle.
-    pub commit: bool,
+    /// `done.commit` — commit the deletion, alone, as `-c` would; `None` when the
+    /// file does not say. An absent key is not `false`: `/invar:done` then commits,
+    /// and `invar done` in a terminal or CI only stages (§3.5, D-34).
+    pub commit: Option<bool>,
     /// `done.commit_message` — the message of that commit, with `{ticket}`
     /// replaced by the Plan's ticket id. One non-empty line.
     pub commit_message: String,
@@ -234,7 +234,7 @@ impl Done {
 impl Default for Done {
     fn default() -> Self {
         Self {
-            commit: false,
+            commit: None,
             commit_message: DEFAULT_DONE_COMMIT_MESSAGE.to_owned(),
             pr_body: PrBody::File,
         }
@@ -601,7 +601,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Loaded, ConfigError> {
             },
             context: Context { binding_limit },
             done: Done {
-                commit: done.commit.unwrap_or(false),
+                commit: done.commit,
                 commit_message,
                 pr_body,
             },

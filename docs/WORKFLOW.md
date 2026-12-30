@@ -99,7 +99,7 @@ outline, a hand-off between the repositories.
 | 8 | PR reviewer | the pull request, as always | approval, or comments |
 | 9 | developer | [`/invar:comments`](COMMANDS.md#invarcomments), [`/invar:log`](COMMANDS.md#invarlog), [`/invar:log-approve`](COMMANDS.md#invarlog-approve) | the comments you chose, in a `revised` decision entry; the Plan back in draft ([USAGE](USAGE.md#review-comments-on-the-pull-request)) |
 | 10 | planner agent | [`invar plan validate`](COMMANDS.md#invar-plan-validate) | the revised Plan, for step 3 again |
-| 11 | developer | [`/invar:done`](COMMANDS.md#invardone) | the Plan deleted in the same pull request; the cycle closed ([USAGE](USAGE.md#5-review-pr-decision-entry-close)) |
+| 11 | developer | [`/invar:done`](COMMANDS.md#invardone) | the Plan deleted, in a commit of its own that you push to the same pull request; the cycle closed ([USAGE](USAGE.md#5-review-pr-decision-entry-close)) |
 | 12 | tester, then the test-designer agent | [`/invar:test-plan`](COMMANDS.md#invartest-plan), [`invar test-plan source`](COMMANDS.md#invar-test-plan-source) | the Plan stored, and a draft test plan ([USAGE](USAGE.md#the-flow)) |
 | 13 | tester | the draft, read and edited | the test plan you agree with |
 | 14 | tester | [`/invar:test-approve`](COMMANDS.md#invartest-approve) | the approved test plan; refused while an open question has no answer, unless you accept them with `--accept-open-questions` ([USAGE](USAGE.md#the-flow)) |

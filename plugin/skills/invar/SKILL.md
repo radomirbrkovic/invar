@@ -328,7 +328,7 @@ draft** with `/invar:log-approve`, after the review; never record it yourself.
 **6. Closing is the developer's.** When the review is over, **tell the
 developer the cycle is ready to close** — *"Ready to close: run `/invar:done`."*
 — and stop. `/invar:done` runs `invar done`, which checks the Plan once more,
-deletes it and stages the deletion, so it goes into the same PR as the code; CI
+deletes it and commits the deletion, alone, so it goes into the same PR as the code; CI
 can run it instead (on the pull request's approval, say). Never run `invar done`
 yourself — a hook denies it — and never delete the Plan another way. It refuses while a draft
 entry is still beside the Plan: the developer records it with
@@ -444,6 +444,6 @@ implementing it.
 | `invar decision validate <TICKET>` | form of a draft entry (`/invar:log` runs it) |
 | `/invar:log-approve` | the developer's: records the draft and removes it; a `failed` or `revised` one returns the Plan to `draft` |
 | `invar pr-body <TICKET> --as-configured` | the PR description, before the Plan is deleted: a file, printed, or none, as `done.pr_body` says |
-| `/invar:done` | the developer's: runs `invar done`, which deletes the Plan and stages it; you tell them the cycle is ready to close |
+| `/invar:done` | the developer's: runs `invar done`, which deletes the Plan and commits that; you tell them the cycle is ready to close |
 | `invar cycle required <path>...` | yours, after a change you made with the cycle skipped; `cycle: required` means the PR needs a cycle or the developer's `Invar-Skip:` trailer |
 | `invar context show --binding` | the binding context, which you already have |

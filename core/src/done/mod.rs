@@ -14,12 +14,17 @@
 //!    it says for the output (`acceptance-lock.md` §11.4).
 //! 5. stage the deletion (`git rm -r --cached`), so it goes into the same
 //!    commit — and the same PR — as the code.
-//! 6. with `--commit <MESSAGE>` — or `done.commit: true` in `invar.yaml`,
-//!    under `done.commit_message` — commit the deletion alone, under that
-//!    message (`git commit --only`): anything else that is staged stays
-//!    staged. invar makes no commit unless asked; the project's hooks, signing
-//!    and identity apply, and are never bypassed. The CLI picks the message
-//!    (`cli/done.rs`); this module only receives it.
+//! 6. when a commit is to be made — [`commit::resolve`] says when, and under
+//!    which message — commit the deletion alone (`git commit --only`): anything
+//!    else that is staged stays staged. The project's hooks, signing and identity
+//!    apply, and are never bypassed; nothing is pushed.
+//! 7. read what that commit holds. A hook can add files to it, and the caller
+//!    says so; the commit is never rewritten.
+//!
+//! What would stop the commit is looked for before step 4, so that a cycle does
+//! not close halfway: no repository, or a merge, rebase, cherry-pick or revert
+//! in progress. So is a detached `HEAD`, where a commit nobody asked for would be
+//! on no branch.
 //!
 //! **No decision entry is read or written** (decision-entry.md 1.3.0, D-12).
 //! Entries are the developer's, approved from drafts with
@@ -48,16 +53,22 @@ use crate::format::decision::DRAFT_FILE;
 use crate::fs::ProjectRoot;
 use crate::fs::plans::{self, LookupError, SPEC_FILE, matches_segment, parse_dir_name};
 use crate::gate::check::{self, CheckError};
-use crate::git::{self, GitError, WorkTree};
+use crate::git::{self, GitError, Operation, WorkTree};
+
+pub mod commit;
 
 #[cfg(test)]
 mod tests;
+
+use commit::{AskedBy, Contents, Request};
 
 /// What closing the cycle did.
 #[derive(Debug)]
 pub struct Closed {
     /// The Plan directory, now gone.
     pub plan_dir: PathBuf,
+    /// The same directory, relative to the project root.
+    pub relative: PathBuf,
     pub staged: Staged,
     pub committed: Committed,
     /// What the check of the locks said without refusing.
@@ -71,13 +82,20 @@ pub struct Closed {
 /// Whether the deletion was committed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Committed {
-    /// No `--commit`.
+    /// No commit was to be made.
     NotAsked,
-    /// Committed, under this message.
-    Yes(String),
-    /// `--commit`, but git never tracked the Plan: there was nothing to
-    /// commit.
-    NothingTracked,
+    /// Committed.
+    Yes {
+        message: String,
+        /// `HEAD` is detached, so the commit is on no branch.
+        detached: bool,
+        /// What the commit holds, or why it could not be read.
+        contents: Result<Contents, String>,
+    },
+    /// The last commit does not hold the Plan: there was nothing to commit.
+    NothingToCommit,
+    /// The default of `/invar:done`, in a project outside a git repository.
+    NoRepository,
 }
 
 /// Whether the deletion was staged.
@@ -89,13 +107,13 @@ pub enum Staged {
 }
 
 /// Close the cycle of the Plan whose `spec.md` is `spec`; with `commit`,
-/// commit the deletion under that message; with `reports`, only if the ticket's
+/// commit the deletion as it asks; with `reports`, only if the ticket's
 /// locked tests passed in them.
 pub fn close(
     root: &ProjectRoot,
     spec: &Path,
     config: &Config,
-    commit: Option<&str>,
+    commit: Option<&Request>,
     reports: Option<&Reports>,
 ) -> Result<Closed, DoneError> {
     let plan_dir = spec
@@ -145,22 +163,11 @@ pub fn close(
         Vec::new()
     });
 
-    // `--commit` is checked before anything is deleted: a message that is
-    // empty, or a project outside git, refuses with the Plan still in place.
-    let commit = match commit {
-        None => None,
-        Some(message) => {
-            let message = message.trim();
-            if message.is_empty() {
-                return Err(DoneError::EmptyCommitMessage);
-            }
-            let git = |source| DoneError::Git { source };
-            if let WorkTree::Outside(said) = git::work_tree(root.path()).map_err(git)? {
-                return Err(DoneError::CommitOutsideRepository { said });
-            }
-            let tracked = git::is_tracked(root.path(), &relative).map_err(git)?;
-            Some((message.to_owned(), tracked))
-        }
+    // The commit is checked before anything is deleted, so what would stop it
+    // refuses with the Plan still in place.
+    let planned = match commit {
+        None => Planned::Not(Committed::NotAsked),
+        Some(request) => plan_commit(root, &relative, request)?,
     };
 
     // 4. Delete. `remove_dir_all` does not follow a symlinked directory: it
@@ -176,11 +183,10 @@ pub fn close(
         source,
     })?;
 
-    // 6. Commit it, alone, when asked.
-    let committed = match commit {
-        None => Committed::NotAsked,
-        Some((_, false)) => Committed::NothingTracked,
-        Some((message, true)) => {
+    // 6. Commit it, alone; 7. and read what the commit holds.
+    let committed = match planned {
+        Planned::Not(why) => why,
+        Planned::Under { message, detached } => {
             git::commit_only(root.path(), &relative, &message).map_err(|source| {
                 DoneError::Commit {
                     relative: relative.clone(),
@@ -188,17 +194,71 @@ pub fn close(
                     source,
                 }
             })?;
-            Committed::Yes(message)
+            // The commit is made and the cycle closed: not being able to read it
+            // is no reason to report a failure.
+            let contents = commit::inspect(root.path(), &relative).map_err(|err| err.to_string());
+            Committed::Yes {
+                message,
+                detached,
+                contents,
+            }
         }
     };
 
     Ok(Closed {
         plan_dir,
+        relative,
         staged,
         committed,
         warnings: report.warnings,
         unlocked,
         notes,
+    })
+}
+
+/// What step 6 will do, known before step 4.
+enum Planned {
+    /// No commit, and why.
+    Not(Committed),
+    /// A commit, under this message; `detached` when `HEAD` is on no branch.
+    Under { message: String, detached: bool },
+}
+
+/// Whether `request` can be carried out, with nothing changed yet.
+fn plan_commit(
+    root: &ProjectRoot,
+    relative: &Path,
+    request: &Request,
+) -> Result<Planned, DoneError> {
+    let message = request.message.trim();
+    if message.is_empty() {
+        return Err(DoneError::EmptyCommitMessage);
+    }
+    let git = |source| DoneError::Git { source };
+    if let WorkTree::Outside(said) = git::work_tree(root.path()).map_err(git)? {
+        // Nobody asked for this commit, so its absence is a warning.
+        if request.by == AskedBy::SlashCommand {
+            return Ok(Planned::Not(Committed::NoRepository));
+        }
+        return Err(DoneError::CommitOutsideRepository {
+            by: request.by,
+            said,
+        });
+    }
+    if let Some(operation) = git::operation_in_progress(root.path()).map_err(git)? {
+        return Err(DoneError::InProgress { operation });
+    }
+    if !git::head_holds(root.path(), relative).map_err(git)? {
+        return Ok(Planned::Not(Committed::NothingToCommit));
+    }
+    // CI checkouts are detached, so a commit someone asked for is made there.
+    let detached = git::current_branch(root.path()).map_err(git)?.is_none();
+    if detached && request.by == AskedBy::SlashCommand {
+        return Err(DoneError::CommitOnNoBranch);
+    }
+    Ok(Planned::Under {
+        message: message.to_owned(),
+        detached,
     })
 }
 
@@ -265,9 +325,15 @@ pub enum DoneError {
     Stage { plan_dir: PathBuf, source: GitError },
     /// `--commit` with an empty message. Nothing was changed.
     EmptyCommitMessage,
-    /// `--commit` outside a git work tree. Nothing was changed.
-    CommitOutsideRepository { said: String },
-    /// git could not be asked what `--commit` needs. Nothing was changed.
+    /// A commit was asked for, outside a git work tree. Nothing was changed.
+    CommitOutsideRepository { by: AskedBy, said: String },
+    /// A commit was to be made during a merge, rebase, cherry-pick or revert.
+    /// Nothing was changed.
+    InProgress { operation: Operation },
+    /// The slash command's default would commit on a detached `HEAD`. Nothing was
+    /// changed.
+    CommitOnNoBranch,
+    /// git could not be asked what the commit needs. Nothing was changed.
     Git { source: GitError },
     /// The deletion is staged, but the commit was refused (a hook, signing,
     /// identity).
@@ -321,7 +387,29 @@ impl fmt::Display for DoneError {
                 "`--commit` needs the commit message, such as `--commit \"chore: remove the \
                  Plan of SHOP-214\"`; nothing was changed"
             ),
-            Self::CommitOutsideRepository { said } => write!(
+            Self::CommitOutsideRepository {
+                by: AskedBy::Configured,
+                said,
+            } => write!(
+                f,
+                "`-c` needs a git repository, and the project is not in one ({said}); \
+                 nothing was changed. Run `invar done` with `--no-commit`"
+            ),
+            Self::InProgress { operation } => write!(
+                f,
+                "a {operation} is in progress, and the deletion of the Plan cannot be \
+                 committed alone during it. Finish it first (`git status` says how), then \
+                 close the cycle; or use `--no-commit`, which only stages the deletion. \
+                 Nothing was changed"
+            ),
+            Self::CommitOnNoBranch => write!(
+                f,
+                "HEAD is not on a branch (detached), so the commit that deletes the Plan \
+                 would be on no branch. Check out the branch first, then close the cycle; \
+                 or use `-c` to commit here all the same, or `--no-commit` to only stage \
+                 the deletion. Nothing was changed"
+            ),
+            Self::CommitOutsideRepository { said, .. } => write!(
                 f,
                 "`--commit` needs a git repository, and the project is not in one ({said}); \
                  nothing was changed. Run `invar done` without `--commit` — with \

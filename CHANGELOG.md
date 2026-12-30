@@ -16,7 +16,9 @@ need.
 ### Upgrading from 1.0.0
 
 Update the plugin as usual (`claude plugin marketplace update invar`, then
-`claude plugin update invar@invar`). Every Plan, lock line, decision entry and
+`claude plugin update invar@invar`). `/invar:done` now commits the deletion of the
+Plan; set `done.commit: false` in `invar.yaml` to only stage it, as before (see
+"Changed"). Every Plan, lock line, decision entry and
 `invar.yaml` written by 1.0.0 reads as before; nothing has to be migrated, and
 an application repository needs no new key. A test repository needs a `tests`
 section in its `invar.yaml`
@@ -230,6 +232,23 @@ with `invar` 1.2.0 or later.
   is still refused. Contract `test-plan.md` 1.3.0.
 
 ### Changed
+
+- **`/invar:done` commits the deletion of the Plan** (#280), alone, as
+  `Remove plan <TICKET>` or your `done.commit_message`, with no flag and no
+  configuration. It prints the commit's short hash and reminds you to push; it
+  never pushes itself. **To keep the old behavior**, set `done.commit: false` in
+  `invar.yaml`, or pass `--no-commit` once. `invar done` in a terminal or CI
+  still only stages, unless a flag or `done.commit` says otherwise. The new flag
+  `-c` commits under the configured message and takes no value, so
+  `-c SHOP-214` names the ticket; `--commit <MESSAGE>` works as before. A run
+  that would commit is now refused, before anything is deleted, during a merge,
+  rebase, cherry-pick or revert. On a detached `HEAD`, `/invar:done` with no flag
+  and no `done.commit` is refused too, because the commit would be on no branch;
+  `-c`, `--commit` and `done.commit: true` still commit there, as CI needs, and
+  the output says so. When a git hook adds other files to the commit,
+  a warning names them and says how to take them out. A mistyped flag of
+  `/invar:done` is now shown in the session. Contract `invar-yaml.md` 2.15.0,
+  with the exception to "an absent key means the previous behavior" in D-34.
 
 - **Betas, without touching the stable version** (#273). A tag with a
   pre-release part, such as `v1.2.0-beta.1`, publishes on the branch

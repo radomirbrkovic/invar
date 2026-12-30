@@ -72,7 +72,7 @@ fn main() -> ExitCode {
 /// reason. So a usage error exits 1, like every other failure, and 2 stays a
 /// verdict someone chose to give.
 ///
-/// `for_skill` is `plan approve --skill` or `acceptance unlock --skill`: an error goes to
+/// `for_skill` is a developer's command run with `--skill`, such as `done --skill`: an error goes to
 /// stdout and exits 0, as every refusal of those commands does, because a skill's shell block that
 /// exits non-zero loses its output. clap's text already starts with `error: `.
 fn usage(err: &clap::Error, for_skill: bool) -> ExitCode {
